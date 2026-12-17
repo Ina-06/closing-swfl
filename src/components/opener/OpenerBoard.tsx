@@ -171,14 +171,9 @@ export function OpenerBoard({
   return (
     <div className="space-y-5">
       <header className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
-        <div>
-          <p className="font-mono text-[11px] font-medium uppercase tracking-[0.14em] text-brand">
-            Opening
-          </p>
-          <h1 className="mt-1 text-[26px] font-bold leading-none tracking-tight">
-            Launch list
-          </h1>
-        </div>
+        <h1 className="text-[26px] font-bold leading-none tracking-tight">
+          Launch list
+        </h1>
         <div className="flex items-center gap-3">
           {rows.length > 0 ? (
             <p className="tnum font-mono text-[13px] font-semibold text-ink-muted">
