@@ -30,7 +30,7 @@ const EVENING_AFTER_HOUR = 4;
  * come *after* 11:50pm, not eleven hours before it. Counting from noon puts the
  * whole shift on one increasing line.
  */
-function nightMinutes(hours24: number, minutes: number): number {
+export function nightMinutes(hours24: number, minutes: number): number {
   return ((hours24 + 12) % 24) * 60 + minutes;
 }
 
@@ -65,6 +65,13 @@ export function etaMinutes(raw: string): number | null {
   }
 
   return nightMinutes(hours, minutes);
+}
+
+/** A point on tonight's timeline back as a wall-clock `HH:mm`. */
+export function nightMinutesToInputValue(night: number): string {
+  const hours = (Math.floor(night / 60) + 12) % 24;
+  const minutes = night % 60;
+  return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
 }
 
 /** Where we are on tonight's timeline right now, in station time. */

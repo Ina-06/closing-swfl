@@ -268,6 +268,7 @@ export function ClockPickerDialog({
   confirmLabel,
   onConfirm,
   onClose,
+  summary,
 }: {
   title: string;
   /** One line under the title saying what pressing confirm will do. */
@@ -276,6 +277,11 @@ export function ClockPickerDialog({
   confirmLabel: string;
   onConfirm: (value: ClockValue) => void;
   onClose: () => void;
+  /**
+   * What sits above the wheels instead of the picked time read back in green.
+   * Given the time on the wheels, so it can follow them as they spin.
+   */
+  summary?: (value: ClockValue) => React.ReactNode;
 }) {
   const [value, setValue] = useState(initial);
   const panel = useRef<HTMLDivElement>(null);
@@ -330,12 +336,18 @@ export function ClockPickerDialog({
           {/* The answer, in words, above the wheels that make it. A wheel is
               read three numbers at a time and this is the one place the whole
               time exists as a thing to check before pressing the button. */}
-          <p
-            aria-live="polite"
-            className="tnum mt-3 text-center font-mono text-[20px] font-bold leading-none tracking-tight text-arrived"
-          >
-            {clockLabel(value)}
-          </p>
+          {summary ? (
+            <div aria-live="polite" className="mt-3">
+              {summary(value)}
+            </div>
+          ) : (
+            <p
+              aria-live="polite"
+              className="tnum mt-3 text-center font-mono text-[20px] font-bold leading-none tracking-tight text-arrived"
+            >
+              {clockLabel(value)}
+            </p>
+          )}
 
           <div className="mt-3">
             <ClockWheels value={value} onChange={setValue} />

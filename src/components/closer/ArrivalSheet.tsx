@@ -39,7 +39,14 @@ import {
   type MetricTone,
   type Scorecard,
 } from "@/lib/constants";
-import { etaOffset, offsetLabel, stationNowMinutes } from "@/lib/eta";
+import {
+  etaMinutes,
+  etaOffset,
+  nightMinutes,
+  nightMinutesToInputValue,
+  offsetLabel,
+  stationNowMinutes,
+} from "@/lib/eta";
 import { withNotes, type VanFlags } from "@/lib/vanIssues";
 import type { Entry } from "@/lib/types";
 import { lockScroll } from "@/lib/scrollLock";
@@ -224,6 +231,9 @@ export function ArrivalSheet({
     entry.eta,
     stamped ? stationNowMinutes(stamped.toDate()) : done ? null : now,
   );
+
+  /** His ETA on tonight's timeline, or null when it cannot be read. */
+  const due = etaMinutes(entry.eta);
 
   function startEditing() {
     setDraft(
@@ -511,10 +521,31 @@ export function ArrivalSheet({
       <ClockPickerDialog
         title={`Clock out ${entry.fullName}`}
         blurb="Set the time the handover actually finished."
-        /* Starts at now, which is the answer on the nights he only wants to
-           nudge it. Spinning back an hour from the right minute is quicker
-           than spinning up from midnight. */
-        initial={clockFrom24(stationTimeInputValue(new Date()))}
+        /* Starts at his ETA. A custom clock-out is nearly always a driver
+           who came in around the time he gave and is being put through
+           later, so that is the closest place to begin spinning from. No
+           readable ETA, and it starts at now. */
+        initial={clockFrom24(
+          due !== null
+            ? nightMinutesToInputValue(due)
+            : stationTimeInputValue(new Date()),
+        )}
+        /* The ETA with the same early/late bubble as the sheet, measured
+           against the time on the wheels rather than the clock — it is
+           the clock-out being chosen, so that is the honest reference. */
+        summary={
+          due !== null
+            ? (value) => {
+                const { hours, minutes } = clockTo24(value);
+                return (
+                  <EtaPanel
+                    eta={entry.eta}
+                    offset={etaOffset(entry.eta, nightMinutes(hours, minutes))}
+                  />
+                );
+              }
+            : undefined
+        }
         confirmLabel="Clock out"
         onConfirm={finishAt}
         onClose={() => setPickingClockOut(false)}
