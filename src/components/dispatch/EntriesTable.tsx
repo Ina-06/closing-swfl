@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { CheckChips } from "@/components/ui/Checks";
 import { FLAGS, FlagTag } from "@/components/ui/FlagToggle";
 import { WaveBubble } from "@/components/ui/WaveBubble";
@@ -11,10 +11,52 @@ import {
 } from "@/components/dispatch/EntryControls";
 import { removeEntry, returnsFields, updateEntry } from "@/lib/db/entries";
 import { CHECKS, stationTimeLabel } from "@/lib/constants";
+import { etaMinutes } from "@/lib/eta";
 import { describeReturns, parseReturns } from "@/lib/returns";
 import { timeEditFor } from "@/lib/timeEdits";
+import { infractionsOn, returnsOn } from "@/lib/totals";
 import { waveFor } from "@/lib/waves";
 import type { Entry, Session } from "@/lib/types";
+
+type SortKey = "eta" | "name" | "returns" | "infractions";
+
+const SORTS: { key: SortKey; label: string }[] = [
+  { key: "eta", label: "ETA" },
+  { key: "name", label: "Name" },
+  { key: "returns", label: "Returns" },
+  { key: "infractions", label: "Infractions" },
+];
+
+function byName(a: Entry, b: Entry) {
+  return a.fullName.localeCompare(b.fullName);
+}
+
+/**
+ * Due soonest first, the same reading of an ETA the closer's list uses.
+ *
+ * A driver already off the road has no ETA worth reading — the cell shows a
+ * dash — so he goes below everyone still out, whatever he once said. An ETA
+ * that cannot be read sits under the readable ones, never on top.
+ */
+function byEta(a: Entry, b: Entry) {
+  const offA = a.status !== "enroute";
+  const offB = b.status !== "enroute";
+  if (offA !== offB) return offA ? 1 : -1;
+  const left = etaMinutes(a.eta);
+  const right = etaMinutes(b.eta);
+  if (left === null && right === null) return byName(a, b);
+  if (left === null) return 1;
+  if (right === null) return -1;
+  return left - right || byName(a, b);
+}
+
+/** Most first; ties alphabetical so rows do not shuffle as snapshots land. */
+const COMPARE: Record<SortKey, (a: Entry, b: Entry) => number> = {
+  eta: byEta,
+  name: byName,
+  returns: (a, b) => returnsOn(b) - returnsOn(a) || byName(a, b),
+  infractions: (a, b) => infractionsOn(b) - infractionsOn(a) || byName(a, b),
+};
 
 /**
  * Everything entered so far, editable in place.
@@ -37,6 +79,22 @@ export function EntriesTable({
   uid: string;
 }) {
   const [error, setError] = useState<string | null>(null);
+  const [sort, setSort] = useState<SortKey>("eta");
+  const [query, setQuery] = useState("");
+
+  /* The row number is where the driver sits on the sheet, which is the order
+     entries arrive in (by seq). It is fixed before searching and sorting so a
+     driver keeps his number however the table is being looked at. */
+  const rows = useMemo(() => {
+    const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+    return entries
+      .map((entry, index) => ({ entry, row: index + 1 }))
+      .filter(({ entry }) => {
+        const haystack = `${entry.fullName} ${entry.van}`.toLowerCase();
+        return words.every((word) => haystack.includes(word));
+      })
+      .sort((a, b) => COMPARE[sort](a.entry, b.entry));
+  }, [entries, query, sort]);
 
   if (entries.length === 0) {
     return (
@@ -59,6 +117,68 @@ export function EntriesTable({
           {error}
         </p>
       ) : null}
+
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <div className="relative min-w-0 flex-1 basis-56 sm:max-w-sm">
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-faint"
+            aria-hidden="true"
+          >
+            <circle cx="11" cy="11" r="7" />
+            <path d="M20 20l-3.5-3.5" />
+          </svg>
+          <input
+            type="search"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Escape") setQuery("");
+            }}
+            placeholder="Find a driver or van"
+            aria-label="Search the sheet"
+            autoComplete="off"
+            spellCheck={false}
+            className="min-h-10 w-full rounded-lg border border-line-strong bg-surface py-2 pl-9 pr-3 text-[16px] text-ink outline-none sm:text-[14px] transition-colors placeholder:text-ink-faint focus:border-brand"
+          />
+        </div>
+
+        <div
+          role="radiogroup"
+          aria-label="Sort the sheet by"
+          className="flex flex-wrap items-center gap-1.5"
+        >
+          <span className="mr-1 text-[11px] font-semibold uppercase tracking-[0.1em] text-ink-faint">
+            Sort
+          </span>
+          {SORTS.map((option) => (
+            <button
+              key={option.key}
+              type="button"
+              role="radio"
+              aria-checked={sort === option.key}
+              onClick={() => setSort(option.key)}
+              className={`min-h-8 rounded-full border px-3 text-[12px] font-semibold transition-colors ${
+                sort === option.key
+                  ? "border-ink bg-ink text-ink-inverse"
+                  : "border-line-strong bg-surface text-ink-muted hover:text-ink"
+              }`}
+            >
+              {option.label}
+            </button>
+          ))}
+        </div>
+
+        {query.trim() ? (
+          <p className="text-[12px] text-ink-faint" aria-live="polite">
+            {rows.length} of {entries.length}
+          </p>
+        ) : null}
+      </div>
 
       <div className="overflow-x-auto rounded-xl border border-line bg-surface">
         {/* Sized to fit a laptop without sideways scrolling. The overflow is a
@@ -91,23 +211,29 @@ export function EntriesTable({
             </tr>
           </thead>
           <tbody>
-            {entries.map((entry, index) => (
+            {rows.map(({ entry, row }) => (
               <EntryRow
                 key={entry.id}
                 nightKey={nightKey}
                 entry={entry}
                 timeEdit={timeEditFor(session, entry.driverId)}
                 wave={waveFor(session, entry.driverId)}
-                /* Position in the list, not the stored seq. Removing a row and
+                /* Position on the sheet, not the stored seq. Removing a row and
                    re-adding the driver must not leave a hole in the numbering —
-                   this column is the row number on the sheet. */
-                row={index + 1}
+                   this column is the row number on the sheet, whatever order
+                   the table is sorted in. */
+                row={row}
                 uid={uid}
                 onError={setError}
               />
             ))}
           </tbody>
         </table>
+        {rows.length === 0 ? (
+          <p className="px-5 py-8 text-center text-[14px] text-ink-muted">
+            Nobody on the sheet matches &ldquo;{query.trim()}&rdquo;.
+          </p>
+        ) : null}
       </div>
 
       {/* The Yard letters, decoded once, here rather than in every row. Hover
