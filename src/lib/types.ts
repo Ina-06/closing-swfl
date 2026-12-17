@@ -73,6 +73,8 @@ export type OpenerRow = {
   van: string;
   /** The route — "CX61", "TX98" — or "" if the sheet had none. */
   route: string;
+  /** Under the name: "Trainee", then the sheet's faults as written, emoji and all. */
+  notes: string[];
   launched: boolean;
   launchedAt: Timestamp | null;
   createdAt: Timestamp | null;

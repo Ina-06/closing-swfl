@@ -47,6 +47,9 @@ function toRow(data: DocumentData, id: string): OpenerRow {
     nameKey: str(data.nameKey) || nameKey(fullName),
     van: str(data.van),
     route: str(data.route),
+    notes: Array.isArray(data.notes)
+      ? data.notes.filter((note: unknown): note is string => typeof note === "string" && note !== "")
+      : [],
     launched: data.launched === true,
     launchedAt: data.launchedAt ?? null,
     createdAt: data.createdAt ?? null,
@@ -174,6 +177,7 @@ export async function addOpenerRows(
         nameKey: nameKey(line.name),
         van: line.van.trim(),
         route: (line.route ?? "").trim().toUpperCase(),
+        notes: (line.notes ?? []).map((note) => note.trim()).filter(Boolean),
         launched: false,
         launchedAt: null,
         createdAt: serverTimestamp(),

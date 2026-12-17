@@ -70,7 +70,7 @@ const COMPARE: Record<SortKey, (a: OpenerRow, b: OpenerRow) => number> = {
 /** Every word somewhere on the row: "w1", "rt.84", "84", "jennifer", "cx61". */
 function matches(row: OpenerRow, words: string[]) {
   if (words.length === 0) return true;
-  const haystack = `${row.wave ?? ""} ${row.fullName} ${row.van} ${row.route}`.toLowerCase();
+  const haystack = `${row.wave ?? ""} ${row.fullName} ${row.van} ${row.route} ${row.notes.join(" ")}`.toLowerCase();
   return words.every((word) => haystack.includes(word));
 }
 
@@ -426,12 +426,15 @@ function OpenerItem({
         <span className="w-9 shrink-0 sm:w-11">
           <WaveBubble wave={row.wave} />
         </span>
-        <span
-          className={`min-w-0 flex-1 break-words text-[16px] font-semibold leading-snug ${
-            leaving ? "text-ink-muted line-through" : "text-ink"
-          }`}
-        >
-          {row.fullName}
+        <span className="min-w-0 flex-1">
+          <span
+            className={`block break-words text-[16px] font-semibold leading-snug ${
+              leaving ? "text-ink-muted line-through" : "text-ink"
+            }`}
+          >
+            {row.fullName}
+          </span>
+          <Notes notes={row.notes} />
         </span>
         <VanTags van={row.van} route={row.route} />
       </button>
@@ -462,8 +465,11 @@ function LaunchedItem({
         <span className="w-9 shrink-0 sm:w-11">
           <WaveBubble wave={row.wave} />
         </span>
-        <span className="min-w-0 flex-1 break-words text-[15px] font-medium leading-snug text-ink-muted">
-          {row.fullName}
+        <span className="min-w-0 flex-1">
+          <span className="block break-words text-[15px] font-medium leading-snug text-ink-muted">
+            {row.fullName}
+          </span>
+          <Notes notes={row.notes} muted />
         </span>
         <VanTags van={row.van} route={row.route} muted />
       </button>
@@ -476,6 +482,33 @@ function LaunchedItem({
         Undo
       </button>
     </li>
+  );
+}
+
+/**
+ * What the sheet says about him, under the name: "Trainee", then the faults
+ * from the last three days exactly as written — "⏰DVIC 53 sec", "🚨 Safety".
+ * One small pill each, wrapping, so three of them still fit a phone.
+ */
+function Notes({ notes, muted = false }: { notes: string[]; muted?: boolean }) {
+  if (notes.length === 0) return null;
+  return (
+    <span className="mt-1 flex flex-wrap gap-1">
+      {notes.map((note, index) => (
+        <span
+          key={`${index}-${note}`}
+          className={`rounded-md border px-1.5 py-0.5 text-[12px] font-medium leading-tight ${
+            muted
+              ? "border-line text-ink-faint"
+              : note === "Trainee"
+                ? "border-brand-line bg-brand-soft text-brand"
+                : "border-warn-line bg-warn-soft text-warn"
+          }`}
+        >
+          {note}
+        </span>
+      ))}
+    </span>
   );
 }
 
@@ -732,7 +765,7 @@ function PastePanel({
         >
           Paste from Excel
         </label>
-        <span className="text-[12px] text-ink-faint">route · wave · name · van</span>
+        <span className="text-[12px] text-ink-faint">route · wave · name · van · faults</span>
       </div>
       <textarea
         id="opener-paste"
@@ -771,8 +804,13 @@ function PastePanel({
                       <span className="text-[11px] font-semibold text-warn">No wave</span>
                     )}
                   </span>
-                  <span className="min-w-0 flex-1 truncate text-[14px] font-medium">
-                    {line.name}
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[14px] font-medium">{line.name}</span>
+                    {!already && line.notes && line.notes.length > 0 ? (
+                      <span className="block truncate text-[12px] text-ink-muted">
+                        {line.notes.join(" · ")}
+                      </span>
+                    ) : null}
                   </span>
                   <span className="tnum shrink-0 font-mono text-[12px] text-ink-muted">
                     {already ? "already on" : line.van || "no van"}

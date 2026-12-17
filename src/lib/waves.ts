@@ -77,7 +77,50 @@ export type OpenerLine = {
   van: string;
   /** The route — "CX61", "CX94-N1", "TX98" — or "" when the sheet had none. */
   route?: string;
+  /**
+   * What goes under the name: "Trainee" when the wave cell said so, then the
+   * last-three-days faults exactly as the sheet wrote them, emoji and all —
+   * "⏰DVIC 53 sec", "🚨 Safety".
+   */
+  notes?: string[];
 };
+
+/**
+ * A wave cell with a word in front of the wave — "trainee W1🔴". The wave is
+ * read as usual and the word comes back as a note ("Trainee"). Null when the
+ * cell does not end in a wave.
+ */
+function waveWithLabel(cell: string): { wave: string; label: string } | null {
+  const plain = cell
+    .replace(/[^\p{L}\p{N} ]/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  const match = /^([\p{L} ]+?) ((?:w|wave|c|cycle|cyc) ?\d{1,2})$/iu.exec(plain);
+  if (!match) return null;
+  const wave = normalizeWave(match[2]);
+  if (!wave) return null;
+  const label = match[1].trim().toLowerCase();
+  return { wave, label: label.charAt(0).toUpperCase() + label.slice(1) };
+}
+
+/** Pictures the sheet puts on a fault: ⏰ 🚨 📉 and the rest. */
+const PICTOGRAPH = /\p{Extended_Pictographic}/u;
+
+/**
+ * The faults cell: anything with an emoji that is not a wave, or one of the
+ * words the sheet uses for them. Checked before the van, because
+ * "⏰DVIC 53 sec" has a number in it and would otherwise pass for one.
+ */
+function readFaults(cell: string): string[] | null {
+  if (!PICTOGRAPH.test(cell) && !/\b(dvic|safety|performance)\b/i.test(cell)) {
+    return null;
+  }
+  const faults = cell
+    .split(",")
+    .map((part) => part.replace(/\s+/g, " ").trim())
+    .filter(Boolean);
+  return faults.length > 0 ? faults : null;
+}
 
 /**
  * A cell that reads as a route: two letters, then digits, then optionally a
@@ -109,7 +152,7 @@ function isHeader(cells: string[]): boolean {
 /**
  * Read a block pasted out of the opener's Excel sheet.
  *
- * Four columns, route · wave · name · van, one driver a line — any of
+ * Five columns, route · wave · name · van · faults, one driver a line — any of
  * them may be missing (wave · name alone reads fine). Excel copies with tabs
  * between the cells; anything that turned the tabs into runs of spaces on the
  * way (a chat window, an email) is read the same way. Each cell is recognised
@@ -142,14 +185,26 @@ export function parseOpenerPaste(text: string): OpenerLine[] {
     let van = "";
     let route = "";
     const nameParts: string[] = [];
+    const labels: string[] = [];
+    const faults: string[] = [];
 
     for (const cell of cells) {
-      const asWave: string | null = wave === null ? normalizeWave(cell) : null;
+      let asWave: string | null = wave === null ? normalizeWave(cell) : null;
+      if (!asWave && wave === null) {
+        const labelled = waveWithLabel(cell);
+        if (labelled) {
+          asWave = labelled.wave;
+          labels.push(labelled.label);
+        }
+      }
       const asRoute = !asWave && !route ? readRoute(cell) : null;
+      const asFaults = !asWave && !asRoute ? readFaults(cell) : null;
       if (asWave) {
         wave = asWave;
       } else if (asRoute) {
         route = asRoute;
+      } else if (asFaults) {
+        faults.push(...asFaults);
       } else if (!van && looksLikeVan(cell)) {
         van = cell.replace(/\s+/g, " ");
       } else {
@@ -166,7 +221,7 @@ export function parseOpenerPaste(text: string): OpenerLine[] {
     if (!key || seen.has(key)) continue;
     seen.add(key);
 
-    lines.push({ wave: wave ?? lastWave, name, van, route });
+    lines.push({ wave: wave ?? lastWave, name, van, route, notes: [...labels, ...faults] });
   }
 
   return lines;
