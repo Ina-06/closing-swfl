@@ -46,6 +46,7 @@ function toRow(data: DocumentData, id: string): OpenerRow {
     fullName,
     nameKey: str(data.nameKey) || nameKey(fullName),
     van: str(data.van),
+    route: str(data.route),
     launched: data.launched === true,
     launchedAt: data.launchedAt ?? null,
     createdAt: data.createdAt ?? null,
@@ -172,6 +173,7 @@ export async function addOpenerRows(
         fullName: line.name.trim(),
         nameKey: nameKey(line.name),
         van: line.van.trim(),
+        route: (line.route ?? "").trim().toUpperCase(),
         launched: false,
         launchedAt: null,
         createdAt: serverTimestamp(),
@@ -187,7 +189,7 @@ export async function addOpenerRows(
 export async function editOpenerRow(
   nightKey: string,
   rowId: string,
-  change: { wave: string | null; fullName: string; van: string },
+  change: { wave: string | null; fullName: string; van: string; route: string },
   updatedBy: string,
 ) {
   await updateDoc(doc(rowsCollection(nightKey), rowId), {
@@ -195,6 +197,7 @@ export async function editOpenerRow(
     fullName: change.fullName.trim(),
     nameKey: nameKey(change.fullName),
     van: change.van.trim(),
+    route: change.route.trim().toUpperCase(),
     updatedAt: serverTimestamp(),
     updatedBy,
   });

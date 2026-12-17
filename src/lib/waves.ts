@@ -75,7 +75,21 @@ export type OpenerLine = {
   wave: string | null;
   name: string;
   van: string;
+  /** The route — "CX61", "CX94-N1", "TX98" — or "" when the sheet had none. */
+  route?: string;
 };
+
+/**
+ * A cell that reads as a route: two letters, then digits, then optionally a
+ * dash and a suffix — CX61, CX94-N1, TX133. No dot, which is what keeps it
+ * apart from a van (RT.84). Returned upper-cased, or null.
+ */
+export function readRoute(cell: string): string | null {
+  const plain = cell.trim().replace(/\s+/g, "");
+  return /^[a-z]{2}\d{1,4}(?:-[a-z0-9]{1,4})?$/i.test(plain)
+    ? plain.toUpperCase()
+    : null;
+}
 
 /** A cell that reads as a van: letters and digits, like "RT.84 (XL)" or "214". */
 function looksLikeVan(cell: string): boolean {
@@ -87,7 +101,7 @@ function isHeader(cells: string[]): boolean {
   const words = cells.join(" ").toLowerCase();
   return (
     /\b(name|driver|da)\b/.test(words) &&
-    /\b(wave|cycle|van|vehicle)\b/.test(words) &&
+    /\b(wave|cycle|van|vehicle|route|cx)\b/.test(words) &&
     !cells.some(looksLikeVan)
   );
 }
@@ -95,7 +109,8 @@ function isHeader(cells: string[]): boolean {
 /**
  * Read a block pasted out of the opener's Excel sheet.
  *
- * Three columns, wave · name · van, one driver a line. Excel copies with tabs
+ * Four columns, route · wave · name · van, one driver a line — any of
+ * them may be missing (wave · name alone reads fine). Excel copies with tabs
  * between the cells; anything that turned the tabs into runs of spaces on the
  * way (a chat window, an email) is read the same way. Each cell is recognised
  * by what it looks like rather than where it is, so a sheet with the columns
@@ -125,12 +140,16 @@ export function parseOpenerPaste(text: string): OpenerLine[] {
 
     let wave: string | null = null;
     let van = "";
+    let route = "";
     const nameParts: string[] = [];
 
     for (const cell of cells) {
       const asWave: string | null = wave === null ? normalizeWave(cell) : null;
+      const asRoute = !asWave && !route ? readRoute(cell) : null;
       if (asWave) {
         wave = asWave;
+      } else if (asRoute) {
+        route = asRoute;
       } else if (!van && looksLikeVan(cell)) {
         van = cell.replace(/\s+/g, " ");
       } else {
@@ -147,7 +166,7 @@ export function parseOpenerPaste(text: string): OpenerLine[] {
     if (!key || seen.has(key)) continue;
     seen.add(key);
 
-    lines.push({ wave: wave ?? lastWave, name, van });
+    lines.push({ wave: wave ?? lastWave, name, van, route });
   }
 
   return lines;

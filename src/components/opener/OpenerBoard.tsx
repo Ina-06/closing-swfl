@@ -67,10 +67,10 @@ const COMPARE: Record<SortKey, (a: OpenerRow, b: OpenerRow) => number> = {
   van: (a, b) => compareVans(a.van, b.van) || byName(a, b),
 };
 
-/** Every word somewhere on the row: "w1", "rt.84", "84", "jennifer". */
+/** Every word somewhere on the row: "w1", "rt.84", "84", "jennifer", "cx61". */
 function matches(row: OpenerRow, words: string[]) {
   if (words.length === 0) return true;
-  const haystack = `${row.wave ?? ""} ${row.fullName} ${row.van}`.toLowerCase();
+  const haystack = `${row.wave ?? ""} ${row.fullName} ${row.van} ${row.route}`.toLowerCase();
   return words.every((word) => haystack.includes(word));
 }
 
@@ -144,7 +144,7 @@ export function OpenerBoard({
       if (target === "new") {
         const added = await addOpenerRows(
           nightKey,
-          [{ wave: draft.wave, name: draft.fullName, van: draft.van }],
+          [{ wave: draft.wave, name: draft.fullName, van: draft.van, route: draft.route }],
           rows,
           uid,
         );
@@ -238,7 +238,7 @@ export function OpenerBoard({
               type="search"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder="Name, van or wave"
+              placeholder="Name, van, wave or CX"
               aria-label="Search the launch list"
               className="min-h-11 w-full rounded-xl border border-line-strong bg-surface py-2 pl-9 pr-3 text-[16px] text-ink outline-none transition-colors placeholder:text-ink-faint focus:border-brand"
             />
@@ -433,7 +433,7 @@ function OpenerItem({
         >
           {row.fullName}
         </span>
-        <VanTag van={row.van} />
+        <VanTags van={row.van} route={row.route} />
       </button>
     </li>
   );
@@ -465,7 +465,7 @@ function LaunchedItem({
         <span className="min-w-0 flex-1 break-words text-[15px] font-medium leading-snug text-ink-muted">
           {row.fullName}
         </span>
-        <VanTag van={row.van} muted />
+        <VanTags van={row.van} route={row.route} muted />
       </button>
       <button
         type="button"
@@ -479,21 +479,45 @@ function LaunchedItem({
   );
 }
 
-function VanTag({ van, muted = false }: { van: string; muted?: boolean }) {
-  if (!van) {
-    return (
-      <span className="shrink-0 text-[11px] font-semibold uppercase tracking-wider text-ink-faint">
-        No van
-      </span>
-    );
-  }
+/**
+ * The van, then the route under it on a phone and beside it on a laptop —
+ * van first, because the van is what he walks out to.
+ */
+function VanTags({
+  van,
+  route,
+  muted = false,
+}: {
+  van: string;
+  route: string;
+  muted?: boolean;
+}) {
   return (
-    <span
-      className={`tnum shrink-0 rounded-md border border-line px-1.5 py-0.5 font-mono text-[12px] font-bold ${
-        muted ? "bg-surface/70 text-ink-faint" : "bg-sunken text-ink"
-      }`}
-    >
-      {van}
+    <span className="flex shrink-0 flex-col items-end gap-1 sm:flex-row sm:items-center sm:gap-1.5">
+      {van ? (
+        <span
+          className={`tnum rounded-lg border border-line-strong px-2 py-1 font-mono text-[14px] font-bold leading-none sm:text-[15px] ${
+            muted ? "bg-surface/70 text-ink-faint" : "bg-sunken text-ink"
+          }`}
+        >
+          {van}
+        </span>
+      ) : (
+        <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-faint">
+          No van
+        </span>
+      )}
+      {route ? (
+        <span
+          className={`tnum rounded-md border px-1.5 py-0.5 font-mono text-[12px] font-semibold leading-none ${
+            muted
+              ? "border-line text-ink-faint"
+              : "border-brand-line bg-brand-soft text-brand"
+          }`}
+        >
+          {route}
+        </span>
+      ) : null}
     </span>
   );
 }
@@ -708,7 +732,7 @@ function PastePanel({
         >
           Paste from Excel
         </label>
-        <span className="text-[12px] text-ink-faint">wave · name · van</span>
+        <span className="text-[12px] text-ink-faint">route · wave · name · van</span>
       </div>
       <textarea
         id="opener-paste"
@@ -719,7 +743,7 @@ function PastePanel({
         }}
         rows={text ? 6 : 4}
         spellCheck={false}
-        placeholder={"W0\tDominic Fantini\tRT.84 (XL)\nCycle 0\tEric Bowyer\tBR.23 (XL)"}
+        placeholder={"CX61\tW0\tDominic Fantini\tRT.84 (XL)\nTX98\tCycle 0\tEric Bowyer\tBR.23 (XL)"}
         className="w-full rounded-lg border border-line-strong bg-surface px-3 py-2.5 font-mono text-[14px] leading-relaxed text-ink outline-none transition-colors placeholder:text-ink-faint focus:border-brand"
       />
 
@@ -753,6 +777,11 @@ function PastePanel({
                   <span className="tnum shrink-0 font-mono text-[12px] text-ink-muted">
                     {already ? "already on" : line.van || "no van"}
                   </span>
+                  {!already && line.route ? (
+                    <span className="tnum w-16 shrink-0 text-right font-mono text-[12px] font-semibold text-brand">
+                      {line.route}
+                    </span>
+                  ) : null}
                 </li>
               );
             })}

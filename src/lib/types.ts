@@ -71,6 +71,8 @@ export type OpenerRow = {
   /** `fullName`, normalised — what a second paste is checked against. */
   nameKey: string;
   van: string;
+  /** The route — "CX61", "TX98" — or "" if the sheet had none. */
+  route: string;
   launched: boolean;
   launchedAt: Timestamp | null;
   createdAt: Timestamp | null;

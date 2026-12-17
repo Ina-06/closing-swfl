@@ -13,6 +13,7 @@ export type OpenerRowDraft = {
   wave: string | null;
   fullName: string;
   van: string;
+  route: string;
 };
 
 /**
@@ -38,6 +39,7 @@ export function OpenerRowSheet({
   const [wave, setWave] = useState<string | null>(row?.wave ?? null);
   const [fullName, setFullName] = useState(row?.fullName ?? "");
   const [van, setVan] = useState(row?.van ?? "");
+  const [route, setRoute] = useState(row?.route ?? "");
   const [confirming, setConfirming] = useState(false);
   const nameField = useRef<HTMLInputElement>(null);
 
@@ -77,7 +79,8 @@ export function OpenerRowSheet({
 
   const ready = fullName.trim() !== "";
   const save = () => {
-    if (ready) onSave({ wave, fullName: fullName.trim(), van: van.trim() });
+    if (ready)
+      onSave({ wave, fullName: fullName.trim(), van: van.trim(), route: route.trim() });
   };
 
   if (!mounted) return null;
@@ -189,6 +192,23 @@ export function OpenerRowSheet({
             autoCapitalize="characters"
             spellCheck={false}
             placeholder="RT.84 (XL)"
+            className={`${FIELD} tnum font-mono`}
+          />
+
+          <label
+            htmlFor="opener-route"
+            className="mt-4 block text-[12px] font-semibold uppercase tracking-[0.1em] text-ink-faint"
+          >
+            Route
+          </label>
+          <input
+            id="opener-route"
+            value={route}
+            onChange={(event) => setRoute(event.target.value)}
+            autoComplete="off"
+            autoCapitalize="characters"
+            spellCheck={false}
+            placeholder="CX61"
             className={`${FIELD} tnum font-mono`}
           />
 
