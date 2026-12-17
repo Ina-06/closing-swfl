@@ -75,6 +75,8 @@ export type OpenerRow = {
   route: string;
   /** Under the name: "Trainee", then the sheet's faults as written, emoji and all. */
   notes: string[];
+  /** The laptop's heads-up, shown above the name with ⚠️ — "" when there is none. */
+  alert: string;
   launched: boolean;
   launchedAt: Timestamp | null;
   createdAt: Timestamp | null;

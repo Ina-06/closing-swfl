@@ -50,6 +50,7 @@ function toRow(data: DocumentData, id: string): OpenerRow {
     notes: Array.isArray(data.notes)
       ? data.notes.filter((note: unknown): note is string => typeof note === "string" && note !== "")
       : [],
+    alert: str(data.alert),
     launched: data.launched === true,
     launchedAt: data.launchedAt ?? null,
     createdAt: data.createdAt ?? null,
@@ -202,6 +203,24 @@ export async function editOpenerRow(
     nameKey: nameKey(change.fullName),
     van: change.van.trim(),
     route: change.route.trim().toUpperCase(),
+    updatedAt: serverTimestamp(),
+    updatedBy,
+  });
+}
+
+/**
+ * The laptop's heads-up about one driver — "running 10 min late". One per
+ * driver; saving replaces it and an empty one takes it off. Kept apart from
+ * editOpenerRow so correcting a van never touches it, and the other way round.
+ */
+export async function setOpenerAlert(
+  nightKey: string,
+  rowId: string,
+  alert: string,
+  updatedBy: string,
+) {
+  await updateDoc(doc(rowsCollection(nightKey), rowId), {
+    alert: alert.replace(/\s+/g, " ").trim(),
     updatedAt: serverTimestamp(),
     updatedBy,
   });

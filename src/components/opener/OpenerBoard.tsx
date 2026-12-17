@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { OpenerAlertSheet } from "@/components/opener/OpenerAlertSheet";
 import { OpenerRowSheet, type OpenerRowDraft } from "@/components/opener/OpenerRowSheet";
 import { Button } from "@/components/ui/Button";
 import { ErrorNote } from "@/components/ui/Field";
@@ -12,6 +13,7 @@ import {
   removeOpenerRow,
   saveOpening,
   setLaunched,
+  setOpenerAlert,
   useOpenerRows,
   useOpening,
 } from "@/lib/db/openings";
@@ -41,8 +43,9 @@ const SORTS: { key: SortKey; label: string }[] = [
 const LINGER_MS = 1200;
 
 /**
- * A laptop: a mouse and a screen wide enough to paste on. The paste box opens
- * by default only here — on the phone the list is worked, not built.
+ * A laptop: a mouse and a screen wide enough to paste on. Building the list —
+ * the paste box, cycle times and extra vans, notes — happens only here. The
+ * phone or pad in the opener's hand gets just the list to work through.
  */
 const LAPTOP = "(any-pointer: fine) and (min-width: 768px)";
 function useLaptop(): boolean {
@@ -70,7 +73,7 @@ const COMPARE: Record<SortKey, (a: OpenerRow, b: OpenerRow) => number> = {
 /** Every word somewhere on the row: "w1", "rt.84", "84", "jennifer", "cx61". */
 function matches(row: OpenerRow, words: string[]) {
   if (words.length === 0) return true;
-  const haystack = `${row.wave ?? ""} ${row.fullName} ${row.van} ${row.route} ${row.notes.join(" ")}`.toLowerCase();
+  const haystack = `${row.wave ?? ""} ${row.fullName} ${row.van} ${row.route} ${row.notes.join(" ")} ${row.alert}`.toLowerCase();
   return words.every((word) => haystack.includes(word));
 }
 
@@ -88,6 +91,7 @@ export function OpenerBoard({
   const [sort, setSort] = useState<SortKey>("name");
   const [query, setQuery] = useState("");
   const [editing, setEditing] = useState<OpenerRow | "new" | null>(null);
+  const [noting, setNoting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [lingering, setLingering] = useState<ReadonlySet<string>>(new Set());
   const timers = useRef<number[]>([]);
@@ -175,12 +179,23 @@ export function OpenerBoard({
             Launch list
           </h1>
         </div>
-        {rows.length > 0 ? (
-          <p className="tnum font-mono text-[13px] font-semibold text-ink-muted">
-            <span className="text-arrived">{launchedCount}</span> / {rows.length}{" "}
-            launched
-          </p>
-        ) : null}
+        <div className="flex items-center gap-3">
+          {rows.length > 0 ? (
+            <p className="tnum font-mono text-[13px] font-semibold text-ink-muted">
+              <span className="text-arrived">{launchedCount}</span> / {rows.length}{" "}
+              launched
+            </p>
+          ) : null}
+          {laptop && rows.length > 0 ? (
+            <Button
+              variant="secondary"
+              onClick={() => setNoting(true)}
+              className="min-h-10 rounded-xl"
+            >
+              + Note
+            </Button>
+          ) : null}
+        </div>
       </header>
 
       <OpeningNote
@@ -188,6 +203,7 @@ export function OpenerBoard({
         cycleTimes={opening?.cycleTimes ?? ""}
         extraVans={opening?.extraVans ?? ""}
         ready={opening !== null}
+        editable={laptop}
         onSave={(next) =>
           saveOpening(nightKey, next, uid).catch((err) =>
             fail(err, "Could not save the note."),
@@ -195,21 +211,23 @@ export function OpenerBoard({
         }
       />
 
-      <PastePanel
-        key={`paste-${nightKey}`}
-        defaultOpen={laptop}
-        empty={!loading && rows.length === 0}
-        onAdd={async (lines) => {
-          setError(null);
-          try {
-            return await addOpenerRows(nightKey, lines, rows, uid);
-          } catch (err) {
-            fail(err, "Could not add those drivers.");
-            return 0;
-          }
-        }}
-        existingKeys={new Set(rows.map((row) => row.nameKey))}
-      />
+      {laptop ? (
+        <PastePanel
+          key={`paste-${nightKey}`}
+          defaultOpen
+          empty={!loading && rows.length === 0}
+          onAdd={async (lines) => {
+            setError(null);
+            try {
+              return await addOpenerRows(nightKey, lines, rows, uid);
+            } catch (err) {
+              fail(err, "Could not add those drivers.");
+              return 0;
+            }
+          }}
+          existingKeys={new Set(rows.map((row) => row.nameKey))}
+        />
+      ) : null}
 
       {readError ? (
         <ErrorNote>
@@ -360,6 +378,20 @@ export function OpenerBoard({
         </p>
       </div>
 
+      {noting ? (
+        <OpenerAlertSheet
+          rows={rows}
+          onClose={() => setNoting(false)}
+          onSave={(row, alert) => {
+            setNoting(false);
+            setError(null);
+            setOpenerAlert(nightKey, row.id, alert, uid).catch((err) =>
+              fail(err, "Could not save that note."),
+            );
+          }}
+        />
+      ) : null}
+
       {editing ? (
         <OpenerRowSheet
           key={editing === "new" ? "new" : editing.id}
@@ -427,6 +459,7 @@ function OpenerItem({
           <WaveBubble wave={row.wave} />
         </span>
         <span className="min-w-0 flex-1">
+          <AlertBubble alert={row.alert} />
           <span
             className={`block break-words text-[16px] font-semibold leading-snug ${
               leaving ? "text-ink-muted line-through" : "text-ink"
@@ -466,6 +499,7 @@ function LaunchedItem({
           <WaveBubble wave={row.wave} />
         </span>
         <span className="min-w-0 flex-1">
+          <AlertBubble alert={row.alert} muted />
           <span className="block break-words text-[15px] font-medium leading-snug text-ink-muted">
             {row.fullName}
           </span>
@@ -482,6 +516,25 @@ function LaunchedItem({
         Undo
       </button>
     </li>
+  );
+}
+
+/**
+ * The laptop's heads-up, above the name: ⚠️ then the words, in a plain
+ * bubble with red writing. Untinted, so it stays apart from the filled
+ * fault pills and wave bubbles; red, so a late driver is read first.
+ */
+function AlertBubble({ alert, muted = false }: { alert: string; muted?: boolean }) {
+  if (!alert) return null;
+  return (
+    <span
+      className={`mb-1 inline-flex max-w-full items-start gap-1.5 rounded-lg border bg-surface px-2 py-1 text-[13px] font-semibold leading-snug ${
+        muted ? "border-line text-ink-faint" : "border-overdue-line text-overdue"
+      }`}
+    >
+      <span aria-hidden="true">⚠️</span>
+      <span className="min-w-0 break-words">{alert}</span>
+    </span>
   );
 }
 
@@ -581,11 +634,14 @@ function OpeningNote({
   cycleTimes,
   extraVans,
   ready,
+  editable,
   onSave,
 }: {
   cycleTimes: string;
   extraVans: string;
   ready: boolean;
+  /** Laptop only. Elsewhere it shows when filled in and is gone when not. */
+  editable: boolean;
   onSave: (next: { cycleTimes: string; extraVans: string }) => void;
 }) {
   const [editing, setEditing] = useState(false);
@@ -593,6 +649,7 @@ function OpeningNote({
   const [draftVans, setDraftVans] = useState("");
 
   if (!ready) return null;
+  if (!editable && !cycleTimes && !extraVans) return null;
 
   if (editing) {
     return (
@@ -673,13 +730,15 @@ function OpeningNote({
           </div>
         ) : null}
       </dl>
-      <button
-        type="button"
-        onClick={startEditing}
-        className="-mr-1 min-h-10 shrink-0 rounded-lg px-2.5 text-[13px] font-semibold text-brand hover:bg-brand-soft"
-      >
-        Edit
-      </button>
+      {editable ? (
+        <button
+          type="button"
+          onClick={startEditing}
+          className="-mr-1 min-h-10 shrink-0 rounded-lg px-2.5 text-[13px] font-semibold text-brand hover:bg-brand-soft"
+        >
+          Edit
+        </button>
+      ) : null}
     </section>
   );
 }
