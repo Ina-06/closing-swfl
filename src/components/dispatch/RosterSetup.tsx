@@ -9,6 +9,7 @@ import { addDriver } from "@/lib/db/drivers";
 import { useOpenerRows } from "@/lib/db/openings";
 import { createSession, saveRoster } from "@/lib/db/sessions";
 import { findSuggestion, nameKey, parseRoster } from "@/lib/names";
+import { parseOpenerPaste, type OpenerLine } from "@/lib/waves";
 import type { Driver, OpenerRow, RosterEntry, Session } from "@/lib/types";
 
 let draftCounter = 0;
@@ -29,7 +30,28 @@ function newDraft(
 }
 
 /**
- * The opener's list folded into the roster being edited.
+ * What a paste into the roster box says, in either shape it arrives in.
+ *
+ * The opener's sheet — wave, name, van, out of Excel — when most lines carry
+ * a wave; otherwise a plain list of names out of Cortex, read the way it
+ * always has been. Most rather than any, so a Cortex line that happens to
+ * start with something wave-like cannot turn a whole name list into vans.
+ */
+function readPaste(text: string): OpenerLine[] {
+  const sheet = parseOpenerPaste(text);
+  const withWave = sheet.filter((line) => line.wave).length;
+  if (sheet.length > 0 && withWave * 2 >= sheet.length) return sheet;
+  return parseRoster(text).map((name) => ({ name, wave: null, van: "" }));
+}
+
+/** Opener rows in the shape a paste reads as. */
+function openingLines(opening: OpenerRow[]): OpenerLine[] {
+  return opening.map((row) => ({ name: row.fullName, wave: row.wave, van: row.van }));
+}
+
+/**
+ * The opener's list — or a sheet pasted by hand — folded into the roster
+ * being edited.
  *
  * Everyone on the opening comes across, launched or not — a driver nobody
  * ticked may still have gone out, and one who never turned up is exactly the
@@ -41,11 +63,11 @@ function newDraft(
  * already here keeps everything the dispatcher has done to it; it only gains
  * a wave or a van if it had none.
  */
-function mergeOpening(rows: RosterDraft[], opening: OpenerRow[]) {
+function mergeLines(rows: RosterDraft[], lines: OpenerLine[]) {
   const byKey = new Map(rows.map((row) => [nameKey(row.name), row]));
   let filled = 0;
   const updated = rows.map((row) => {
-    const from = opening.find((line) => line.nameKey === nameKey(row.name));
+    const from = lines.find((line) => nameKey(line.name) === nameKey(row.name));
     if (!from) return row;
     const wave = row.wave ?? from.wave;
     const van = row.van.trim() ? row.van : from.van;
@@ -54,10 +76,16 @@ function mergeOpening(rows: RosterDraft[], opening: OpenerRow[]) {
     return { ...row, wave, van };
   });
 
-  const added = opening
-    .filter((line) => line.nameKey && !byKey.has(line.nameKey))
-    .sort((a, b) => a.fullName.localeCompare(b.fullName))
-    .map((line) => newDraft(line.fullName, {}, line.wave, line.van));
+  const seen = new Set(byKey.keys());
+  const added = lines
+    .filter((line) => {
+      const key = nameKey(line.name);
+      if (!key || seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    })
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map((line) => newDraft(line.name, {}, line.wave, line.van));
 
   return { rows: [...updated, ...added], added: added.length, filled };
 }
@@ -116,18 +144,24 @@ export function RosterSetup({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pulled, setPulled] = useState<string | null>(null);
+  const [morePasted, setMorePasted] = useState("");
+  const [pasteMoreOpen, setPasteMoreOpen] = useState(false);
   const { rows: opening, loading: openingLoading } = useOpenerRows(nightKey);
 
   function pullOpening(base: RosterDraft[]) {
-    const merged = mergeOpening(base, opening);
+    addLines(base, openingLines(opening), "the opening");
+  }
+
+  function addLines(base: RosterDraft[], lines: OpenerLine[], source: string) {
+    const merged = mergeLines(base, lines);
     setRows(merged.rows);
     setError(null);
     setPulled(
       merged.added === 0 && merged.filled === 0
-        ? "Nothing new on the opening."
+        ? `Nothing new from ${source}.`
         : [
             merged.added > 0
-              ? `Added ${merged.added} from the opening`
+              ? `Added ${merged.added} from ${source}`
               : null,
             merged.filled > 0
               ? `filled in the wave or van on ${merged.filled}`
@@ -261,11 +295,6 @@ export function RosterSetup({
           <h1 className="mt-2 text-2xl font-bold tracking-tight">
             Paste tonight&rsquo;s roster
           </h1>
-          <p className="mt-1.5 max-w-prose text-[14px] leading-relaxed text-ink-muted">
-            Straight out of Cortex, one name per line. Numbering, transporter
-            ids in brackets and ALL CAPS all get cleaned up — you will see
-            exactly what each line became before anything is saved.
-          </p>
         </header>
 
         <div className="space-y-5 px-5 py-5 sm:px-7">
@@ -280,7 +309,7 @@ export function RosterSetup({
           </div>
 
           <div className="space-y-1.5">
-            <Label htmlFor="roster-paste" hint="one name per line">
+            <Label htmlFor="roster-paste" hint="names, or wave · name · van from Excel">
               Roster
             </Label>
             <TextArea
@@ -301,18 +330,20 @@ export function RosterSetup({
               variant="primary"
               size="lg"
               onClick={() => {
-                const names = parseRoster(pasted);
-                if (names.length === 0) {
+                const lines = readPaste(pasted);
+                if (lines.length === 0) {
                   setError("Nothing to read in there yet — paste the names first.");
                   return;
                 }
                 setError(null);
-                setRows(names.map((name) => newDraft(name)));
+                setRows(
+                  lines.map((line) => newDraft(line.name, {}, line.wave, line.van)),
+                );
                 setPulled(null);
                 setStep("review");
               }}
             >
-              Match {parseRoster(pasted).length || ""} names
+              Match {readPaste(pasted).length || ""} names
             </Button>
             <Button
               variant="secondary"
@@ -416,15 +447,56 @@ export function RosterSetup({
                 : "Pull from opening";
             })()}
           </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            aria-expanded={pasteMoreOpen}
+            onClick={() => setPasteMoreOpen(!pasteMoreOpen)}
+          >
+            {pasteMoreOpen ? "Hide paste box" : "Paste more names"}
+          </Button>
           {pulled ? (
             <span className="text-[12px] font-semibold text-arrived">{pulled}</span>
           ) : null}
-          {unmatched.length > 1 ? (
+        </div>
+
+        {/* The just-in-case way in: the same Excel sheet the opener pastes,
+            or a plain list of names, added to the roster without replacing
+            anything on it. For the morning the opener list is not used. */}
+        {pasteMoreOpen ? (
+          <div className="space-y-2">
+            <Label htmlFor="roster-paste-more" hint="names, or wave · name · van from Excel">
+              Paste more names
+            </Label>
+            <TextArea
+              id="roster-paste-more"
+              value={morePasted}
+              onChange={(event) => setMorePasted(event.target.value)}
+              rows={5}
+              spellCheck={false}
+              className="font-mono text-[14px] leading-relaxed"
+            />
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={readPaste(morePasted).length === 0}
+              onClick={() => {
+                addLines(rows, readPaste(morePasted), "the paste");
+                setMorePasted("");
+              }}
+            >
+              Add {readPaste(morePasted).length || ""} to the roster
+            </Button>
+          </div>
+        ) : null}
+
+        {unmatched.length > 1 ? (
+          <div className="flex flex-wrap items-center gap-3">
             <Button size="sm" variant="secondary" onClick={addAllUnmatched}>
               Add all {unmatched.length} to database
             </Button>
-          ) : null}
-        </div>
+          </div>
+        ) : null}
 
         {unmatched.length > 0 ? (
           <SoftWarning>
