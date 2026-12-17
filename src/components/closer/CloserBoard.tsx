@@ -126,6 +126,12 @@ export function CloserBoard({
 }) {
   const { entries, error } = useEntries(nightKey);
   const [sort, setSort] = useState<SortKey>("eta");
+  /**
+   * Narrows what is on screen, never what is counted. End Day, the totals and
+   * the headline figures all read the full lists; a search is only a way of
+   * finding one card without scrolling past forty.
+   */
+  const [query, setQuery] = useState("");
   const [openId, setOpenId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   /**
@@ -268,6 +274,31 @@ export function CloserBoard({
     entries.length + notEntered.length,
   );
   const open = openId ? (entries.find((e) => e.id === openId) ?? null) : null;
+
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const searching = words.length > 0;
+  const hit = (fullName: string, van = "") => {
+    const haystack = `${fullName} ${van}`.toLowerCase();
+    return words.every((word) => haystack.includes(word));
+  };
+  const byEntry = (entry: Entry) => hit(entry.fullName, entry.van);
+  const shownReturning = searching ? returning.filter(byEntry) : returning;
+  const shownDelivering = searching
+    ? delivering.filter((row) =>
+        row.kind === "entry" ? byEntry(row.entry) : hit(row.fullName),
+      )
+    : delivering;
+  const shownInYard = searching ? inYard.filter(byEntry) : inYard;
+  const shownDone = searching ? done.filter(byEntry) : done;
+  const nothingMatches =
+    searching &&
+    shownReturning.length +
+      shownDelivering.length +
+      shownInYard.length +
+      shownDone.length ===
+      0;
+  // A folded list would hide the very driver being searched for.
+  const deliveringShown = deliveringOpen || searching;
 
   /** Tonight's two figures. Counted in one place — see lib/totals. */
   const totals = useMemo(() => nightTotals(entries), [entries]);
@@ -630,9 +661,43 @@ export function CloserBoard({
 
       {entries.length > 0 || notEntered.length > 0 ? (
         <>
+          <div className="relative">
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-faint"
+              aria-hidden="true"
+            >
+              <circle cx="11" cy="11" r="7" />
+              <path d="M20 20l-3.5-3.5" />
+            </svg>
+            <input
+              type="search"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Escape") setQuery("");
+              }}
+              placeholder="Find a driver or van"
+              aria-label="Search drivers"
+              autoComplete="off"
+              spellCheck={false}
+              className="min-h-11 w-full rounded-xl border border-line-strong bg-surface py-2 pl-9 pr-3 text-[16px] text-ink outline-none transition-colors placeholder:text-ink-faint focus:border-brand"
+            />
+          </div>
+
+          {nothingMatches ? (
+            <p className="px-1 text-[14px] text-ink-muted" aria-live="polite">
+              Nobody matches &ldquo;{query.trim()}&rdquo;.
+            </p>
+          ) : null}
+
           <div className="flex items-center justify-between gap-3">
             <h2 className="text-[11px] font-semibold uppercase tracking-[0.1em] text-ink-faint">
-              Returning · {returning.length}
+              Returning · {shownReturning.length}
             </h2>
             <div
               role="group"
@@ -657,9 +722,9 @@ export function CloserBoard({
             </div>
           </div>
 
-          {returning.length > 0 ? (
+          {shownReturning.length > 0 ? (
             <ul className="space-y-2">
-              {returning.map((entry) => (
+              {shownReturning.map((entry) => (
                 <li key={entry.id}>
                   <WaitingCard
                     entry={entry}
@@ -671,7 +736,7 @@ export function CloserBoard({
                 </li>
               ))}
             </ul>
-          ) : delivering.length > 0 ? (
+          ) : searching ? null : delivering.length > 0 ? (
             /* Not the green strip: there are drivers out there, they just have
                not phoned a time in yet. Saying everyone is in would be wrong. */
             <p className="text-[13px] leading-relaxed text-ink-faint">
@@ -689,7 +754,7 @@ export function CloserBoard({
               against him is one the closer can do nothing about yet — he is still
               on the road, and the van he should be watching for is in the list
               above this one. */}
-          {delivering.length > 0 ? (
+          {shownDelivering.length > 0 ? (
             <section className="space-y-2 pt-2">
               {/* Foldable, because early on it is the longest list on the
                   screen and every name on it is a driver the closer can do nothing
@@ -699,21 +764,21 @@ export function CloserBoard({
               <button
                 type="button"
                 onClick={() => setDeliveringOpen(!deliveringOpen)}
-                aria-expanded={deliveringOpen}
+                aria-expanded={deliveringShown}
                 aria-controls="still-delivering"
                 className="flex min-h-11 w-full items-center gap-1.5 text-left text-[11px] font-semibold uppercase tracking-[0.1em] text-ink-faint"
               >
-                <Caret open={deliveringOpen} />
-                Still delivering · {delivering.length}
+                <Caret open={deliveringShown} />
+                Still delivering · {shownDelivering.length}
                 <span className="sr-only">
-                  {deliveringOpen ? "(tap to hide)" : "(tap to show)"}
+                  {deliveringShown ? "(tap to hide)" : "(tap to show)"}
                 </span>
               </button>
 
-              {deliveringOpen ? (
+              {deliveringShown ? (
                 <div id="still-delivering" className="space-y-2">
                   <ul className="space-y-2">
-                    {delivering.map((row) =>
+                    {shownDelivering.map((row) =>
                       row.kind === "entry" ? (
                         <li key={row.key}>
                           <WaitingCard
@@ -753,13 +818,13 @@ export function CloserBoard({
 
           {/* Between the two lists because that is where these drivers are:
               off the road, not yet finished with. */}
-          {inYard.length > 0 ? (
+          {shownInYard.length > 0 ? (
             <section className="space-y-2 pt-2">
               <h2 className="text-[11px] font-semibold uppercase tracking-[0.1em] text-arrived">
-                In the yard · {inYard.length}
+                In the yard · {shownInYard.length}
               </h2>
               <ul className="space-y-2">
-                {inYard.map((entry) => (
+                {shownInYard.map((entry) => (
                   <li key={entry.id}>
                     <YardCard
                       entry={entry}
@@ -773,13 +838,13 @@ export function CloserBoard({
             </section>
           ) : null}
 
-          {done.length > 0 ? (
+          {shownDone.length > 0 ? (
             <section className="space-y-2 pt-2">
               <h2 className="text-[11px] font-semibold uppercase tracking-[0.1em] text-ink-faint">
-                Clocked out · {done.length}
+                Clocked out · {shownDone.length}
               </h2>
               <ul className="space-y-1.5">
-                {done.map((entry) => (
+                {shownDone.map((entry) => (
                   <li key={entry.id}>
                     <DoneCard
                       entry={entry}
