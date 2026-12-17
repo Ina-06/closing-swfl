@@ -67,6 +67,25 @@
   --color-res-soft: #fdeaf3;
   --color-res-line: #f7c6dd;
 
+  /* Waves — when a driver launches. C0 white, W0 green, W1 pink, W2 orange:
+     the colours the station already calls them by. Each ink clears 4.5:1 on
+     its own face; C0's edge is what keeps a white bubble visible on white. */
+  --color-wave-c0: #ffffff;
+  --color-wave-c0-line: #a9b3bd;
+  --color-wave-c0-ink: #2b333c;
+
+  --color-wave-w0: #d9f5e3;
+  --color-wave-w0-line: #86d3a3;
+  --color-wave-w0-ink: #0d6a37;
+
+  --color-wave-w1: #ffe0ef;
+  --color-wave-w1-line: #f4a3c8;
+  --color-wave-w1-ink: #a3195b;
+
+  --color-wave-w2: #ffe6d1;
+  --color-wave-w2-line: #f6b27c;
+  --color-wave-w2-ink: #9a4206;
+
   /* Scorecard tiers — the four metals, each a light face and a darker edge
      so the bubble reads as the metal it is named after. Ink on top of each
      is the deep shade, which clears 4.5:1 on its own face. */

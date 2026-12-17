@@ -1,0 +1,259 @@
+"use client";
+
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
+import { Button } from "@/components/ui/Button";
+import { WaveBubble } from "@/components/ui/WaveBubble";
+import { lockScroll } from "@/lib/scrollLock";
+import { useViewport } from "@/lib/viewport";
+import { WAVE_CHOICES } from "@/lib/waves";
+import type { OpenerRow } from "@/lib/types";
+
+export type OpenerRowDraft = {
+  wave: string | null;
+  fullName: string;
+  van: string;
+};
+
+/**
+ * Adding one driver, and correcting one — the same sheet, the same way the
+ * repairs board's TaskSheet is. A bottom sheet on the laptop as well as the
+ * phone, so it arrives from the same edge on both.
+ *
+ * Three things: the wave as a row of bubbles to tap (there are five, and a
+ * dropdown would be a tap more for each), the name, and the van.
+ */
+export function OpenerRowSheet({
+  row,
+  onSave,
+  onDelete,
+  onClose,
+}: {
+  /** Null when this is a new driver. */
+  row: OpenerRow | null;
+  onSave: (draft: OpenerRowDraft) => void;
+  onDelete?: () => void;
+  onClose: () => void;
+}) {
+  const [wave, setWave] = useState<string | null>(row?.wave ?? null);
+  const [fullName, setFullName] = useState(row?.fullName ?? "");
+  const [van, setVan] = useState(row?.van ?? "");
+  const [confirming, setConfirming] = useState(false);
+  const nameField = useRef<HTMLInputElement>(null);
+
+  const mounted = useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false,
+  );
+
+  useEffect(() => {
+    // Straight into the name for a new driver; an existing one is usually
+    // opened to change the van or the wave, so nothing grabs the keyboard.
+    if (!row) nameField.current?.focus();
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    const unlockScroll = lockScroll();
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      unlockScroll();
+    };
+  }, [onClose, row]);
+
+  const viewport = useViewport();
+  const panelStyle =
+    viewport.height === null
+      ? undefined
+      : {
+          bottom: viewport.inset,
+          maxHeight:
+            viewport.inset > 0
+              ? viewport.height - 8
+              : Math.round(viewport.height * 0.9),
+        };
+
+  const ready = fullName.trim() !== "";
+  const save = () => {
+    if (ready) onSave({ wave, fullName: fullName.trim(), van: van.trim() });
+  };
+
+  if (!mounted) return null;
+
+  return createPortal(
+    <div className="fixed inset-0 z-40">
+      <button
+        type="button"
+        aria-label="Close"
+        onClick={onClose}
+        className="absolute inset-0 bg-ink/45"
+      />
+
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={row ? `Edit ${row.fullName}` : "Add a name"}
+        style={panelStyle}
+        className="animate-sheet absolute inset-x-0 bottom-0 flex max-h-[90dvh] flex-col overflow-y-auto rounded-t-2xl border-t border-line bg-surface pb-safe"
+      >
+        <form
+          className="mx-auto w-full max-w-lg px-4 pb-6 pt-2.5"
+          onSubmit={(event) => {
+            event.preventDefault();
+            save();
+          }}
+        >
+          <span
+            aria-hidden="true"
+            className="mx-auto mb-4 block h-1 w-10 rounded-full bg-line-strong"
+          />
+
+          <div className="flex items-start justify-between gap-3">
+            <h2 className="text-[20px] font-bold leading-tight tracking-tight">
+              {row ? "Edit driver" : "Add a name"}
+            </h2>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close"
+              className="-mr-1.5 -mt-1 grid size-11 shrink-0 place-items-center rounded-full text-ink-faint active:bg-sunken"
+            >
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                className="size-5"
+                aria-hidden="true"
+              >
+                <path d="M6 6l12 12M18 6L6 18" />
+              </svg>
+            </button>
+          </div>
+
+          <fieldset className="mt-4">
+            <legend className="text-[12px] font-semibold uppercase tracking-[0.1em] text-ink-faint">
+              Wave
+            </legend>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {WAVE_CHOICES.map((choice) => {
+                const on = wave === choice;
+                return (
+                  <button
+                    key={choice}
+                    type="button"
+                    aria-pressed={on}
+                    aria-label={`Wave ${choice}`}
+                    onClick={() => setWave(on ? null : choice)}
+                    className={`grid min-h-11 min-w-14 place-items-center rounded-xl border-2 px-1 transition-colors ${
+                      on ? "border-ink" : "border-transparent"
+                    }`}
+                  >
+                    <WaveBubble wave={choice} size="md" />
+                  </button>
+                );
+              })}
+            </div>
+          </fieldset>
+
+          <label
+            htmlFor="opener-name"
+            className="mt-4 block text-[12px] font-semibold uppercase tracking-[0.1em] text-ink-faint"
+          >
+            Name
+          </label>
+          <input
+            id="opener-name"
+            ref={nameField}
+            value={fullName}
+            onChange={(event) => setFullName(event.target.value)}
+            autoComplete="off"
+            spellCheck={false}
+            className={FIELD}
+          />
+
+          <label
+            htmlFor="opener-van"
+            className="mt-4 block text-[12px] font-semibold uppercase tracking-[0.1em] text-ink-faint"
+          >
+            Van
+          </label>
+          <input
+            id="opener-van"
+            value={van}
+            onChange={(event) => setVan(event.target.value)}
+            autoComplete="off"
+            autoCapitalize="characters"
+            spellCheck={false}
+            placeholder="RT.84 (XL)"
+            className={`${FIELD} tnum font-mono`}
+          />
+
+          <div className="mt-5 flex gap-2">
+            <Button
+              type="submit"
+              variant="primary"
+              size="lg"
+              disabled={!ready}
+              className="min-h-14 flex-1 text-[16px]"
+            >
+              {row ? "Save changes" : "Add to the list"}
+            </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              size="lg"
+              onClick={onClose}
+              className="min-h-14"
+            >
+              Cancel
+            </Button>
+          </div>
+
+          {onDelete ? (
+            <div className="mt-5 border-t border-line pt-4">
+              {confirming ? (
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <p className="text-[13px] font-medium text-ink-muted">
+                    Take {row?.fullName || "this driver"} off the list?
+                  </p>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={onDelete}
+                      className="min-h-11 rounded-lg border border-overdue-line bg-overdue-soft px-3.5 text-[13px] font-bold text-overdue transition-colors active:brightness-[0.97]"
+                    >
+                      Remove
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirming(false)}
+                      className="min-h-11 rounded-lg px-3.5 text-[13px] font-semibold text-ink-muted"
+                    >
+                      Keep
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setConfirming(true)}
+                  className="min-h-11 text-[13px] font-semibold text-ink-faint transition-colors hover:text-overdue"
+                >
+                  Remove from the list
+                </button>
+              )}
+            </div>
+          ) : null}
+        </form>
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
+const FIELD =
+  "mt-1.5 w-full rounded-xl border border-line-strong bg-surface px-3.5 py-3 text-[16px] leading-snug text-ink outline-none transition-colors placeholder:text-ink-faint focus:border-brand";

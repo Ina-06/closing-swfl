@@ -1,11 +1,13 @@
 import { initializeApp, getApps, getApp, type FirebaseApp } from "firebase/app";
 import {
+  connectAuthEmulator,
   getAuth,
   browserLocalPersistence,
   setPersistence,
   type Auth,
 } from "firebase/auth";
 import {
+  connectFirestoreEmulator,
   getFirestore,
   initializeFirestore,
   persistentLocalCache,
@@ -39,6 +41,13 @@ export const firebaseConfigured = Boolean(
   firebaseConfig.apiKey && firebaseConfig.projectId && firebaseConfig.appId,
 );
 
+/**
+ * Local testing only: point the browser at the Firebase emulators instead of
+ * the real project, so a test run never writes into the station's data.
+ * Off unless NEXT_PUBLIC_FIREBASE_EMULATORS is "1" — never set on Vercel.
+ */
+const useEmulators = process.env.NEXT_PUBLIC_FIREBASE_EMULATORS === "1";
+
 let app: FirebaseApp | undefined;
 let authInstance: Auth | undefined;
 let dbInstance: Firestore | undefined;
@@ -66,6 +75,11 @@ function getFirebaseApp(): FirebaseApp {
 export function getClientAuth(): Auth {
   if (!authInstance) {
     authInstance = getAuth(getFirebaseApp());
+    if (useEmulators) {
+      connectAuthEmulator(authInstance, "http://127.0.0.1:9099", {
+        disableWarnings: true,
+      });
+    }
     void setPersistence(authInstance, browserLocalPersistence);
   }
   return authInstance;
@@ -100,6 +114,7 @@ export function getDb(): Firestore {
       // on some phones. Working without a cache beats not working.
       dbInstance = getFirestore(app);
     }
+    if (useEmulators) connectFirestoreEmulator(dbInstance, "127.0.0.1", 8080);
   }
   return dbInstance;
 }

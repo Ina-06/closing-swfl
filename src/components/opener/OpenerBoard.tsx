@@ -1,0 +1,801 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { OpenerRowSheet, type OpenerRowDraft } from "@/components/opener/OpenerRowSheet";
+import { Button } from "@/components/ui/Button";
+import { ErrorNote } from "@/components/ui/Field";
+import { WaveBubble } from "@/components/ui/WaveBubble";
+import {
+  addOpenerRows,
+  editOpenerRow,
+  removeOpenerRow,
+  saveOpening,
+  setLaunched,
+  useOpenerRows,
+  useOpening,
+} from "@/lib/db/openings";
+import { setOpenerDoor } from "@/lib/door";
+import { nameKey } from "@/lib/names";
+import { compareVans, parseOpenerPaste, waveRank } from "@/lib/waves";
+import type { OpenerRow } from "@/lib/types";
+
+/**
+ * The morning's to-do list: everyone launching today, ticked off as they go.
+ *
+ * Pasted on the laptop, worked on the phone — the same live list on both. It
+ * replaces the phone's own to-do app, so it reads the way that did: the wave
+ * in a bubble, the name, the van. Ticked drivers drop into Launched at the
+ * bottom, where one tap brings them back up.
+ */
+
+type SortKey = "name" | "wave" | "van";
+
+const SORTS: { key: SortKey; label: string }[] = [
+  { key: "name", label: "Name" },
+  { key: "wave", label: "Wave" },
+  { key: "van", label: "Van" },
+];
+
+/** Long enough to see the tick land, short enough not to read as stuck. */
+const LINGER_MS = 1200;
+
+/**
+ * A laptop: a mouse and a screen wide enough to paste on. The paste box opens
+ * by default only here — on the phone the list is worked, not built.
+ */
+const LAPTOP = "(any-pointer: fine) and (min-width: 768px)";
+function useLaptop(): boolean {
+  return useSyncExternalStore(
+    (onChange) => {
+      const media = window.matchMedia(LAPTOP);
+      media.addEventListener("change", onChange);
+      return () => media.removeEventListener("change", onChange);
+    },
+    () => window.matchMedia(LAPTOP).matches,
+    () => false,
+  );
+}
+
+function byName(a: OpenerRow, b: OpenerRow) {
+  return a.fullName.localeCompare(b.fullName, undefined, { sensitivity: "base" });
+}
+
+const COMPARE: Record<SortKey, (a: OpenerRow, b: OpenerRow) => number> = {
+  name: byName,
+  wave: (a, b) => waveRank(a.wave) - waveRank(b.wave) || byName(a, b),
+  van: (a, b) => compareVans(a.van, b.van) || byName(a, b),
+};
+
+/** Every word somewhere on the row: "w1", "rt.84", "84", "jennifer". */
+function matches(row: OpenerRow, words: string[]) {
+  if (words.length === 0) return true;
+  const haystack = `${row.wave ?? ""} ${row.fullName} ${row.van}`.toLowerCase();
+  return words.every((word) => haystack.includes(word));
+}
+
+export function OpenerBoard({
+  nightKey,
+  uid,
+}: {
+  nightKey: string;
+  uid: string;
+}) {
+  const { rows, loading, error: readError } = useOpenerRows(nightKey);
+  const opening = useOpening(nightKey);
+  const laptop = useLaptop();
+
+  const [sort, setSort] = useState<SortKey>("name");
+  const [query, setQuery] = useState("");
+  const [editing, setEditing] = useState<OpenerRow | "new" | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [lingering, setLingering] = useState<ReadonlySet<string>>(new Set());
+  const timers = useRef<number[]>([]);
+
+  useEffect(() => {
+    const pending = timers.current;
+    return () => pending.forEach((timer) => window.clearTimeout(timer));
+  }, []);
+
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+
+  const { toLaunch, launched } = useMemo(() => {
+    const visible = rows.filter((row) => matches(row, words)).sort(COMPARE[sort]);
+    return {
+      // A row just ticked stays where it was for a beat, struck through, so
+      // the eye sees it go rather than the list jumping under the thumb.
+      toLaunch: visible.filter((row) => !row.launched || lingering.has(row.id)),
+      launched: visible.filter((row) => row.launched && !lingering.has(row.id)),
+    };
+    // `words` is derived from `query`; listing it would rebuild every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rows, query, sort, lingering]);
+
+  const launchedCount = rows.filter((row) => row.launched).length;
+
+  function fail(err: unknown, fallback: string) {
+    setError(err instanceof Error ? err.message : fallback);
+  }
+
+  function tick(row: OpenerRow, next: boolean) {
+    setError(null);
+    if (next) {
+      setLingering((current) => new Set(current).add(row.id));
+      timers.current.push(
+        window.setTimeout(() => {
+          setLingering((current) => {
+            const rest = new Set(current);
+            rest.delete(row.id);
+            return rest;
+          });
+        }, LINGER_MS),
+      );
+    }
+    setLaunched(nightKey, row.id, next, uid).catch((err) =>
+      fail(err, "Could not save that tick."),
+    );
+  }
+
+  async function saveDraft(draft: OpenerRowDraft) {
+    const target = editing;
+    setEditing(null);
+    setError(null);
+    try {
+      if (target === "new") {
+        const added = await addOpenerRows(
+          nightKey,
+          [{ wave: draft.wave, name: draft.fullName, van: draft.van }],
+          rows,
+          uid,
+        );
+        if (added === 0) setError(`${draft.fullName} is already on the list.`);
+      } else if (target) {
+        const clash = rows.find(
+          (row) => row.id !== target.id && row.nameKey === nameKey(draft.fullName),
+        );
+        if (clash) {
+          setError(`${draft.fullName} is already on the list.`);
+          return;
+        }
+        await editOpenerRow(nightKey, target.id, draft, uid);
+      }
+    } catch (err) {
+      fail(err, "Could not save that driver.");
+    }
+  }
+
+  return (
+    <div className="space-y-5">
+      <header className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
+        <div>
+          <p className="font-mono text-[11px] font-medium uppercase tracking-[0.14em] text-brand">
+            Opening
+          </p>
+          <h1 className="mt-1 text-[26px] font-bold leading-none tracking-tight">
+            Launch list
+          </h1>
+        </div>
+        {rows.length > 0 ? (
+          <p className="tnum font-mono text-[13px] font-semibold text-ink-muted">
+            <span className="text-arrived">{launchedCount}</span> / {rows.length}{" "}
+            launched
+          </p>
+        ) : null}
+      </header>
+
+      <OpeningNote
+        key={nightKey}
+        cycleTimes={opening?.cycleTimes ?? ""}
+        extraVans={opening?.extraVans ?? ""}
+        ready={opening !== null}
+        onSave={(next) =>
+          saveOpening(nightKey, next, uid).catch((err) =>
+            fail(err, "Could not save the note."),
+          )
+        }
+      />
+
+      <PastePanel
+        key={`paste-${nightKey}`}
+        defaultOpen={laptop}
+        empty={!loading && rows.length === 0}
+        onAdd={async (lines) => {
+          setError(null);
+          try {
+            return await addOpenerRows(nightKey, lines, rows, uid);
+          } catch (err) {
+            fail(err, "Could not add those drivers.");
+            return 0;
+          }
+        }}
+        existingKeys={new Set(rows.map((row) => row.nameKey))}
+      />
+
+      {readError ? (
+        <ErrorNote>
+          Could not read the list: {readError}. If this says permission denied,
+          the Firestore rules may not be published yet.
+        </ErrorNote>
+      ) : null}
+      {error ? <ErrorNote>{error}</ErrorNote> : null}
+
+      <section className="space-y-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative min-w-0 flex-1 basis-56">
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-faint"
+              aria-hidden="true"
+            >
+              <circle cx="11" cy="11" r="7" />
+              <path d="M20 20l-3.5-3.5" />
+            </svg>
+            <input
+              type="search"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Name, van or wave"
+              aria-label="Search the launch list"
+              className="min-h-11 w-full rounded-xl border border-line-strong bg-surface py-2 pl-9 pr-3 text-[16px] text-ink outline-none transition-colors placeholder:text-ink-faint focus:border-brand"
+            />
+          </div>
+          <Button
+            variant="secondary"
+            onClick={() => setEditing("new")}
+            className="min-h-11 rounded-xl"
+          >
+            + Add a name
+          </Button>
+        </div>
+
+        <div
+          role="radiogroup"
+          aria-label="Sort by"
+          className="flex items-center gap-1.5"
+        >
+          <span className="mr-1 text-[11px] font-semibold uppercase tracking-[0.1em] text-ink-faint">
+            Sort
+          </span>
+          {SORTS.map((option) => (
+            <button
+              key={option.key}
+              type="button"
+              role="radio"
+              aria-checked={sort === option.key}
+              onClick={() => setSort(option.key)}
+              className={`min-h-9 rounded-full border px-3.5 text-[13px] font-semibold transition-colors ${
+                sort === option.key
+                  ? "border-ink bg-ink text-ink-inverse"
+                  : "border-line-strong bg-surface text-ink-muted hover:text-ink"
+              }`}
+            >
+              {option.label}
+            </button>
+          ))}
+        </div>
+      </section>
+
+      {loading ? (
+        <div
+          className="h-48 animate-pulse rounded-xl border border-line bg-surface"
+          aria-busy="true"
+          aria-label="Loading the launch list"
+        />
+      ) : rows.length === 0 ? (
+        <p className="rounded-xl border border-dashed border-line-strong bg-surface/60 px-5 py-8 text-center text-[14px] leading-relaxed text-ink-muted">
+          Nobody on the list yet. Paste the sheet from Excel, or add a name.
+        </p>
+      ) : (
+        <>
+          {toLaunch.length > 0 ? (
+            <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface">
+              {toLaunch.map((row) => (
+                <OpenerItem
+                  key={row.id}
+                  row={row}
+                  leaving={lingering.has(row.id)}
+                  onTick={() => tick(row, true)}
+                  onOpen={() => setEditing(row)}
+                />
+              ))}
+            </ul>
+          ) : words.length > 0 && launched.length === 0 ? (
+            <p className="px-1 text-[14px] text-ink-muted">
+              Nothing matches &ldquo;{query}&rdquo;.
+            </p>
+          ) : launched.length > 0 && words.length === 0 ? (
+            <p className="rounded-xl border border-arrived-line bg-arrived-soft px-4 py-3.5 text-[14px] font-semibold text-arrived">
+              Everyone on the list is launched.
+            </p>
+          ) : null}
+
+          {launched.length > 0 ? (
+            <section className="space-y-2">
+              <h2 className="px-1 text-[11px] font-semibold uppercase tracking-[0.1em] text-arrived">
+                Launched · {launched.length}
+              </h2>
+              <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-sunken/60">
+                {launched.map((row) => (
+                  <LaunchedItem
+                    key={row.id}
+                    row={row}
+                    onUndo={() => tick(row, false)}
+                    onOpen={() => setEditing(row)}
+                  />
+                ))}
+              </ul>
+            </section>
+          ) : null}
+        </>
+      )}
+
+      <div className="pt-4">
+        <Link
+          href="/closer"
+          // From here on this phone opens on the close, until somebody signs
+          // in through the Opener door again. See lib/door.
+          onClick={() => setOpenerDoor(false)}
+          className="flex min-h-14 w-full items-center justify-center gap-2 rounded-xl bg-arrived px-5 text-[16px] font-bold text-ink-inverse transition-[filter] hover:brightness-110 active:brightness-95"
+        >
+          Done with opening — go to Closing
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.25"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            className="size-5"
+            aria-hidden="true"
+          >
+            <path d="M5 12h14M13 6l6 6-6 6" />
+          </svg>
+        </Link>
+        <p className="mt-2 text-center text-[12px] text-ink-faint">
+          The list stays here until 4 AM. You can come back to it from the home screen.
+        </p>
+      </div>
+
+      {editing ? (
+        <OpenerRowSheet
+          key={editing === "new" ? "new" : editing.id}
+          row={editing === "new" ? null : editing}
+          onSave={saveDraft}
+          onDelete={
+            editing === "new"
+              ? undefined
+              : () => {
+                  const target = editing;
+                  setEditing(null);
+                  removeOpenerRow(nightKey, target.id).catch((err) =>
+                    fail(err, "Could not remove that driver."),
+                  );
+                }
+          }
+          onClose={() => setEditing(null)}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+/** One driver still to launch: tick on the left, the row itself opens him. */
+function OpenerItem({
+  row,
+  leaving,
+  onTick,
+  onOpen,
+}: {
+  row: OpenerRow;
+  leaving: boolean;
+  onTick: () => void;
+  onOpen: () => void;
+}) {
+  return (
+    <li
+      className={`flex items-stretch transition-opacity duration-300 ${
+        leaving ? "opacity-50" : ""
+      }`}
+    >
+      <button
+        type="button"
+        onClick={onTick}
+        disabled={leaving}
+        aria-label={`Mark ${row.fullName} launched`}
+        className="grid w-12 shrink-0 place-items-center sm:w-14"
+      >
+        <span
+          className={`grid size-7 place-items-center rounded-lg border-2 transition-colors ${
+            leaving
+              ? "border-arrived bg-arrived text-ink-inverse"
+              : "border-line-strong bg-surface"
+          }`}
+        >
+          {leaving ? <TickIcon /> : null}
+        </span>
+      </button>
+      <button
+        type="button"
+        onClick={onOpen}
+        className="flex min-h-14 min-w-0 flex-1 items-center gap-2.5 py-2.5 pr-3 text-left active:bg-sunken sm:gap-3 sm:pr-4"
+      >
+        <span className="w-9 shrink-0 sm:w-11">
+          <WaveBubble wave={row.wave} />
+        </span>
+        <span
+          className={`min-w-0 flex-1 break-words text-[16px] font-semibold leading-snug ${
+            leaving ? "text-ink-muted line-through" : "text-ink"
+          }`}
+        >
+          {row.fullName}
+        </span>
+        <VanTag van={row.van} />
+      </button>
+    </li>
+  );
+}
+
+/** One driver already launched, with the way back up. */
+function LaunchedItem({
+  row,
+  onUndo,
+  onOpen,
+}: {
+  row: OpenerRow;
+  onUndo: () => void;
+  onOpen: () => void;
+}) {
+  return (
+    <li className="flex items-stretch">
+      <span className="grid w-12 shrink-0 place-items-center text-arrived sm:w-14" aria-hidden="true">
+        <TickIcon />
+      </span>
+      <button
+        type="button"
+        onClick={onOpen}
+        className="flex min-h-12 min-w-0 flex-1 items-center gap-2.5 py-2 text-left sm:gap-3"
+      >
+        <span className="w-9 shrink-0 sm:w-11">
+          <WaveBubble wave={row.wave} />
+        </span>
+        <span className="min-w-0 flex-1 break-words text-[15px] font-medium leading-snug text-ink-muted">
+          {row.fullName}
+        </span>
+        <VanTag van={row.van} muted />
+      </button>
+      <button
+        type="button"
+        onClick={onUndo}
+        aria-label={`Undo: bring ${row.fullName} back up`}
+        className="mx-2 my-auto min-h-10 shrink-0 rounded-lg border border-line-strong bg-surface px-2.5 text-[13px] font-semibold text-ink-muted transition-colors hover:text-ink active:bg-sunken sm:px-3"
+      >
+        Undo
+      </button>
+    </li>
+  );
+}
+
+function VanTag({ van, muted = false }: { van: string; muted?: boolean }) {
+  if (!van) {
+    return (
+      <span className="shrink-0 text-[11px] font-semibold uppercase tracking-wider text-ink-faint">
+        No van
+      </span>
+    );
+  }
+  return (
+    <span
+      className={`tnum shrink-0 rounded-md border border-line px-1.5 py-0.5 font-mono text-[12px] font-bold ${
+        muted ? "bg-surface/70 text-ink-faint" : "bg-sunken text-ink"
+      }`}
+    >
+      {van}
+    </span>
+  );
+}
+
+function TickIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="3"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="size-4"
+      aria-hidden="true"
+    >
+      <path d="M5 12.5l4.5 4.5L19 7.5" />
+    </svg>
+  );
+}
+
+/**
+ * Cycle times and spare vans — the line everybody needs before the first van
+ * rolls. Read-only on the list with an Edit beside it, so a thumb on the
+ * phone cannot change it by accident.
+ */
+function OpeningNote({
+  cycleTimes,
+  extraVans,
+  ready,
+  onSave,
+}: {
+  cycleTimes: string;
+  extraVans: string;
+  ready: boolean;
+  onSave: (next: { cycleTimes: string; extraVans: string }) => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [draftTimes, setDraftTimes] = useState("");
+  const [draftVans, setDraftVans] = useState("");
+
+  if (!ready) return null;
+
+  if (editing) {
+    return (
+      <form
+        className="space-y-3 rounded-xl border border-brand-line bg-brand-soft/50 px-4 py-4"
+        onSubmit={(event) => {
+          event.preventDefault();
+          onSave({ cycleTimes: draftTimes, extraVans: draftVans });
+          setEditing(false);
+        }}
+      >
+        <NoteField
+          id="cycle-times"
+          label="Cycle times"
+          value={draftTimes}
+          onChange={setDraftTimes}
+          placeholder="C0 6:00 · W0 9:20 · W1 9:40 · W2 10:00"
+        />
+        <NoteField
+          id="extra-vans"
+          label="Extra vans available"
+          value={draftVans}
+          onChange={setDraftVans}
+          placeholder="RT.91, RS.07"
+        />
+        <div className="flex gap-2">
+          <Button type="submit" variant="primary">
+            Save note
+          </Button>
+          <Button type="button" variant="ghost" onClick={() => setEditing(false)}>
+            Cancel
+          </Button>
+        </div>
+      </form>
+    );
+  }
+
+  const empty = !cycleTimes && !extraVans;
+  const startEditing = () => {
+    setDraftTimes(cycleTimes);
+    setDraftVans(extraVans);
+    setEditing(true);
+  };
+
+  if (empty) {
+    return (
+      <button
+        type="button"
+        onClick={startEditing}
+        className="flex min-h-12 w-full items-center gap-2 rounded-xl border border-dashed border-line-strong px-4 text-left text-[14px] font-semibold text-ink-muted transition-colors hover:text-ink"
+      >
+        + Add cycle times and extra vans
+      </button>
+    );
+  }
+
+  return (
+    <section className="flex items-start gap-3 rounded-xl border border-brand-line bg-brand-soft px-4 py-3">
+      <dl className="min-w-0 flex-1 space-y-1.5">
+        {cycleTimes ? (
+          <div>
+            <dt className="text-[10px] font-semibold uppercase tracking-[0.12em] text-brand">
+              Cycle times
+            </dt>
+            <dd className="tnum whitespace-pre-wrap text-[15px] font-semibold leading-snug text-ink">
+              {cycleTimes}
+            </dd>
+          </div>
+        ) : null}
+        {extraVans ? (
+          <div>
+            <dt className="text-[10px] font-semibold uppercase tracking-[0.12em] text-brand">
+              Extra vans
+            </dt>
+            <dd className="tnum whitespace-pre-wrap text-[15px] font-semibold leading-snug text-ink">
+              {extraVans}
+            </dd>
+          </div>
+        ) : null}
+      </dl>
+      <button
+        type="button"
+        onClick={startEditing}
+        className="-mr-1 min-h-10 shrink-0 rounded-lg px-2.5 text-[13px] font-semibold text-brand hover:bg-brand-soft"
+      >
+        Edit
+      </button>
+    </section>
+  );
+}
+
+function NoteField({
+  id,
+  label,
+  value,
+  onChange,
+  placeholder,
+}: {
+  id: string;
+  label: string;
+  value: string;
+  onChange: (next: string) => void;
+  placeholder: string;
+}) {
+  return (
+    <div>
+      <label
+        htmlFor={id}
+        className="block text-[11px] font-semibold uppercase tracking-[0.1em] text-ink-muted"
+      >
+        {label}
+      </label>
+      <input
+        id={id}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        placeholder={placeholder}
+        autoComplete="off"
+        className="mt-1 w-full rounded-lg border border-line-strong bg-surface px-3 py-2.5 text-[16px] text-ink outline-none transition-colors placeholder:text-ink-faint focus:border-brand"
+      />
+    </div>
+  );
+}
+
+/**
+ * The paste box. Open by default on a laptop, where the sheet is; one tap
+ * away on the phone, where the list is worked rather than built.
+ *
+ * Shows exactly what each line became before anything is saved, and says
+ * which names are already on the list — pasting the whole sheet again after
+ * W1 was added to it adds W1 and nothing else.
+ */
+function PastePanel({
+  defaultOpen,
+  empty,
+  existingKeys,
+  onAdd,
+}: {
+  defaultOpen: boolean;
+  empty: boolean;
+  existingKeys: ReadonlySet<string>;
+  onAdd: (lines: ReturnType<typeof parseOpenerPaste>) => Promise<number>;
+}) {
+  const [openChoice, setOpenChoice] = useState<boolean | null>(null);
+  const [text, setText] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [done, setDone] = useState<string | null>(null);
+
+  const open = openChoice ?? (defaultOpen || empty);
+  const parsed = useMemo(() => parseOpenerPaste(text), [text]);
+  const fresh = parsed.filter((line) => !existingKeys.has(nameKey(line.name)));
+
+  if (!open) {
+    return (
+      <div className="flex flex-wrap items-center gap-3">
+        <Button variant="secondary" onClick={() => setOpenChoice(true)} className="min-h-11 rounded-xl">
+          Paste from Excel
+        </Button>
+        {done ? <span className="text-[13px] font-semibold text-arrived">{done}</span> : null}
+      </div>
+    );
+  }
+
+  return (
+    <section className="space-y-3 rounded-xl border border-line bg-surface px-4 py-4 sm:px-5">
+      <div className="flex items-baseline justify-between gap-3">
+        <label
+          htmlFor="opener-paste"
+          className="text-[12px] font-semibold uppercase tracking-[0.1em] text-ink-faint"
+        >
+          Paste from Excel
+        </label>
+        <span className="text-[12px] text-ink-faint">wave · name · van</span>
+      </div>
+      <textarea
+        id="opener-paste"
+        value={text}
+        onChange={(event) => {
+          setText(event.target.value);
+          setDone(null);
+        }}
+        rows={text ? 6 : 4}
+        spellCheck={false}
+        placeholder={"W0\tDominic Fantini\tRT.84 (XL)\nCycle 0\tEric Bowyer\tBR.23 (XL)"}
+        className="w-full rounded-lg border border-line-strong bg-surface px-3 py-2.5 font-mono text-[14px] leading-relaxed text-ink outline-none transition-colors placeholder:text-ink-faint focus:border-brand"
+      />
+
+      {parsed.length > 0 ? (
+        <div className="space-y-2">
+          <p className="text-[13px] text-ink-muted">
+            Read <strong className="text-ink">{parsed.length}</strong>{" "}
+            {parsed.length === 1 ? "driver" : "drivers"}
+            {parsed.length > fresh.length
+              ? ` · ${parsed.length - fresh.length} already on the list`
+              : ""}
+          </p>
+          <ul className="max-h-64 divide-y divide-line overflow-y-auto rounded-lg border border-line">
+            {parsed.map((line) => {
+              const already = existingKeys.has(nameKey(line.name));
+              return (
+                <li
+                  key={nameKey(line.name)}
+                  className={`flex items-center gap-3 px-3 py-2 ${already ? "opacity-45" : ""}`}
+                >
+                  <span className="w-10 shrink-0">
+                    {line.wave ? (
+                      <WaveBubble wave={line.wave} />
+                    ) : (
+                      <span className="text-[11px] font-semibold text-warn">No wave</span>
+                    )}
+                  </span>
+                  <span className="min-w-0 flex-1 truncate text-[14px] font-medium">
+                    {line.name}
+                  </span>
+                  <span className="tnum shrink-0 font-mono text-[12px] text-ink-muted">
+                    {already ? "already on" : line.van || "no van"}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ) : null}
+
+      <div className="flex flex-wrap items-center gap-3">
+        <Button
+          variant="primary"
+          size="lg"
+          loading={saving}
+          disabled={fresh.length === 0}
+          onClick={async () => {
+            setSaving(true);
+            const added = await onAdd(fresh);
+            setSaving(false);
+            if (added > 0) {
+              setText("");
+              setDone(`Added ${added} to the list.`);
+              setOpenChoice(defaultOpen ? null : false);
+            }
+          }}
+        >
+          {fresh.length > 0
+            ? `Add ${fresh.length} to the list`
+            : parsed.length > 0
+              ? "Everyone is already on"
+              : "Add to the list"}
+        </Button>
+        {!empty ? (
+          <Button
+            variant="ghost"
+            onClick={() => {
+              setText("");
+              setOpenChoice(false);
+            }}
+          >
+            Close
+          </Button>
+        ) : null}
+        {done ? <span className="text-[13px] font-semibold text-arrived">{done}</span> : null}
+      </div>
+    </section>
+  );
+}

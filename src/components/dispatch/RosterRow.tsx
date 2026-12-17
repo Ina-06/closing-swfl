@@ -2,6 +2,7 @@
 
 import { Button } from "@/components/ui/Button";
 import { FLAGS, FlagToggle, type Flag } from "@/components/ui/FlagToggle";
+import { WaveBubble } from "@/components/ui/WaveBubble";
 import type { Driver } from "@/lib/types";
 
 export type RosterDraft = {
@@ -10,6 +11,10 @@ export type RosterDraft = {
   name: string;
   /** BUD, TRN and RES — set here, for tonight only. */
   flags: Record<Flag, boolean>;
+  /** C0, W0, W1… — off the opener's list, or null for a pasted name. */
+  wave: string | null;
+  /** The van the opener launched him in. For reference; see RosterEntry.van. */
+  van: string;
 };
 
 /**
@@ -48,8 +53,14 @@ export function RosterRow({
         unmatched ? "bg-warn-soft/40" : ""
       }`}
     >
-      <span className="tnum w-6 shrink-0 text-right font-mono text-[12px] text-ink-faint">
-        {index + 1}
+      <span className="flex shrink-0 items-center gap-2">
+        <span className="tnum w-6 text-right font-mono text-[12px] text-ink-faint">
+          {index + 1}
+        </span>
+        {/* Fixed width whether or not there is a wave, so the names line up. */}
+        <span className="w-8">
+          <WaveBubble wave={draft.wave} />
+        </span>
       </span>
 
       <input
@@ -61,6 +72,14 @@ export function RosterRow({
       />
 
       <div className="col-span-2 flex flex-wrap items-center justify-end gap-2 sm:col-auto sm:flex-nowrap">
+        <input
+          value={draft.van}
+          onChange={(event) => onChange({ ...draft, van: event.target.value })}
+          aria-label={`Van for ${draft.name || `driver ${index + 1}`}`}
+          placeholder="Van"
+          spellCheck={false}
+          className="tnum w-28 shrink-0 rounded-md border border-line bg-surface px-2 py-1 font-mono text-[12px] text-ink outline-none transition-colors placeholder:text-ink-faint focus:border-brand"
+        />
         {unmatched ? (
           <>
             {suggestion ? (

@@ -1,0 +1,168 @@
+import { cleanRosterLine, nameKey } from "@/lib/names";
+
+/**
+ * Waves, and reading the opener's paste.
+ *
+ * A wave is when a driver launches: C0 is cycle 0 at six in the morning, then
+ * W0, W1, W2 through the morning. It is written the same short way everywhere
+ * in the app — "C0", "W1" — however it arrived. The opener's sheet writes it
+ * as "Cycle 0" or "W1🔴", and none of that decoration is the wave.
+ */
+
+/** "W1🔴" → "W1", "Cycle 0" → "C0", "w 2" → "W2". Null for anything else. */
+export function normalizeWave(input: string): string | null {
+  const plain = input
+    // Emoji and anything else that is not a letter, digit or space.
+    .replace(/[^\p{L}\p{N} ]/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
+  if (!plain) return null;
+
+  const cycle = /^(?:c|cycle|cyc) ?(\d{1,2})$/.exec(plain);
+  if (cycle) return `C${Number(cycle[1])}`;
+
+  const wave = /^(?:w|wave) ?(\d{1,2})$/.exec(plain);
+  if (wave) return `W${Number(wave[1])}`;
+
+  return null;
+}
+
+/**
+ * Where a wave sorts: every cycle before every wave, then by number. A missing
+ * wave goes last, because a driver nobody has put in a wave yet is the one to
+ * sort out, not the one to launch first.
+ */
+export function waveRank(wave: string | null | undefined): number {
+  if (!wave) return 10_000;
+  const number = Number(wave.slice(1)) || 0;
+  return (wave[0] === "C" ? 0 : 1_000) + number;
+}
+
+/** Every wave the add-a-name picker offers, in launch order. */
+export const WAVE_CHOICES = ["C0", "W0", "W1", "W2", "W3"] as const;
+
+/**
+ * The bubble's colours, as Tailwind classes off the tokens in globals.css.
+ *
+ * C0 white, W0 green, W1 pink, W2 orange — the colours the station already
+ * calls them by. Anything past W2 is plain, so a new wave still shows its name
+ * without pretending to a colour nobody chose for it.
+ */
+export function waveTone(wave: string): string {
+  switch (wave) {
+    case "C0":
+      return "border-wave-c0-line bg-wave-c0 text-wave-c0-ink";
+    case "W0":
+      return "border-wave-w0-line bg-wave-w0 text-wave-w0-ink";
+    case "W1":
+      return "border-wave-w1-line bg-wave-w1 text-wave-w1-ink";
+    case "W2":
+      return "border-wave-w2-line bg-wave-w2 text-wave-w2-ink";
+    default:
+      return "border-line-strong bg-sunken text-ink-muted";
+  }
+}
+
+/** Natural van order: RT.84 before RT.99 before RT.111, BR before RT. */
+export function compareVans(a: string, b: string): number {
+  // Blank vans last.
+  if (!a.trim() || !b.trim()) return (a.trim() ? 0 : 1) - (b.trim() ? 0 : 1);
+  return a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" });
+}
+
+export type OpenerLine = {
+  wave: string | null;
+  name: string;
+  van: string;
+};
+
+/** A cell that reads as a van: letters and digits, like "RT.84 (XL)" or "214". */
+function looksLikeVan(cell: string): boolean {
+  return /\d/.test(cell);
+}
+
+/** A header row out of the sheet — "Wave  Name  Van" — rather than a driver. */
+function isHeader(cells: string[]): boolean {
+  const words = cells.join(" ").toLowerCase();
+  return (
+    /\b(name|driver|da)\b/.test(words) &&
+    /\b(wave|cycle|van|vehicle)\b/.test(words) &&
+    !cells.some(looksLikeVan)
+  );
+}
+
+/**
+ * Read a block pasted out of the opener's Excel sheet.
+ *
+ * Three columns, wave · name · van, one driver a line. Excel copies with tabs
+ * between the cells; anything that turned the tabs into runs of spaces on the
+ * way (a chat window, an email) is read the same way. Each cell is recognised
+ * by what it looks like rather than where it is, so a sheet with the columns
+ * in another order still reads right.
+ *
+ *   - A wave cell carries emoji in the sheet ("W1🔴"); they are dropped.
+ *   - A line with no name — a wave typed on an empty row — is skipped.
+ *   - A blank wave cell takes the wave from the line above, which is how a
+ *     sheet that writes each wave once per group reads.
+ *   - The same name twice is kept once, first one wins.
+ *
+ * Names get the same cleanup the dispatch paste does (ALL CAPS, numbering).
+ */
+export function parseOpenerPaste(text: string): OpenerLine[] {
+  const lines: OpenerLine[] = [];
+  const seen = new Set<string>();
+  let lastWave: string | null = null;
+
+  for (const raw of text.split(/\r?\n/)) {
+    if (!raw.trim()) continue;
+
+    const cells = raw
+      .split(/\t| {2,}/)
+      .map((cell) => cell.trim())
+      .filter(Boolean);
+    if (cells.length === 0 || isHeader(cells)) continue;
+
+    let wave: string | null = null;
+    let van = "";
+    const nameParts: string[] = [];
+
+    for (const cell of cells) {
+      const asWave: string | null = wave === null ? normalizeWave(cell) : null;
+      if (asWave) {
+        wave = asWave;
+      } else if (!van && looksLikeVan(cell)) {
+        van = cell.replace(/\s+/g, " ");
+      } else {
+        nameParts.push(cell);
+      }
+    }
+
+    const name = cleanRosterLine(nameParts.join(" "));
+    // A wave written on a row of its own still opens a group below it.
+    if (wave) lastWave = wave;
+    if (!name) continue;
+
+    const key = nameKey(name);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+
+    lines.push({ wave: wave ?? lastWave, name, van });
+  }
+
+  return lines;
+}
+
+/**
+ * A driver's wave tonight, off the session roster by driverId.
+ *
+ * Read off the roster rather than copied onto his entry, so a wave dispatch
+ * corrects on the roster is corrected on every card at once. Null for a
+ * driver who is not on the roster — one the closer added unannounced.
+ */
+export function waveFor(
+  session: { roster: readonly { driverId: string; wave: string | null }[] },
+  driverId: string,
+): string | null {
+  return session.roster.find((row) => row.driverId === driverId)?.wave ?? null;
+}

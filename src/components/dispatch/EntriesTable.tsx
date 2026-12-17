@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { CheckChips } from "@/components/ui/Checks";
 import { FLAGS, FlagTag } from "@/components/ui/FlagToggle";
+import { WaveBubble } from "@/components/ui/WaveBubble";
 import {
   MetricSelect,
   PerformanceToggle,
@@ -12,6 +13,7 @@ import { removeEntry, returnsFields, updateEntry } from "@/lib/db/entries";
 import { CHECKS, stationTimeLabel } from "@/lib/constants";
 import { describeReturns, parseReturns } from "@/lib/returns";
 import { timeEditFor } from "@/lib/timeEdits";
+import { waveFor } from "@/lib/waves";
 import type { Entry, Session } from "@/lib/types";
 
 /**
@@ -95,6 +97,7 @@ export function EntriesTable({
                 nightKey={nightKey}
                 entry={entry}
                 timeEdit={timeEditFor(session, entry.driverId)}
+                wave={waveFor(session, entry.driverId)}
                 /* Position in the list, not the stored seq. Removing a row and
                    re-adding the driver must not leave a hole in the numbering —
                    this column is the row number on the sheet. */
@@ -133,12 +136,15 @@ function EntryRow({
   nightKey,
   entry,
   timeEdit,
+  wave,
   row,
   uid,
   onError,
 }: {
   nightKey: string;
   entry: Entry;
+  /** Off tonight's roster — see waveFor. */
+  wave: string | null;
   /** HR's edit to his hours, or "". The text itself is in the panel above. */
   timeEdit: string;
   /** 1-based position on the sheet. Always contiguous. */
@@ -172,6 +178,7 @@ function EntryRow({
 
       <td className="px-3 py-2">
         <div className="flex flex-wrap items-center gap-1.5">
+          <WaveBubble wave={wave} />
           <span className="text-[14px] font-semibold">{entry.fullName}</span>
           {FLAGS.filter((flag) =>
             flag === "bud"

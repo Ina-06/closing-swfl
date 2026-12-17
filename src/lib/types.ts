@@ -40,6 +40,48 @@ export type RosterEntry = {
   isTrainer: boolean;
   /** On rescues tonight. */
   isRescuer: boolean;
+  /**
+   * When he launched this morning — "C0", "W1" — or null. Comes across from
+   * the opener's list when dispatch pulls it; see lib/waves. The closer's
+   * cards read it from here by driverId rather than off a copy on the entry,
+   * so a wave corrected on the roster is corrected everywhere at once.
+   */
+  wave: string | null;
+  /**
+   * The van the opener launched him in, as written on the opening — shown on
+   * the roster for reference only. Deliberately never copied onto his entry:
+   * vans get swapped during the day, and the van on the sheet is the one the
+   * closer sees come back.
+   */
+  van: string;
+};
+
+/**
+ * One driver on the morning's opener list.
+ *
+ * Lives under `openings/{nightKey}/rows`, one document each, so a paste on
+ * the laptop and a tick on the phone at the same second never overwrite each
+ * other. The night key flips at 4 AM, which is what gives the opener a blank
+ * list every morning — nothing is deleted.
+ */
+export type OpenerRow = {
+  id: string;
+  wave: string | null;
+  fullName: string;
+  /** `fullName`, normalised — what a second paste is checked against. */
+  nameKey: string;
+  van: string;
+  launched: boolean;
+  launchedAt: Timestamp | null;
+  createdAt: Timestamp | null;
+  updatedAt: Timestamp | null;
+  updatedBy: string;
+};
+
+/** The note at the top of the opener's list: cycle times and spare vans. */
+export type Opening = {
+  cycleTimes: string;
+  extraVans: string;
 };
 
 export type SessionStatus = "open" | "allReturning" | "closed";

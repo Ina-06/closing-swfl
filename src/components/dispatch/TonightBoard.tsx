@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { BroadcastNote } from "@/components/BroadcastNote";
 import { Button } from "@/components/ui/Button";
 import { ErrorNote } from "@/components/ui/Field";
+import { WaveBubble } from "@/components/ui/WaveBubble";
 import { AllReturning } from "@/components/dispatch/AllReturning";
 import { EntriesTable } from "@/components/dispatch/EntriesTable";
 import { EntryForm } from "@/components/dispatch/EntryForm";
@@ -116,8 +117,9 @@ export function TonightBoard({
             {waiting.map((row) => (
               <li
                 key={row.driverId}
-                className="rounded-full border border-line bg-sunken px-2.5 py-1 text-[12px] font-medium text-ink-muted"
+                className="flex items-center gap-1.5 rounded-full border border-line bg-sunken py-1 pl-1 pr-2.5 text-[12px] font-medium text-ink-muted"
               >
+                {row.wave ? <WaveBubble wave={row.wave} /> : <span className="w-1" />}
                 {row.fullName}
               </li>
             ))}

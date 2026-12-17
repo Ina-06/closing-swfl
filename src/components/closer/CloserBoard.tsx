@@ -27,6 +27,7 @@ import { useEntries } from "@/lib/db/entries";
 import { etaMinutes, minutesLate, stationNowMinutes } from "@/lib/eta";
 import { pendingNote } from "@/lib/notes";
 import { timeEditFor } from "@/lib/timeEdits";
+import { waveFor } from "@/lib/waves";
 import {
   infractionsByDriver,
   nightTotals,
@@ -662,6 +663,7 @@ export function CloserBoard({
                 <li key={entry.id}>
                   <WaitingCard
                     entry={entry}
+                    wave={waveFor(session, entry.driverId)}
                     late={minutesLate(entry.eta, now)}
                     timeEdit={timeEditFor(session, entry.driverId)}
                     onOpen={() => setOpenId(entry.id)}
@@ -716,6 +718,7 @@ export function CloserBoard({
                         <li key={row.key}>
                           <WaitingCard
                             entry={row.entry}
+                            wave={waveFor(session, row.entry.driverId)}
                             late={null}
                             timeEdit={timeEditFor(session, row.entry.driverId)}
                             onOpen={() => setOpenId(row.entry.id)}
@@ -760,6 +763,7 @@ export function CloserBoard({
                   <li key={entry.id}>
                     <YardCard
                       entry={entry}
+                      wave={waveFor(session, entry.driverId)}
                       timeEdit={timeEditFor(session, entry.driverId)}
                       onOpen={() => setOpenId(entry.id)}
                     />
@@ -779,6 +783,7 @@ export function CloserBoard({
                   <li key={entry.id}>
                     <DoneCard
                       entry={entry}
+                      wave={waveFor(session, entry.driverId)}
                       timeEdit={timeEditFor(session, entry.driverId)}
                       onOpen={() => setOpenId(entry.id)}
                     />

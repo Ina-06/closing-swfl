@@ -1,6 +1,7 @@
 "use client";
 
 import { FLAGS, FlagTag } from "@/components/ui/FlagToggle";
+import { WaveBubble } from "@/components/ui/WaveBubble";
 import { stationTimeLabel } from "@/lib/constants";
 import { lateLabel } from "@/lib/eta";
 import { countInfractions } from "@/lib/infractions";
@@ -85,11 +86,14 @@ function Signals({
 
 export function WaitingCard({
   entry,
+  wave = null,
   late,
   timeEdit,
   onOpen,
 }: {
   entry: Entry;
+  /** His wave off tonight's roster — see waveFor. */
+  wave?: string | null;
   /** Minutes past the ETA, or null if he is not late. */
   late: number | null;
   /** What HR changed about his hours tonight, or "". */
@@ -126,8 +130,11 @@ export function WaitingCard({
         </span>
 
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-[16px] font-semibold leading-tight">
-            {entry.fullName}
+          <span className="flex min-w-0 items-center gap-1.5">
+            <WaveBubble wave={wave} />
+            <span className="truncate text-[16px] font-semibold leading-tight">
+              {entry.fullName}
+            </span>
           </span>
           {/* Everything that changes how the conversation opens, before he
               walks over rather than after. The closer gets one look at this row
@@ -197,8 +204,11 @@ export function RosterCard({
         </span>
 
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-[16px] font-semibold leading-tight text-ink-muted">
-            {row.fullName}
+          <span className="flex min-w-0 items-center gap-1.5">
+            <WaveBubble wave={row.wave} />
+            <span className="truncate text-[16px] font-semibold leading-tight text-ink-muted">
+              {row.fullName}
+            </span>
           </span>
           <span className="mt-1.5 flex flex-wrap items-center gap-1">
             {row.isBud ? <FlagTag flag="bud" /> : null}
@@ -227,10 +237,12 @@ export function RosterCard({
  */
 export function YardCard({
   entry,
+  wave = null,
   timeEdit,
   onOpen,
 }: {
   entry: Entry;
+  wave?: string | null;
   timeEdit: string;
   onOpen: () => void;
 }) {
@@ -248,8 +260,11 @@ export function YardCard({
         </span>
 
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-[16px] font-semibold leading-tight">
-            {entry.fullName}
+          <span className="flex min-w-0 items-center gap-1.5">
+            <WaveBubble wave={wave} />
+            <span className="truncate text-[16px] font-semibold leading-tight">
+              {entry.fullName}
+            </span>
           </span>
           <Signals entry={entry} className="mt-1" />
         </span>
@@ -279,10 +294,12 @@ export function YardCard({
 
 export function DoneCard({
   entry,
+  wave = null,
   timeEdit,
   onOpen,
 }: {
   entry: Entry;
+  wave?: string | null;
   timeEdit: string;
   onOpen: () => void;
 }) {
@@ -308,8 +325,11 @@ export function DoneCard({
           )}
         </span>
 
-        <span className="min-w-0 flex-1 truncate text-[15px] font-medium text-ink-muted">
-          {entry.fullName}
+        <span className="flex min-w-0 flex-1 items-center gap-1.5">
+          <WaveBubble wave={wave} />
+          <span className="truncate text-[15px] font-medium text-ink-muted">
+            {entry.fullName}
+          </span>
         </span>
 
         {/* The van is what tells him this record is finished. Missing is worth

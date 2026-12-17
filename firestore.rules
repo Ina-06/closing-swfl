@@ -275,6 +275,22 @@ service cloud.firestore {
       }
     }
 
+    // The morning's opener list: wave, name and van for every driver
+    // launching, ticked off as they go. Keyed by night, so it is blank again
+    // at the 4 AM rollover with nothing deleted.
+    //
+    // The opener signs in with the closer role, on the closer's own key — so
+    // it is the permanent closer and the dispatcher, who pulls this list
+    // into the roster. Not a one-time stand-in: a code borrowed to cover the
+    // close has no business with the morning.
+    match /openings/{day} {
+      allow read, write: if isPermanentCloser() || isDispatcher();
+
+      match /rows/{rowId} {
+        allow read, write: if isPermanentCloser() || isDispatcher();
+      }
+    }
+
     // The repairs board. A to-do list that outlives the night it came off.
     //
     // Top-level rather than under a session, because a repair is not part of

@@ -6,21 +6,66 @@ import { ErrorNote, Label, SoftWarning, TextArea, TextInput } from "@/components
 import { FLAGS, FLAG_TITLE } from "@/components/ui/FlagToggle";
 import { RosterRow, type RosterDraft } from "@/components/dispatch/RosterRow";
 import { addDriver } from "@/lib/db/drivers";
+import { useOpenerRows } from "@/lib/db/openings";
 import { createSession, saveRoster } from "@/lib/db/sessions";
 import { findSuggestion, nameKey, parseRoster } from "@/lib/names";
-import type { Driver, RosterEntry, Session } from "@/lib/types";
+import type { Driver, OpenerRow, RosterEntry, Session } from "@/lib/types";
 
 let draftCounter = 0;
 function newDraft(
   name: string,
   flags: Partial<RosterDraft["flags"]> = {},
+  wave: string | null = null,
+  van = "",
 ): RosterDraft {
   draftCounter += 1;
   return {
     id: `row-${draftCounter}`,
     name,
     flags: { bud: false, trn: false, res: false, ...flags },
+    wave,
+    van,
   };
+}
+
+/**
+ * The opener's list folded into the roster being edited.
+ *
+ * Everyone on the opening comes across, launched or not — a driver nobody
+ * ticked may still have gone out, and one who never turned up is exactly the
+ * name dispatch needs to see to find a replacement. Removing him is a tap in
+ * the review list.
+ *
+ * Only names not already on the roster are added, so pressing this again
+ * after W1 has been pasted on the opening brings W1 and nothing twice. A name
+ * already here keeps everything the dispatcher has done to it; it only gains
+ * a wave or a van if it had none.
+ */
+function mergeOpening(rows: RosterDraft[], opening: OpenerRow[]) {
+  const byKey = new Map(rows.map((row) => [nameKey(row.name), row]));
+  let filled = 0;
+  const updated = rows.map((row) => {
+    const from = opening.find((line) => line.nameKey === nameKey(row.name));
+    if (!from) return row;
+    const wave = row.wave ?? from.wave;
+    const van = row.van.trim() ? row.van : from.van;
+    if (wave === row.wave && van === row.van) return row;
+    filled += 1;
+    return { ...row, wave, van };
+  });
+
+  const added = opening
+    .filter((line) => line.nameKey && !byKey.has(line.nameKey))
+    .sort((a, b) => a.fullName.localeCompare(b.fullName))
+    .map((line) => newDraft(line.fullName, {}, line.wave, line.van));
+
+  return { rows: [...updated, ...added], added: added.length, filled };
+}
+
+/** How many opener names are not on the roster yet. */
+function newOnOpening(rows: RosterDraft[], opening: OpenerRow[]) {
+  const have = new Set(rows.map((row) => nameKey(row.name)));
+  return opening.filter((line) => line.nameKey && !have.has(line.nameKey)).length;
 }
 
 /**
@@ -54,17 +99,44 @@ export function RosterSetup({
   const [rows, setRows] = useState<RosterDraft[]>(() =>
     existing
       ? existing.roster.map((entry) =>
-          newDraft(entry.fullName, {
-            bud: entry.isBud,
-            trn: entry.isTrainer,
-            res: entry.isRescuer,
-          }),
+          newDraft(
+            entry.fullName,
+            {
+              bud: entry.isBud,
+              trn: entry.isTrainer,
+              res: entry.isRescuer,
+            },
+            entry.wave,
+            entry.van,
+          ),
         )
       : [],
   );
   const [addingId, setAddingId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [pulled, setPulled] = useState<string | null>(null);
+  const { rows: opening, loading: openingLoading } = useOpenerRows(nightKey);
+
+  function pullOpening(base: RosterDraft[]) {
+    const merged = mergeOpening(base, opening);
+    setRows(merged.rows);
+    setError(null);
+    setPulled(
+      merged.added === 0 && merged.filled === 0
+        ? "Nothing new on the opening."
+        : [
+            merged.added > 0
+              ? `Added ${merged.added} from the opening`
+              : null,
+            merged.filled > 0
+              ? `filled in the wave or van on ${merged.filled}`
+              : null,
+          ]
+            .filter(Boolean)
+            .join(", ") + ".",
+    );
+  }
 
   const driverByKey = useMemo(() => {
     const map = new Map<string, Driver>();
@@ -160,6 +232,8 @@ export function RosterSetup({
           isBud: item.flags.bud,
           isTrainer: item.flags.trn,
           isRescuer: item.flags.res,
+          wave: item.row.wave,
+          van: item.row.van.trim(),
         });
       }
 
@@ -234,10 +308,26 @@ export function RosterSetup({
                 }
                 setError(null);
                 setRows(names.map((name) => newDraft(name)));
+                setPulled(null);
                 setStep("review");
               }}
             >
               Match {parseRoster(pasted).length || ""} names
+            </Button>
+            <Button
+              variant="secondary"
+              size="lg"
+              disabled={openingLoading || opening.length === 0}
+              onClick={() => {
+                pullOpening([]);
+                setStep("review");
+              }}
+            >
+              {openingLoading
+                ? "Get from opening"
+                : opening.length === 0
+                  ? "Nothing on the opening yet"
+                  : `Get from opening · ${opening.length}`}
             </Button>
             {onCancel ? (
               <Button variant="ghost" onClick={onCancel}>
@@ -313,6 +403,22 @@ export function RosterSetup({
           >
             + Add a name
           </Button>
+          <Button
+            size="sm"
+            variant="secondary"
+            disabled={openingLoading || opening.length === 0}
+            onClick={() => pullOpening(rows)}
+          >
+            {(() => {
+              const fresh = newOnOpening(rows, opening);
+              return fresh > 0
+                ? `Pull new from opening · ${fresh} new`
+                : "Pull from opening";
+            })()}
+          </Button>
+          {pulled ? (
+            <span className="text-[12px] font-semibold text-arrived">{pulled}</span>
+          ) : null}
           {unmatched.length > 1 ? (
             <Button size="sm" variant="secondary" onClick={addAllUnmatched}>
               Add all {unmatched.length} to database

@@ -38,6 +38,8 @@ function toSession(data: DocumentData, id: string): Session {
         isBud: row?.isBud === true,
         isTrainer: row?.isTrainer === true,
         isRescuer: row?.isRescuer === true,
+        wave: typeof row?.wave === "string" && row.wave ? row.wave : null,
+        van: typeof row?.van === "string" ? row.van : "",
       }))
     : [];
 

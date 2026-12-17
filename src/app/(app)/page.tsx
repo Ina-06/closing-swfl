@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
-import { HOME_FOR_ROLE, useAuth } from "@/lib/auth/AuthProvider";
+import { useAuth } from "@/lib/auth/AuthProvider";
+import { homeFor, setOpenerDoor } from "@/lib/door";
 import { StationDate } from "@/components/StationDate";
 import { Wordmark } from "@/components/Wordmark";
 import type { Role } from "@/lib/constants";
@@ -13,6 +14,7 @@ const LAST_ROLE_KEY = "closing:lastRole";
 const ROLE_LABEL: Record<string, string> = {
   dispatcher: "Dispatcher",
   closer: "Closer",
+  opener: "Opener",
   hr: "HR",
   repairs: "Repairs",
   mt: "MT",
@@ -24,7 +26,13 @@ const ROLE_LABEL: Record<string, string> = {
  * render sees `null` and hydration stays honest — there is no correct value
  * to render before we are in the browser.
  */
-function useLastRole(): Role | null {
+/**
+ * Every door on this screen. The opener is not a role — it signs in as the
+ * closer and lands on the opener's list; see lib/door.
+ */
+type Door = Role | "opener";
+
+function useLastRole(): Door | null {
   const stored = useSyncExternalStore(
     () => () => {},
     () => window.localStorage.getItem(LAST_ROLE_KEY),
@@ -32,6 +40,7 @@ function useLastRole(): Role | null {
   );
   return stored === "dispatcher" ||
     stored === "closer" ||
+    stored === "opener" ||
     stored === "hr" ||
     stored === "repairs" ||
     stored === "mt"
@@ -59,7 +68,7 @@ export default function LoginPage() {
   /** The station key and a one-time code are different things, so different fields. */
   const [mode, setMode] = useState<"station" | "onetime">("station");
   const [code, setCode] = useState("");
-  const [pending, setPending] = useState<Role | null>(null);
+  const [pending, setPending] = useState<Door | null>(null);
   const [error, setError] = useState<string | null>(null);
   const lastRole = useLastRole();
   const fieldRef = useRef<HTMLInputElement>(null);
@@ -67,11 +76,12 @@ export default function LoginPage() {
   // Already signed in — hand them straight to their screen.
   const signedInRole = auth.status === "signedIn" ? auth.role : null;
   useEffect(() => {
-    if (signedInRole) router.replace(HOME_FOR_ROLE[signedInRole]);
+    if (signedInRole) router.replace(homeFor(signedInRole));
   }, [signedInRole, router]);
 
-  async function submit(role: Role) {
+  async function submit(door: Door) {
     if (pending) return;
+    const role: Role = door === "opener" ? "closer" : door;
 
     const secret = role === "onetime" ? code.trim() : key.trim();
     if (!secret) {
@@ -80,16 +90,20 @@ export default function LoginPage() {
       return;
     }
 
-    setPending(role);
+    setPending(door);
     setError(null);
     try {
+      // Before signing in, not after: the moment the token lands, the effect
+      // above sends this phone to its home screen, and it has to already know
+      // which of the closer's two screens that is.
+      if (role === "closer") setOpenerDoor(door === "opener");
       await auth.signIn(secret, role);
       // A borrowed session is not this device's habit, so it is not
       // remembered — the next person to open this page gets the normal screen.
       if (role !== "onetime") {
-        window.localStorage.setItem(LAST_ROLE_KEY, role);
+        window.localStorage.setItem(LAST_ROLE_KEY, door);
       }
-      router.replace(HOME_FOR_ROLE[role]);
+      router.replace(homeFor(role));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not sign in.");
       setPending(null);
@@ -210,6 +224,24 @@ export default function LoginPage() {
                   <>
                     <rect x="6.5" y="2.5" width="11" height="19" rx="2.5" />
                     <path d="M10.5 18.5h3" />
+                  </>
+                }
+              />
+              {/* Straight after the closer, because it is the closer's key and
+                  the closer's phone — the morning half of the same job. Signs
+                  in as the closer and lands on the launch list; see lib/door. */}
+              <RoleButton
+                accent="brand"
+                label="Opener"
+                hint="Morning launch list"
+                device="Phone · Laptop"
+                pending={pending === "opener"}
+                disabled={pending !== null}
+                onClick={() => submit("opener")}
+                icon={
+                  <>
+                    <path d="M4 6h11M4 12h11M4 18h7" />
+                    <path d="M16 16.5l2 2 3.5-4" />
                   </>
                 }
               />
