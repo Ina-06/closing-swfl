@@ -17,7 +17,7 @@ import { renderSheet } from "@/lib/server/renderSheet";
  *
  * Called from three places and safe from all of them at once:
  *   - /api/sheet/archive, straight after End Day, from the closer's phone;
- *   - the 7 AM job, for a night it has just closed itself;
+ *   - the 4 AM job, for a night it has just closed itself;
  *   - the same job's backfill, for any close whose copy never made it — End
  *     Day in a yard with no signal is the usual reason.
  *

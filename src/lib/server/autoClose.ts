@@ -7,7 +7,7 @@ import type { Entry } from "@/lib/types";
 /**
  * End Day, done by the server, for a night nobody ended.
  *
- * The 7 AM rollover moves every screen on to the next night whether or not the
+ * The 4 AM rollover moves every screen on to the next night whether or not the
  * last one was closed, and until now a night that was not closed simply stayed
  * open for ever: its van issues never reached Repairs, the list of available
  * vans never emptied, and nothing was filed. This does what End Day does, in

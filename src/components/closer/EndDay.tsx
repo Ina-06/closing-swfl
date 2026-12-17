@@ -144,7 +144,7 @@ export function EndDay({
    * Start building the moment the night is closed, however it got closed.
    *
    * Usually that is End Day on this phone, but the server closes a night that
-   * nobody ended by 7 AM, and the closer can come back to a closed one after a
+   * nobody ended by 4 AM, and the closer can come back to a closed one after a
    * reload. All three land on a pair of buttons with the file already behind
    * them.
    *
@@ -249,14 +249,14 @@ export function EndDay({
       setConfirming(false);
     } catch (err) {
       /**
-       * Turned away because the night is already closed — the 7 AM job got
+       * Turned away because the night is already closed — the 4 AM job got
        * there while this press sat queued on a phone with no signal. That job
        * has already posted the van issues and filed the sheet, so there is
        * nothing left for this press to do, and nothing to apologise for.
        */
       if (await isAlreadyClosed(nightKey, err)) {
         setConfirming(false);
-        setNote("This night was already closed at 7 AM. Its sheet is filed in Past nights.");
+        setNote("This night was already closed at 4 AM. Its sheet is filed in Past nights.");
         return;
       }
       setError(err instanceof Error ? err.message : "That did not go through.");

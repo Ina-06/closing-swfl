@@ -101,7 +101,7 @@ export type NewRepair = {
  * Read a task defensively, the same way entries and sessions are read.
  *
  * Here rather than beside the listener so that the two things that read the
- * board — the phones, and the 7 AM job on the server — read it identically.
+ * board — the phones, and the 4 AM job on the server — read it identically.
  * The server's de-duplication is only the same as End Day's if it is fed the
  * same tasks, so this is the one reader both of them use.
  *

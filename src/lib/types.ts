@@ -423,7 +423,7 @@ export type Session = {
   closedAt: Timestamp | null;
   /**
    * Who closed the night: the closer pressing End Day, or the server at the
-   * 7 AM rollover because nobody did. Null on an open night and on every night
+   * 4 AM rollover because nobody did. Null on an open night and on every night
    * closed before this field existed — those were all End Day, but the app does
    * not claim to know it.
    *
@@ -455,9 +455,9 @@ export type ArchivedPdf = {
   /** Object path in the bucket, `sheets/{night}/closing-{night}-{stamp}.pdf`. */
   path: string;
   at: Timestamp | null;
-  /** The uid that asked for it, or "system" for the 7 AM job. */
+  /** The uid that asked for it, or "system" for the 4 AM job. */
   by: string;
-  /** Filed by the 7 AM job rather than by End Day. */
+  /** Filed by the 4 AM job rather than by End Day. */
   auto: boolean;
   rows: number;
   closedAt: Timestamp | null;

@@ -15,7 +15,7 @@ import type { Session, SessionStatus } from "@/lib/types";
  * questions.
  *
  * Saved PDF is the sheet as it was when the night closed — filed in Storage by
- * End Day, or by the 7 AM job when nobody pressed it. It is what went to the
+ * End Day, or by the 4 AM job when nobody pressed it. It is what went to the
  * group, and it does not change when a time is corrected the next morning.
  * That is the point of keeping it.
  *
@@ -282,7 +282,7 @@ function File({
 /**
  * When this night's sheet was saved, and who closed the night.
  *
- * "Saved 7:05 AM · Auto-closed" or "Saved 11:42 PM · End Day". A closed night
+ * "Saved 4:05 AM · Auto-closed" or "Saved 11:42 PM · End Day". A closed night
  * with nothing saved yet says so — the hourly job will file it — and an open
  * night says nothing, because there is nothing it should have yet.
  */

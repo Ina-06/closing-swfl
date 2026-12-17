@@ -142,17 +142,18 @@ export function stationDateKey(at: Date = new Date()): string {
  * empty session. Every session id goes through stationNightKey, never through
  * the raw calendar date.
  *
- * Seven rather than four, and the extra three hours are not about the close —
- * that is finished long before either. They are about the morning after one.
- * If the closer forgets to send the EOD sheet, somebody coming in at six has to be
- * able to open the app and still find last night on it; at four it had already
- * rolled to an empty session and the only way back was the archive.
+ * Four, and it was seven for a while. Seven was for the morning after a close:
+ * if the closer forgot to send the EOD sheet, somebody coming in at six had to
+ * be able to find last night. Every closed night is filed as a PDF in Past
+ * nights now, so that reason has gone — and the morning has a job of its own.
+ * Cycle 0 launches at six, and the opener list it is launched off belongs to
+ * the new day, the same day dispatch and the close will run on that evening.
+ * The 4 AM auto-close (see /api/cron/autoclose) ends the old night first.
  *
- * Deliberately not the same number as the hour eta.ts reads a bare "5" by. That
- * one decides whether a typed ETA means morning or evening and has to stay at
- * four — see EVENING_AFTER_HOUR there.
+ * Equal to EVENING_AFTER_HOUR in eta.ts only by coincidence. That one decides
+ * whether a typed ETA means morning or evening; the two are separate jobs.
  */
-export const NIGHT_ROLLOVER_HOUR = 7;
+export const NIGHT_ROLLOVER_HOUR = 4;
 
 /** The session id for the night a given moment belongs to. */
 export function stationNightKey(at: Date = new Date()): string {

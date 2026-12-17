@@ -269,7 +269,7 @@ export async function markAllReturning(nightKey: string, updatedBy: string) {
  * in Storage is separate again (EndDay calls /api/sheet/archive), and if that
  * never lands the hourly job files it instead.
  *
- * Rejected by the rules if the night is already closed. That is the 7 AM job
+ * Rejected by the rules if the night is already closed. That is the 4 AM job
  * having got there first while this write sat queued on a phone with no
  * signal, and the close it already made — its time, its PDF — is the one that
  * stands. See isAlreadyClosed.

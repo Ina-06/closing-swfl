@@ -11,7 +11,7 @@ import type { Entry, RosterEntry } from "@/lib/types";
  * A night's sheet, drawn — the one place that does it.
  *
  * Moved out of the sheet route so that the PDF the closer shares, the copy
- * filed in Storage and the copy the 7 AM job files are the same drawing of the
+ * filed in Storage and the copy the 4 AM job files are the same drawing of the
  * same data. Three renderers would be three sheets that drift; one is a sheet.
  *
  * Server-only: it reads with the Admin SDK.
@@ -74,7 +74,7 @@ export async function renderSheet(nightKey: string): Promise<Sheet | Response> {
     // than claiming a moment that never happened.
     if (closed && data.closedBy === "auto") {
       const at = data.closedAt?.toDate?.();
-      autoClosedAt = at instanceof Date ? stationTimeLabel(at) : "7 AM";
+      autoClosedAt = at instanceof Date ? stationTimeLabel(at) : "4 AM";
     }
 
     rows = sheetRows(

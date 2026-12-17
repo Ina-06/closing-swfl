@@ -5,12 +5,12 @@ import { archiveSheet, needsArchive } from "@/lib/server/archiveSheet";
 import { autoCloseNight, SYSTEM } from "@/lib/server/autoClose";
 
 /**
- * The 7 AM job: close what nobody closed, and file what was never filed.
+ * The 4 AM job: close what nobody closed, and file what was never filed.
  *
  * Run by Vercel Cron every hour at :05 UTC — see vercel.json. Hourly on
  * purpose. Vercel's schedule is UTC only and Florida moves between UTC-5 and
- * UTC-4, so no single fixed hour is 7:05 AM all year. Running every hour and
- * letting stationNightKey decide which nights are over lands the close at 7:05
+ * UTC-4, so no single fixed hour is 4:05 AM all year. Running every hour and
+ * letting stationNightKey decide which nights are over lands the close at 4:05
  * station time in both halves of the year, with nothing hard-coded about
  * daylight saving. Every other run of the day is a retry and a backfill, and
  * finds nothing to do.
@@ -19,7 +19,7 @@ import { autoCloseNight, SYSTEM } from "@/lib/server/autoClose";
  *
  *   1. Close. Any night that is not closed and is earlier than tonight — the
  *      night the station is on now — is closed by autoCloseNight. Tonight is
- *      never touched: before 7 AM, last night still *is* tonight, which is the
+ *      never touched: before 4 AM, last night still *is* tonight, which is the
  *      whole point of the rollover hour. Van issues are posted only for the
  *      night that has just ended; see autoCloseNight for why.
  *   2. File. Any closed night in the last sixty whose latest close has no PDF

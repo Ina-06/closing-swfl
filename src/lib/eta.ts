@@ -16,10 +16,10 @@ import { STATION_TIMEZONE } from "@/lib/constants";
  * morning, at the far end of a close that has run long. Four is the hinge.
  *
  * It used to be NIGHT_ROLLOVER_HOUR, which read as the same idea and is not.
- * That one says when a night's sheet stops being tonight's, and it moved to
- * seven so a forgotten EOD sheet survives until the morning shift — at which
- * point every ETA of "5" and "6" in the station would have started meaning
- * breakfast. Two numbers, two jobs, and they are only equal by coincidence.
+ * That one says when a night's sheet stops being tonight's. It went to seven
+ * for a while and is back at four, and this one never moved with it — when it
+ * did, every ETA of "5" and "6" in the station started meaning breakfast. Two
+ * numbers, two jobs, and they are only equal by coincidence.
  */
 const EVENING_AFTER_HOUR = 4;
 

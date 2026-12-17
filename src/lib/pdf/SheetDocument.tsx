@@ -190,7 +190,7 @@ export function SheetDocument({
   rows: SheetRow[];
   /**
    * When the server closed this night because nobody pressed End Day, as a
-   * station time ("7:05 AM"), or null for a night somebody closed by hand.
+   * station time ("4:05 AM"), or null for a night somebody closed by hand.
    *
    * Said on the sheet itself because the sheet travels on its own — it is
    * forwarded and printed, and whoever reads the N/A cells on it has to be able
