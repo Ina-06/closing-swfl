@@ -144,6 +144,10 @@ export function WaitingCard({
           <Signals entry={entry} className="mt-1.5" />
         </span>
 
+        {/* On every card, not only once he is in: the van is how the closer
+            spots him at the gate, and what he searches by. */}
+        <VanTag van={entry.van} />
+
         <Chevron />
       </span>
 
@@ -175,6 +179,7 @@ export function RosterCard({
   row,
   note,
   timeEdit,
+  van = "",
   onOpen,
 }: {
   row: RosterEntry;
@@ -185,6 +190,8 @@ export function RosterCard({
    * never kept on the row in the first place — see lib/timeEdits.
    */
   timeEdit: string;
+  /** The van the opener launched him in, or "". */
+  van?: string;
   onOpen: () => void;
 }) {
   return (
@@ -216,6 +223,8 @@ export function RosterCard({
             {row.isRescuer ? <FlagTag flag="res" /> : null}
           </span>
         </span>
+
+        <VanTag van={van} />
 
         <Chevron />
       </span>
@@ -269,11 +278,7 @@ export function YardCard({
           <Signals entry={entry} className="mt-1" />
         </span>
 
-        {entry.van ? (
-          <span className="tnum shrink-0 rounded-md border border-line bg-surface px-1.5 py-0.5 font-mono text-[11px] font-bold text-ink-muted">
-            {entry.van}
-          </span>
-        ) : null}
+        <VanTag van={entry.van} />
 
         <Chevron />
       </span>
@@ -587,5 +592,15 @@ function Chevron() {
     >
       <path d="M9 5l7 7-7 7" />
     </svg>
+  );
+}
+
+/** The van number, as a small tag on the right of a card. Nothing when blank. */
+function VanTag({ van }: { van: string }) {
+  if (!van) return null;
+  return (
+    <span className="tnum shrink-0 rounded-md border border-line bg-surface px-1.5 py-0.5 font-mono text-[11px] font-bold text-ink-muted">
+      {van}
+    </span>
   );
 }

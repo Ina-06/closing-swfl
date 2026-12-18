@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { OpenerAlertSheet } from "@/components/opener/OpenerAlertSheet";
 import { OpenerRowSheet, type OpenerRowDraft } from "@/components/opener/OpenerRowSheet";
@@ -94,6 +94,8 @@ export function OpenerBoard({
    * the one the sheet lets write a van. See lib/db/openerVans.
    */
   const auth = useAuth();
+  const router = useRouter();
+  const [leaving, setLeaving] = useState(false);
   const canSyncVans = auth.status === "signedIn" && auth.role === "closer";
   const { entries } = useEntries(canSyncVans ? nightKey : null);
   useOpenerVanSync({ nightKey, rows, entries, uid, enabled: canSyncVans });
@@ -359,14 +361,24 @@ export function OpenerBoard({
       )}
 
       <div className="pt-4">
-        <Link
-          href="/closer"
-          // From here on this phone opens on the close, until somebody signs
-          // in through the Opener door again. See lib/door.
-          onClick={() => setOpenerDoor(false)}
-          className="flex min-h-14 w-full items-center justify-center gap-2 rounded-xl bg-arrived px-5 text-[16px] font-bold text-ink-inverse transition-[filter] hover:brightness-110 active:brightness-95"
+        {/* Back to the main menu, where he picks the next screen — usually
+            Repairs. Signs out: the main menu is the door picker, and the
+            opener's key is the closer's, which is not the screen he wants. */}
+        <button
+          type="button"
+          disabled={leaving}
+          onClick={async () => {
+            setLeaving(true);
+            setOpenerDoor(false);
+            try {
+              await auth.signOut();
+            } finally {
+              router.replace("/");
+            }
+          }}
+          className="flex min-h-14 w-full items-center justify-center gap-2 rounded-xl bg-arrived px-5 text-[16px] font-bold text-ink-inverse transition-[filter] hover:brightness-110 active:brightness-95 disabled:opacity-60"
         >
-          Done with opening — go to Closing
+          Done with opening
           <svg
             viewBox="0 0 24 24"
             fill="none"
@@ -379,9 +391,9 @@ export function OpenerBoard({
           >
             <path d="M5 12h14M13 6l6 6-6 6" />
           </svg>
-        </Link>
+        </button>
         <p className="mt-2 text-center text-[12px] text-ink-faint">
-          The list stays here until 4 AM. You can come back to it from the home screen.
+          Back to the main menu to pick where next. The list stays here until 4 AM.
         </p>
       </div>
 

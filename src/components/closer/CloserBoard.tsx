@@ -820,6 +820,7 @@ export function CloserBoard({
                             row={row.roster}
                             note={pendingNote(session, row.roster.driverId)}
                             timeEdit={timeEditFor(session, row.roster.driverId)}
+                            van={openerVanForRoster(openerRows, row.roster)}
                             onOpen={() => {
                               setAddError(null);
                               setOpenRoster(row.roster);
