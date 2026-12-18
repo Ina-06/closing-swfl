@@ -5,6 +5,7 @@ import { doc, FieldPath, serverTimestamp, writeBatch } from "firebase/firestore"
 import { getDb } from "@/lib/firebase/client";
 import { rowsCollection } from "@/lib/db/openings";
 import { nameKey } from "@/lib/names";
+import { TRAINER_WAVE } from "@/lib/waves";
 import type { Entry, OpenerRow, RosterEntry } from "@/lib/types";
 
 /**
@@ -36,9 +37,17 @@ export function openerVanFor(
   return row ? row.van : fallback;
 }
 
-/** The same, for a roster name: the van dispatch pulled is the fallback. */
+/**
+ * The same, for a roster name: by the opener's spelling of him when dispatch
+ * corrected it to the database's, and the van dispatch pulled as the fallback.
+ */
 export function openerVanForRoster(rows: OpenerRow[], roster: RosterEntry) {
-  return openerVanFor(rows, roster.fullName, roster.van);
+  if (roster.isTrainer) return "";
+  return openerVanFor(
+    rows,
+    roster.openerName || roster.fullName,
+    roster.van,
+  );
 }
 
 /**
@@ -97,12 +106,15 @@ export function useOpenerVanSync({
   nightKey,
   rows,
   entries,
+  roster = [],
   uid,
   enabled,
 }: {
   nightKey: string | null;
   rows: OpenerRow[];
   entries: Entry[];
+  /** Tonight's roster, for the opener's spelling of a corrected name. */
+  roster?: readonly RosterEntry[];
   uid: string;
   enabled: boolean;
 }) {
@@ -113,11 +125,19 @@ export function useOpenerVanSync({
       return;
     }
     const byKey = new Map<string, OpenerRow>();
-    for (const row of rows) if (row.nameKey) byKey.set(row.nameKey, row);
+    for (const row of rows) {
+      if (row.nameKey && row.wave !== TRAINER_WAVE) byKey.set(row.nameKey, row);
+    }
 
     for (const entry of entries) {
-      if (entry.secondTrip) continue;
-      const row = byKey.get(nameKey(entry.fullName));
+      // A second trip is another van; a trainer has none of his own.
+      if (entry.secondTrip || entry.isTrainer) continue;
+      const spelled = roster.find(
+        (line) => line.driverId === entry.driverId,
+      )?.openerName;
+      const row =
+        (spelled ? byKey.get(nameKey(spelled)) : undefined) ??
+        byKey.get(nameKey(entry.fullName));
       if (!row) continue;
       const step = vanStep(row, entry);
       if (!step) continue;
@@ -134,5 +154,5 @@ export function useOpenerVanSync({
           console.warn("Could not carry the opener's van across:", error),
       );
     }
-  }, [enabled, nightKey, rows, entries, uid]);
+  }, [enabled, nightKey, rows, entries, roster, uid]);
 }

@@ -3,6 +3,7 @@
 import { Button } from "@/components/ui/Button";
 import { FLAGS, FlagToggle, type Flag } from "@/components/ui/FlagToggle";
 import { WaveBubble } from "@/components/ui/WaveBubble";
+import { TRAINER_WAVE } from "@/lib/waves";
 import type { Driver } from "@/lib/types";
 
 export type RosterDraft = {
@@ -15,6 +16,10 @@ export type RosterDraft = {
   wave: string | null;
   /** The van the opener launched him in. For reference; see RosterEntry.van. */
   van: string;
+  /** His route off the opening or the paste, or "". */
+  route: string;
+  /** The name as the opening or the paste wrote it — see RosterEntry.openerName. */
+  openerName: string;
 };
 
 /**
@@ -72,14 +77,22 @@ export function RosterRow({
       />
 
       <div className="col-span-2 flex flex-wrap items-center justify-end gap-2 sm:col-auto sm:flex-nowrap">
-        <input
-          value={draft.van}
-          onChange={(event) => onChange({ ...draft, van: event.target.value })}
-          aria-label={`Van for ${draft.name || `driver ${index + 1}`}`}
-          placeholder="Van"
-          spellCheck={false}
-          className="tnum w-28 shrink-0 rounded-md border border-line bg-surface px-2 py-1 font-mono text-[12px] text-ink outline-none transition-colors placeholder:text-ink-faint focus:border-brand"
-        />
+        {/* A trainer rides in his trainee's van — no box for one. */}
+        {draft.flags.trn || draft.wave === TRAINER_WAVE ? null : (
+          <input
+            value={draft.van}
+            onChange={(event) => onChange({ ...draft, van: event.target.value })}
+            aria-label={`Van for ${draft.name || `driver ${index + 1}`}`}
+            placeholder="Van"
+            spellCheck={false}
+            className="tnum w-28 shrink-0 rounded-md border border-line bg-surface px-2 py-1 font-mono text-[12px] text-ink outline-none transition-colors placeholder:text-ink-faint focus:border-brand"
+          />
+        )}
+        {draft.route ? (
+          <span className="tnum shrink-0 rounded-md border border-brand-line bg-brand-soft px-1.5 py-0.5 font-mono text-[11px] font-semibold text-brand">
+            {draft.route}
+          </span>
+        ) : null}
         {unmatched ? (
           <>
             {suggestion ? (

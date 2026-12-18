@@ -34,7 +34,7 @@ import { useAuth } from "@/lib/auth/AuthProvider";
 import { etaMinutes, minutesLate, stationNowMinutes } from "@/lib/eta";
 import { pendingNote } from "@/lib/notes";
 import { timeEditFor } from "@/lib/timeEdits";
-import { waveFor } from "@/lib/waves";
+import { rosterNotEntered, waveFor } from "@/lib/waves";
 import {
   infractionsByDriver,
   nightTotals,
@@ -144,6 +144,7 @@ export function CloserBoard({
     nightKey,
     rows: openerRows,
     entries,
+    roster: session.roster,
     uid,
     enabled: auth.status === "signedIn" && auth.role === "closer",
   });
@@ -257,8 +258,7 @@ export function CloserBoard({
    * man was nowhere on his screen.
    */
   const notEntered = useMemo(() => {
-    const entered = new Set(entries.map((entry) => entry.driverId));
-    return session.roster.filter((row) => !entered.has(row.driverId));
+    return rosterNotEntered(session.roster, entries);
   }, [session.roster, entries]);
 
   /**

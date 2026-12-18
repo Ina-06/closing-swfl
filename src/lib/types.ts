@@ -53,6 +53,15 @@ export type RosterEntry = {
    * list, and kept in step with it — see lib/db/openerVans.
    */
   van: string;
+  /** His route off the opening — "CX61" — or "". For reference. */
+  route: string;
+  /**
+   * His name as the opener's list writes it, when that differs from the
+   * database spelling in `fullName` — "" when it does not, or when he did not
+   * come from the opening. What stops a pull from adding him a second time
+   * under the other spelling, and what his van is looked up by.
+   */
+  openerName: string;
 };
 
 /**

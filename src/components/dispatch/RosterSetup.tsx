@@ -9,7 +9,14 @@ import { addDriver } from "@/lib/db/drivers";
 import { useOpenerRows } from "@/lib/db/openings";
 import { createSession, saveRoster } from "@/lib/db/sessions";
 import { findSuggestion, nameKey, parseRoster } from "@/lib/names";
-import { parseOpenerPaste, type OpenerLine } from "@/lib/waves";
+import {
+  BUD_WAVE,
+  compareVans,
+  parseOpenerPaste,
+  TRAINER_WAVE,
+  waveRank,
+  type OpenerLine,
+} from "@/lib/waves";
 import type { Driver, OpenerRow, RosterEntry, Session } from "@/lib/types";
 
 let draftCounter = 0;
@@ -18,6 +25,8 @@ function newDraft(
   flags: Partial<RosterDraft["flags"]> = {},
   wave: string | null = null,
   van = "",
+  route = "",
+  openerName = "",
 ): RosterDraft {
   draftCounter += 1;
   return {
@@ -26,27 +35,48 @@ function newDraft(
     flags: { bud: false, trn: false, res: false, ...flags },
     wave,
     van,
+    route,
+    openerName,
   };
+}
+
+/** TRN and BUD in the wave column are the dispatch sheet's flags, ticked. */
+function flagsFromWave(wave: string | null): Partial<RosterDraft["flags"]> {
+  if (wave === TRAINER_WAVE) return { trn: true };
+  if (wave === BUD_WAVE) return { bud: true };
+  return {};
 }
 
 /**
  * What a paste into the roster box says, in either shape it arrives in.
  *
- * The opener's sheet — wave, name, van, out of Excel — when most lines carry
- * a wave; otherwise a plain list of names out of Cortex, read the way it
- * always has been. Most rather than any, so a Cortex line that happens to
- * start with something wave-like cannot turn a whole name list into vans.
+ * The opener's sheet — route, wave, name, van, faults, out of Excel — read by
+ * the very same reader the opener's paste box uses, so TRN, BUD, routes and
+ * vans come across the same way. That is used when most lines carry a wave
+ * or a route; otherwise it is a plain list of names out of Cortex, read the
+ * way it always has been. Most rather than any, so a Cortex line that happens
+ * to start with something wave-like cannot turn a whole name list into vans.
  */
 function readPaste(text: string): OpenerLine[] {
   const sheet = parseOpenerPaste(text);
-  const withWave = sheet.filter((line) => line.wave).length;
-  if (sheet.length > 0 && withWave * 2 >= sheet.length) return sheet;
+  const structured = sheet.filter((line) => line.wave || line.route).length;
+  if (sheet.length > 0 && structured * 2 >= sheet.length) return sheet;
   return parseRoster(text).map((name) => ({ name, wave: null, van: "" }));
 }
 
 /** Opener rows in the shape a paste reads as. */
 function openingLines(opening: OpenerRow[]): OpenerLine[] {
-  return opening.map((row) => ({ name: row.fullName, wave: row.wave, van: row.van }));
+  return opening.map((row) => ({
+    name: row.fullName,
+    wave: row.wave,
+    van: row.van,
+    route: row.route,
+  }));
+}
+
+/** Every spelling a roster row answers to: its name, and the opener's. */
+function rowKeys(row: RosterDraft): string[] {
+  return [nameKey(row.name), nameKey(row.openerName)].filter(Boolean);
 }
 
 /**
@@ -58,25 +88,61 @@ function openingLines(opening: OpenerRow[]): OpenerLine[] {
  * name dispatch needs to see to find a replacement. Removing him is a tap in
  * the review list.
  *
- * Only names not already on the roster are added, so pressing this again
- * after W1 has been pasted on the opening brings W1 and nothing twice. A name
+ * Only names not already on the roster are added — under either spelling: a
+ * name corrected to the database's ("Did you mean…") still remembers how the
+ * opening wrote it, so pulling again cannot add him a second time. A name
  * already here keeps everything the dispatcher has done to it; it only gains
- * a wave or a van if it had none.
+ * a wave, a van or a route if it had none.
  */
+type ReviewSort = "name" | "wave" | "van" | "unmatched" | "added";
+
+const REVIEW_SORTS: { key: ReviewSort; label: string }[] = [
+  { key: "name", label: "Name" },
+  { key: "wave", label: "Wave" },
+  { key: "van", label: "Van" },
+  { key: "unmatched", label: "Not matched" },
+  { key: "added", label: "As added" },
+];
+
 function mergeLines(rows: RosterDraft[], lines: OpenerLine[]) {
-  const byKey = new Map(rows.map((row) => [nameKey(row.name), row]));
+  const linesByKey = new Map<string, OpenerLine>();
+  for (const line of lines) {
+    const key = nameKey(line.name);
+    if (key && !linesByKey.has(key)) linesByKey.set(key, line);
+  }
+
   let filled = 0;
   const updated = rows.map((row) => {
-    const from = lines.find((line) => nameKey(line.name) === nameKey(row.name));
+    const from = rowKeys(row)
+      .map((key) => linesByKey.get(key))
+      .find((line) => line !== undefined);
     if (!from) return row;
     const wave = row.wave ?? from.wave;
     const van = row.van.trim() ? row.van : from.van;
-    if (wave === row.wave && van === row.van) return row;
-    filled += 1;
-    return { ...row, wave, van };
+    const route = row.route.trim() ? row.route : (from.route ?? "");
+    const openerName =
+      row.openerName ||
+      (nameKey(from.name) !== nameKey(row.name) ? from.name : "");
+    if (
+      wave === row.wave &&
+      van === row.van &&
+      route === row.route &&
+      openerName === row.openerName
+    ) {
+      return row;
+    }
+    if (wave !== row.wave || van !== row.van || route !== row.route) filled += 1;
+    return {
+      ...row,
+      wave,
+      van,
+      route,
+      openerName,
+      flags: { ...row.flags, ...flagsFromWave(row.wave ? null : wave) },
+    };
   });
 
-  const seen = new Set(byKey.keys());
+  const seen = new Set(updated.flatMap(rowKeys));
   const added = lines
     .filter((line) => {
       const key = nameKey(line.name);
@@ -85,14 +151,22 @@ function mergeLines(rows: RosterDraft[], lines: OpenerLine[]) {
       return true;
     })
     .sort((a, b) => a.name.localeCompare(b.name))
-    .map((line) => newDraft(line.name, {}, line.wave, line.van));
+    .map((line) =>
+      newDraft(
+        line.name,
+        flagsFromWave(line.wave),
+        line.wave,
+        line.van,
+        line.route ?? "",
+      ),
+    );
 
   return { rows: [...updated, ...added], added: added.length, filled };
 }
 
-/** How many opener names are not on the roster yet. */
+/** How many opener names are not on the roster yet, under either spelling. */
 function newOnOpening(rows: RosterDraft[], opening: OpenerRow[]) {
-  const have = new Set(rows.map((row) => nameKey(row.name)));
+  const have = new Set(rows.flatMap(rowKeys));
   return opening.filter((line) => line.nameKey && !have.has(line.nameKey)).length;
 }
 
@@ -136,6 +210,8 @@ export function RosterSetup({
             },
             entry.wave,
             entry.van,
+            entry.route,
+            entry.openerName,
           ),
         )
       : [],
@@ -201,6 +277,32 @@ export function RosterSetup({
   );
 
   const unmatched = resolved.filter((item) => !item.match);
+
+  const [reviewSort, setReviewSort] = useState<ReviewSort>("name");
+  const [reviewQuery, setReviewQuery] = useState("");
+  const shown = useMemo(() => {
+    const words = reviewQuery.toLowerCase().split(/\s+/).filter(Boolean);
+    const byName = (a: (typeof resolved)[number], b: (typeof resolved)[number]) =>
+      a.row.name.localeCompare(b.row.name, undefined, { sensitivity: "base" });
+    const compare: Record<
+      ReviewSort,
+      ((a: (typeof resolved)[number], b: (typeof resolved)[number]) => number) | null
+    > = {
+      added: null,
+      name: byName,
+      wave: (a, b) => waveRank(a.row.wave) - waveRank(b.row.wave) || byName(a, b),
+      van: (a, b) => compareVans(a.row.van, b.row.van) || byName(a, b),
+      // The ones still to sort out first.
+      unmatched: (a, b) =>
+        Number(Boolean(a.match)) - Number(Boolean(b.match)) || byName(a, b),
+    };
+    const list = resolved.filter((item) => {
+      const haystack = `${item.row.name} ${item.row.openerName} ${item.row.van} ${item.row.route} ${item.row.wave ?? ""}`.toLowerCase();
+      return words.every((word) => haystack.includes(word));
+    });
+    const by = compare[reviewSort];
+    return by ? [...list].sort(by) : list;
+  }, [resolved, reviewQuery, reviewSort]);
   const counts = {
     bud: resolved.filter((item) => item.flags.bud).length,
     trn: resolved.filter((item) => item.flags.trn).length,
@@ -208,7 +310,18 @@ export function RosterSetup({
   };
 
   function updateRow(id: string, next: RosterDraft) {
-    setRows((current) => current.map((row) => (row.id === id ? next : row)));
+    setRows((current) =>
+      current.map((row) => {
+        if (row.id !== id) return row;
+        // A name off the opening or the sheet, being corrected: remember how
+        // the sheet wrote it, so pulling again does not bring it back as new.
+        const fromSheet = row.wave !== null || row.van !== "" || row.route !== "";
+        if (fromSheet && !row.openerName && next.name !== row.name) {
+          return { ...next, openerName: row.name };
+        }
+        return next;
+      }),
+    );
   }
 
   async function addRowToDatabase(id: string) {
@@ -252,6 +365,9 @@ export function RosterSetup({
     setError(null);
     try {
       const roster: RosterEntry[] = [];
+      // Never the same driver twice: a second line for him (another spelling,
+      // a pull after a paste) folds into the first.
+      const onRoster = new Set<string>();
       for (const item of usable) {
         // Anything still unrecognised joins the database now — the dispatcher
         // pasted it out of Cortex, so it is a real driver either way.
@@ -259,15 +375,32 @@ export function RosterSetup({
           item.match?.id ??
           (await addDriver(item.row.name));
 
+        if (onRoster.has(driverId)) continue;
+        onRoster.add(driverId);
+
+        const fullName = item.match?.fullName ?? item.row.name.trim();
         roster.push({
           driverId,
           // The stored spelling wins, so the sheet stays consistent night to night.
-          fullName: item.match?.fullName ?? item.row.name.trim(),
+          fullName,
           isBud: item.flags.bud,
           isTrainer: item.flags.trn,
           isRescuer: item.flags.res,
           wave: item.row.wave,
-          van: item.row.van.trim(),
+          // A trainer has no van of his own.
+          van:
+            item.flags.trn || item.row.wave === TRAINER_WAVE
+              ? ""
+              : item.row.van.trim(),
+          route: item.row.route.trim(),
+          // Only kept when it is a different spelling — see RosterEntry.
+          openerName:
+            item.row.openerName &&
+            nameKey(item.row.openerName) !== nameKey(fullName)
+              ? item.row.openerName.trim()
+              : nameKey(item.row.name) !== nameKey(fullName)
+                ? item.row.name.trim()
+                : "",
         });
       }
 
@@ -337,7 +470,7 @@ export function RosterSetup({
                 }
                 setError(null);
                 setRows(
-                  lines.map((line) => newDraft(line.name, {}, line.wave, line.van)),
+                  mergeLines([], lines).rows,
                 );
                 setPulled(null);
                 setStep("review");
@@ -403,10 +536,55 @@ export function RosterSetup({
             </span>
           ))}
         </p>
+
+        {/* Find and line up names to reconcile against the opening. Only the
+            view: nothing about the roster that gets saved changes. */}
+        <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+          <input
+            type="search"
+            value={reviewQuery}
+            onChange={(event) => setReviewQuery(event.target.value)}
+            placeholder="Find a name, van or wave"
+            aria-label="Search the roster"
+            autoComplete="off"
+            spellCheck={false}
+            className="min-h-10 min-w-0 flex-1 basis-56 rounded-lg border border-line-strong bg-surface px-3 py-2 text-[16px] text-ink outline-none transition-colors placeholder:text-ink-faint focus:border-brand sm:max-w-sm sm:text-[14px]"
+          />
+          <div
+            role="radiogroup"
+            aria-label="Sort the roster by"
+            className="flex flex-wrap items-center gap-1.5"
+          >
+            <span className="mr-1 text-[11px] font-semibold uppercase tracking-[0.1em] text-ink-faint">
+              Sort
+            </span>
+            {REVIEW_SORTS.map((option) => (
+              <button
+                key={option.key}
+                type="button"
+                role="radio"
+                aria-checked={reviewSort === option.key}
+                onClick={() => setReviewSort(option.key)}
+                className={`min-h-8 rounded-full border px-3 text-[12px] font-semibold transition-colors ${
+                  reviewSort === option.key
+                    ? "border-ink bg-ink text-ink-inverse"
+                    : "border-line-strong bg-surface text-ink-muted hover:text-ink"
+                }`}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+        </div>
       </header>
 
       <ul className="max-h-[55vh] overflow-y-auto">
-        {resolved.map((item, index) => (
+        {shown.length === 0 ? (
+          <li className="px-5 py-6 text-center text-[14px] text-ink-muted sm:px-7">
+            Nobody on the roster matches &ldquo;{reviewQuery.trim()}&rdquo;.
+          </li>
+        ) : null}
+        {shown.map((item, index) => (
           <RosterRow
             key={item.row.id}
             index={index}

@@ -221,7 +221,8 @@ export async function addEntry(
     // out arrives here as 'clockedOut' — the closer sees him done, not waiting.
     status: input.status,
     clockOut: null,
-    van: (input.van ?? "").trim(),
+    // A trainer rides in his trainee's van — none to start him on.
+    van: input.roster?.isTrainer ? "" : (input.van ?? "").trim(),
     vanOk: null,
     vanIssues: "",
     grounded: false,

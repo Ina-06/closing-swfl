@@ -174,7 +174,7 @@ export function EntryForm({
           roster: resolved.roster,
           van: openerVanFor(
             openerRows,
-            resolved.fullName,
+            resolved.roster?.openerName || resolved.fullName,
             resolved.roster?.van ?? "",
           ),
           // A driver who has already clocked out has no ETA — he is not on his

@@ -6,12 +6,15 @@ import {
   collection,
   deleteDoc,
   doc,
+  getDocs,
+  limit,
   onSnapshot,
   orderBy,
   query,
   serverTimestamp,
   setDoc,
   updateDoc,
+  where,
 } from "firebase/firestore";
 import { getDb } from "@/lib/firebase/client";
 import { nameKey } from "@/lib/names";
@@ -76,6 +79,22 @@ export function useDrivers() {
 export async function addDriver(fullName: string): Promise<string> {
   const trimmed = fullName.trim().replace(/\s+/g, " ");
   if (!trimmed) throw new Error("A driver needs a name.");
+
+  // One record per name. Pressing Add twice, or a roster saved before the
+  // first add had come back, used to make two — and the same man then sat on
+  // the night under two ids, once entered and once still dashed.
+  try {
+    const same = await getDocs(
+      query(
+        collection(getDb(), COLLECTION),
+        where("nameKey", "==", nameKey(trimmed)),
+        limit(1),
+      ),
+    );
+    if (!same.empty) return same.docs[0].id;
+  } catch {
+    // Offline: fall through and add; a duplicate is better than no driver.
+  }
 
   const created = await addDoc(collection(getDb(), COLLECTION), {
     fullName: trimmed,

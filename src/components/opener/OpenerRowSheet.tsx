@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { WaveBubble } from "@/components/ui/WaveBubble";
 import { lockScroll } from "@/lib/scrollLock";
 import { useViewport } from "@/lib/viewport";
-import { WAVE_CHOICES } from "@/lib/waves";
+import { TRAINER_WAVE, WAVE_CHOICES } from "@/lib/waves";
 import type { OpenerRow } from "@/lib/types";
 
 export type OpenerRowDraft = {
@@ -80,7 +80,12 @@ export function OpenerRowSheet({
   const ready = fullName.trim() !== "";
   const save = () => {
     if (ready)
-      onSave({ wave, fullName: fullName.trim(), van: van.trim(), route: route.trim() });
+      onSave({
+        wave,
+        fullName: fullName.trim(),
+        van: wave === TRAINER_WAVE ? "" : van.trim(),
+        route: route.trim(),
+      });
   };
 
   if (!mounted) return null;
@@ -178,22 +183,27 @@ export function OpenerRowSheet({
             className={FIELD}
           />
 
-          <label
-            htmlFor="opener-van"
-            className="mt-4 block text-[12px] font-semibold uppercase tracking-[0.1em] text-ink-faint"
-          >
-            Van
-          </label>
-          <input
-            id="opener-van"
-            value={van}
-            onChange={(event) => setVan(event.target.value)}
-            autoComplete="off"
-            autoCapitalize="characters"
-            spellCheck={false}
-            placeholder="RT.84 (XL)"
-            className={`${FIELD} tnum font-mono`}
-          />
+          {/* A trainer rides in his trainee's van — no van of his own. */}
+          {wave === TRAINER_WAVE ? null : (
+            <>
+              <label
+                htmlFor="opener-van"
+                className="mt-4 block text-[12px] font-semibold uppercase tracking-[0.1em] text-ink-faint"
+              >
+                Van
+              </label>
+              <input
+                id="opener-van"
+                value={van}
+                onChange={(event) => setVan(event.target.value)}
+                autoComplete="off"
+                autoCapitalize="characters"
+                spellCheck={false}
+                placeholder="RT.84 (XL)"
+                className={`${FIELD} tnum font-mono`}
+              />
+            </>
+          )}
 
           <label
             htmlFor="opener-route"

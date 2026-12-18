@@ -147,7 +147,12 @@ export function AddDriverSheet({
         {
           ...driver,
           secondTrip,
-          van: vanFor(driver.fullName, driver.roster?.van),
+          van: driver.roster?.isTrainer
+            ? ""
+            : vanFor(
+                driver.roster?.openerName || driver.fullName,
+                driver.roster?.van,
+              ),
           /* A note he left while nobody had heard from this driver moves onto
              the row — but only onto the first one. A second trip is its own
              record of its own van, and it did not exist when that was written. */

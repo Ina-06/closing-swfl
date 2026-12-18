@@ -349,7 +349,7 @@ export function DoneCard({
               <span aria-hidden="true"> 🛠️</span>
             ) : null}
           </span>
-        ) : (
+        ) : entry.isTrainer ? null : (
           <span className="shrink-0 rounded-full border border-warn-line bg-warn-soft px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-warn">
             No van
           </span>

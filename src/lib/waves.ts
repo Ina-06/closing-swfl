@@ -262,7 +262,14 @@ export function parseOpenerPaste(text: string): OpenerLine[] {
     if (!key || seen.has(key)) continue;
     seen.add(key);
 
-    lines.push({ wave: wave ?? lastWave, name, van, route, notes: [...labels, ...faults] });
+    lines.push({
+      wave: wave ?? lastWave,
+      name,
+      // A trainer rides in his trainee's van — none of his own.
+      van: wave === TRAINER_WAVE ? "" : van,
+      route,
+      notes: [...labels, ...faults],
+    });
   }
 
   return lines;
@@ -280,4 +287,27 @@ export function waveFor(
   driverId: string,
 ): string | null {
   return session.roster.find((row) => row.driverId === driverId)?.wave ?? null;
+}
+
+/**
+ * Roster names nobody has entered yet, each driver once.
+ *
+ * A driver counts as entered by his id or by his name, so a roster that
+ * somehow holds him under a second id (a duplicate driver record) still shows
+ * him once, not as a row and a dashed name side by side.
+ */
+export function rosterNotEntered<
+  R extends { driverId: string; fullName: string },
+>(roster: readonly R[], entries: readonly { driverId: string; fullName: string }[]): R[] {
+  const ids = new Set(entries.map((entry) => entry.driverId));
+  const names = new Set(entries.map((entry) => nameKey(entry.fullName)));
+  const seen = new Set<string>();
+  return roster.filter((row) => {
+    const key = nameKey(row.fullName);
+    if (ids.has(row.driverId) || names.has(key)) return false;
+    if (seen.has(row.driverId) || seen.has(key)) return false;
+    seen.add(row.driverId);
+    seen.add(key);
+    return true;
+  });
 }

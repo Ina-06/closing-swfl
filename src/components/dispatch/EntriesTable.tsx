@@ -15,14 +15,16 @@ import { etaMinutes } from "@/lib/eta";
 import { describeReturns, parseReturns } from "@/lib/returns";
 import { timeEditFor } from "@/lib/timeEdits";
 import { infractionsOn, returnsOn } from "@/lib/totals";
-import { waveFor } from "@/lib/waves";
+import { waveFor, waveRank } from "@/lib/waves";
 import type { Entry, Session } from "@/lib/types";
 
-type SortKey = "eta" | "name" | "returns" | "infractions";
+export type SheetSort = "eta" | "name" | "wave" | "returns" | "infractions";
 
-const SORTS: { key: SortKey; label: string }[] = [
+/** The sort chips over dispatch's still-out names and the sheet below them. */
+export const SHEET_SORTS: { key: SheetSort; label: string }[] = [
   { key: "eta", label: "ETA" },
   { key: "name", label: "Name" },
+  { key: "wave", label: "Wave" },
   { key: "returns", label: "Returns" },
   { key: "infractions", label: "Infractions" },
 ];
@@ -51,7 +53,10 @@ function byEta(a: Entry, b: Entry) {
 }
 
 /** Most first; ties alphabetical so rows do not shuffle as snapshots land. */
-const COMPARE: Record<SortKey, (a: Entry, b: Entry) => number> = {
+const COMPARE: Record<
+  Exclude<SheetSort, "wave">,
+  (a: Entry, b: Entry) => number
+> = {
   eta: byEta,
   name: byName,
   returns: (a, b) => returnsOn(b) - returnsOn(a) || byName(a, b),
@@ -71,16 +76,19 @@ export function EntriesTable({
   session,
   entries,
   uid,
+  query,
+  sort,
 }: {
   nightKey: string;
   /** Read only for HR's time edits, which live on the session, not the row. */
   session: Session;
   entries: Entry[];
   uid: string;
+  /** The search over the board, shared with the still-out names above. */
+  query: string;
+  sort: SheetSort;
 }) {
   const [error, setError] = useState<string | null>(null);
-  const [sort, setSort] = useState<SortKey>("eta");
-  const [query, setQuery] = useState("");
 
   /* The row number is where the driver sits on the sheet, which is the order
      entries arrive in (by seq). It is fixed before searching and sorting so a
@@ -93,8 +101,14 @@ export function EntriesTable({
         const haystack = `${entry.fullName} ${entry.van}`.toLowerCase();
         return words.every((word) => haystack.includes(word));
       })
-      .sort((a, b) => COMPARE[sort](a.entry, b.entry));
-  }, [entries, query, sort]);
+      .sort((a, b) =>
+        sort === "wave"
+          ? waveRank(waveFor(session, a.entry.driverId)) -
+              waveRank(waveFor(session, b.entry.driverId)) ||
+            byName(a.entry, b.entry)
+          : COMPARE[sort](a.entry, b.entry),
+      );
+  }, [entries, query, sort, session]);
 
   if (entries.length === 0) {
     return (
@@ -118,67 +132,11 @@ export function EntriesTable({
         </p>
       ) : null}
 
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <div className="relative min-w-0 flex-1 basis-56 sm:max-w-sm">
-          <svg
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-faint"
-            aria-hidden="true"
-          >
-            <circle cx="11" cy="11" r="7" />
-            <path d="M20 20l-3.5-3.5" />
-          </svg>
-          <input
-            type="search"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Escape") setQuery("");
-            }}
-            placeholder="Find a driver or van"
-            aria-label="Search the sheet"
-            autoComplete="off"
-            spellCheck={false}
-            className="min-h-10 w-full rounded-lg border border-line-strong bg-surface py-2 pl-9 pr-3 text-[16px] text-ink outline-none sm:text-[14px] transition-colors placeholder:text-ink-faint focus:border-brand"
-          />
-        </div>
-
-        <div
-          role="radiogroup"
-          aria-label="Sort the sheet by"
-          className="flex flex-wrap items-center gap-1.5"
-        >
-          <span className="mr-1 text-[11px] font-semibold uppercase tracking-[0.1em] text-ink-faint">
-            Sort
-          </span>
-          {SORTS.map((option) => (
-            <button
-              key={option.key}
-              type="button"
-              role="radio"
-              aria-checked={sort === option.key}
-              onClick={() => setSort(option.key)}
-              className={`min-h-8 rounded-full border px-3 text-[12px] font-semibold transition-colors ${
-                sort === option.key
-                  ? "border-ink bg-ink text-ink-inverse"
-                  : "border-line-strong bg-surface text-ink-muted hover:text-ink"
-              }`}
-            >
-              {option.label}
-            </button>
-          ))}
-        </div>
-
-        {query.trim() ? (
-          <p className="text-[12px] text-ink-faint" aria-live="polite">
-            {rows.length} of {entries.length}
-          </p>
-        ) : null}
-      </div>
+      {query.trim() ? (
+        <p className="text-[12px] text-ink-faint" aria-live="polite">
+          {rows.length} of {entries.length} on the sheet
+        </p>
+      ) : null}
 
       <div className="overflow-x-auto rounded-xl border border-line bg-surface">
         {/* Sized to fit a laptop without sideways scrolling. The overflow is a

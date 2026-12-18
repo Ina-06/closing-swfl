@@ -6,8 +6,13 @@ import { Button } from "@/components/ui/Button";
 import { ErrorNote } from "@/components/ui/Field";
 import { WaveBubble } from "@/components/ui/WaveBubble";
 import { AllReturning } from "@/components/dispatch/AllReturning";
-import { EntriesTable } from "@/components/dispatch/EntriesTable";
+import {
+  EntriesTable,
+  SHEET_SORTS,
+  type SheetSort,
+} from "@/components/dispatch/EntriesTable";
 import { EntryForm } from "@/components/dispatch/EntryForm";
+import { rosterNotEntered, waveRank } from "@/lib/waves";
 import { TimeEdits } from "@/components/dispatch/TimeEdits";
 import { useEntries } from "@/lib/db/entries";
 import { reopenSession } from "@/lib/db/sessions";
@@ -41,12 +46,29 @@ export function TonightBoard({
   const { entries, error } = useEntries(nightKey);
   const [reopening, setReopening] = useState(false);
 
-  const enteredIds = useMemo(
-    () => new Set(entries.map((entry) => entry.driverId)),
-    [entries],
-  );
+  /**
+   * One search and one sort for the whole board: the names still to call in
+   * and the sheet under them, the way the closer's phone has it. Up here rather
+   * than on the sheet, which stays hidden until the first driver is entered —
+   * most of the afternoon everybody is still in the list above it.
+   */
+  const [query, setQuery] = useState("");
+  const [sort, setSort] = useState<SheetSort>("eta");
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
 
-  const waiting = session.roster.filter((row) => !enteredIds.has(row.driverId));
+  const waitingAll = rosterNotEntered(session.roster, entries);
+  const waiting = waitingAll
+    .filter((row) => {
+      const haystack = `${row.fullName} ${row.openerName} ${row.van} ${row.route} ${row.wave ?? ""}`.toLowerCase();
+      return words.every((word) => haystack.includes(word));
+    })
+    .sort((a, b) =>
+      sort === "wave"
+        ? waveRank(a.wave) - waveRank(b.wave) ||
+          a.fullName.localeCompare(b.fullName)
+        : // Nobody here has an ETA, returns or infractions yet: by name.
+          a.fullName.localeCompare(b.fullName),
+    );
   const arrived = entries.filter(
     (entry) => entry.status === "clockedOut",
   ).length;
@@ -108,11 +130,76 @@ export function TonightBoard({
         uid={uid}
       />
 
-      {waiting.length > 0 ? (
+      {session.roster.length > 0 || entries.length > 0 ? (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <div className="relative min-w-0 flex-1 basis-56 sm:max-w-sm">
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-faint"
+              aria-hidden="true"
+            >
+              <circle cx="11" cy="11" r="7" />
+              <path d="M20 20l-3.5-3.5" />
+            </svg>
+            <input
+              type="search"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Escape") setQuery("");
+              }}
+              placeholder="Find a driver, van or wave"
+              aria-label="Search tonight's drivers"
+              autoComplete="off"
+              spellCheck={false}
+              className="min-h-10 w-full rounded-lg border border-line-strong bg-surface py-2 pl-9 pr-3 text-[16px] text-ink outline-none transition-colors placeholder:text-ink-faint focus:border-brand sm:text-[14px]"
+            />
+          </div>
+          <div
+            role="radiogroup"
+            aria-label="Sort by"
+            className="flex flex-wrap items-center gap-1.5"
+          >
+            <span className="mr-1 text-[11px] font-semibold uppercase tracking-[0.1em] text-ink-faint">
+              Sort
+            </span>
+            {SHEET_SORTS.map((option) => (
+              <button
+                key={option.key}
+                type="button"
+                role="radio"
+                aria-checked={sort === option.key}
+                onClick={() => setSort(option.key)}
+                className={`min-h-8 rounded-full border px-3 text-[12px] font-semibold transition-colors ${
+                  sort === option.key
+                    ? "border-ink bg-ink text-ink-inverse"
+                    : "border-line-strong bg-surface text-ink-muted hover:text-ink"
+                }`}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : null}
+
+      {waitingAll.length > 0 ? (
         <section className="rounded-xl border border-line bg-surface px-5 py-4">
           <h2 className="text-[11px] font-semibold uppercase tracking-[0.1em] text-ink-faint">
-            Still to call in · {waiting.length}
+            Still to call in ·{" "}
+            {words.length > 0
+              ? `${waiting.length} of ${waitingAll.length}`
+              : waitingAll.length}
           </h2>
+          {waiting.length === 0 ? (
+            <p className="mt-2 text-[13px] text-ink-muted">
+              Nobody still to call in matches &ldquo;{query.trim()}&rdquo;.
+            </p>
+          ) : null}
           <ul className="mt-2.5 flex flex-wrap gap-1.5">
             {waiting.map((row) => (
               <li
@@ -140,6 +227,8 @@ export function TonightBoard({
         session={session}
         entries={entries}
         uid={uid}
+        query={query}
+        sort={sort}
       />
 
       <AllReturning

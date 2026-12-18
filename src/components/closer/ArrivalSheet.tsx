@@ -853,34 +853,44 @@ function VanPanel({
     <section ref={panel} className="mt-6">
       <SectionTitle>The van</SectionTitle>
 
-      <label htmlFor="van" className="sr-only">
-        Van number for {entry.fullName}
-      </label>
-      <input
-        id="van"
-        ref={number}
-        value={van.value}
-        onChange={(event) => van.change(event.target.value)}
-        onBlur={van.flush}
-        /* Enter closes the keyboard and saves, so the phone behaves the way he
-           expects a number field to. Prevented first because a bare Enter in a
-           lone text input would otherwise try to submit something. */
-        enterKeyHint="done"
-        onKeyDown={(event) => {
-          if (event.key === "Enter") {
-            event.preventDefault();
-            event.currentTarget.blur();
-          }
-        }}
-        /* Van numbers carry letters as often as digits, so this stays a full
-           keyboard — but capitalised, because that is how they are painted on
-           the side of the van and how they end up on the sheet. */
-        autoCapitalize="characters"
-        autoComplete="off"
-        spellCheck={false}
-        placeholder="Van number"
-        className="tnum mt-2 w-full rounded-xl border border-line-strong bg-surface px-4 py-3.5 text-center font-mono text-[26px] font-bold tracking-wide text-ink outline-none transition-colors placeholder:text-[17px] placeholder:font-sans placeholder:font-medium placeholder:tracking-normal placeholder:text-ink-faint focus:border-brand"
-      />
+      {/* A trainer rides in his trainee's van: there is no van of his own
+          to write down, so there is no box for one. */}
+      {entry.isTrainer ? (
+        <p className="mt-2 rounded-xl border border-line bg-sunken px-4 py-3 text-center text-[14px] font-semibold text-ink-muted">
+          Trainer — no van of his own
+        </p>
+      ) : (
+        <>
+          <label htmlFor="van" className="sr-only">
+            Van number for {entry.fullName}
+          </label>
+          <input
+            id="van"
+            ref={number}
+            value={van.value}
+            onChange={(event) => van.change(event.target.value)}
+            onBlur={van.flush}
+            /* Enter closes the keyboard and saves, so the phone behaves the way he
+               expects a number field to. Prevented first because a bare Enter in a
+               lone text input would otherwise try to submit something. */
+            enterKeyHint="done"
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.preventDefault();
+                event.currentTarget.blur();
+              }
+            }}
+            /* Van numbers carry letters as often as digits, so this stays a full
+               keyboard — but capitalised, because that is how they are painted on
+               the side of the van and how they end up on the sheet. */
+            autoCapitalize="characters"
+            autoComplete="off"
+            spellCheck={false}
+            placeholder="Van number"
+            className="tnum mt-2 w-full rounded-xl border border-line-strong bg-surface px-4 py-3.5 text-center font-mono text-[26px] font-bold tracking-wide text-ink outline-none transition-colors placeholder:text-[17px] placeholder:font-sans placeholder:font-medium placeholder:tracking-normal placeholder:text-ink-faint focus:border-brand"
+          />
+        </>
+      )}
 
       {/* Three across, in the order he walks them. Six across would put the
           last one past the reach of a thumb on the hand holding the phone.

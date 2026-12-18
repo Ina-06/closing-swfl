@@ -22,8 +22,14 @@ import { setOpenerDoor } from "@/lib/door";
 import { useAuth } from "@/lib/auth/AuthProvider";
 import { useEntries } from "@/lib/db/entries";
 import { useOpenerVanSync } from "@/lib/db/openerVans";
+import { useTonightSession } from "@/lib/db/sessions";
 import { nameKey } from "@/lib/names";
-import { compareVans, parseOpenerPaste, waveRank } from "@/lib/waves";
+import {
+  compareVans,
+  parseOpenerPaste,
+  TRAINER_WAVE,
+  waveRank,
+} from "@/lib/waves";
 import type { OpenerRow } from "@/lib/types";
 
 /**
@@ -99,7 +105,15 @@ export function OpenerBoard({
   const [leaving, setLeaving] = useState(false);
   const canSyncVans = auth.status === "signedIn" && auth.role === "closer";
   const { entries } = useEntries(canSyncVans ? nightKey : null);
-  useOpenerVanSync({ nightKey, rows, entries, uid, enabled: canSyncVans });
+  const { session } = useTonightSession();
+  useOpenerVanSync({
+    nightKey,
+    rows,
+    entries,
+    roster: session?.roster,
+    uid,
+    enabled: canSyncVans,
+  });
   const opening = useOpening(nightKey);
   const laptop = useLaptop();
 
@@ -547,7 +561,7 @@ function OpenerItem({
           </span>
           <Notes notes={row.notes} />
         </span>
-        <VanTags van={row.van} route={row.route} />
+        <VanTags van={row.van} route={row.route} trainer={row.wave === TRAINER_WAVE} />
       </button>
       {onDelete ? <DeleteRow name={row.fullName} onDelete={onDelete} /> : null}
     </li>
@@ -639,7 +653,12 @@ function LaunchedItem({
           </span>
           <Notes notes={row.notes} muted />
         </span>
-        <VanTags van={row.van} route={row.route} muted />
+        <VanTags
+          van={row.van}
+          route={row.route}
+          trainer={row.wave === TRAINER_WAVE}
+          muted
+        />
       </button>
       <button
         type="button"
@@ -707,10 +726,13 @@ function Notes({ notes, muted = false }: { notes: string[]; muted?: boolean }) {
 function VanTags({
   van,
   route,
+  trainer = false,
   muted = false,
 }: {
   van: string;
   route: string;
+  /** A trainer has no van of his own, so no "No van" either. */
+  trainer?: boolean;
   muted?: boolean;
 }) {
   return (
@@ -723,7 +745,7 @@ function VanTags({
         >
           {van}
         </span>
-      ) : (
+      ) : trainer ? null : (
         <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-faint">
           No van
         </span>

@@ -224,7 +224,10 @@ export async function addCloserEntry(
     // sheet opens straight after this on the van, and Clock out finishes it.
     status: "enroute",
     clockOut: null,
-    van: driver.secondTrip ? "" : (driver.van ?? "").trim(),
+    van:
+      driver.secondTrip || driver.roster?.isTrainer
+        ? ""
+        : (driver.van ?? "").trim(),
     vanOk: null,
     vanIssues: "",
     grounded: false,

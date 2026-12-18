@@ -40,6 +40,8 @@ function toSession(data: DocumentData, id: string): Session {
         isRescuer: row?.isRescuer === true,
         wave: typeof row?.wave === "string" && row.wave ? row.wave : null,
         van: typeof row?.van === "string" ? row.van : "",
+        route: typeof row?.route === "string" ? row.route : "",
+        openerName: typeof row?.openerName === "string" ? row.openerName : "",
       }))
     : [];
 
