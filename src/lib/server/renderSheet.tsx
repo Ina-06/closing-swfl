@@ -38,6 +38,7 @@ function rosterOf(data: DocumentData): RosterEntry[] {
     isTrainer: row?.isTrainer === true,
     isRescuer: row?.isRescuer === true,
     wave: typeof row?.wave === "string" && row.wave ? row.wave : null,
+    openerWave: null,
     van: typeof row?.van === "string" ? row.van : "",
     route: typeof row?.route === "string" ? row.route : "",
     openerName: typeof row?.openerName === "string" ? row.openerName : "",

@@ -62,6 +62,13 @@ export type RosterEntry = {
    * under the other spelling, and what his van is looked up by.
    */
   openerName: string;
+  /**
+   * The wave the opener's list had for him the last time it was pulled. Lets a
+   * pull tell the opener changing his wave (taken) from the dispatcher
+   * changing it here (kept). Missing on rosters saved before this existed,
+   * where it reads as `wave`.
+   */
+  openerWave: string | null;
 };
 
 /**

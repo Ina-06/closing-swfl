@@ -4,10 +4,14 @@ import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { ErrorNote, Label, SoftWarning, TextArea, TextInput } from "@/components/ui/Field";
 import { FLAGS, FLAG_TITLE } from "@/components/ui/FlagToggle";
-import { RosterRow, type RosterDraft } from "@/components/dispatch/RosterRow";
+import {
+  RosterRow,
+  withWave,
+  type RosterDraft,
+} from "@/components/dispatch/RosterRow";
 import { addDriver } from "@/lib/db/drivers";
 import { useOpenerRows } from "@/lib/db/openings";
-import { createSession, saveRoster } from "@/lib/db/sessions";
+import { createSession, saveRoster, syncRosterFlags } from "@/lib/db/sessions";
 import { findSuggestion, nameKey, parseRoster } from "@/lib/names";
 import {
   compareVans,
@@ -27,6 +31,7 @@ function newDraft(
   van = "",
   route = "",
   openerName = "",
+  openerWave: string | null = wave,
 ): RosterDraft {
   draftCounter += 1;
   return {
@@ -34,6 +39,7 @@ function newDraft(
     name,
     flags: { bud: false, trn: false, res: false, ...flags },
     wave,
+    openerWave,
     van,
     route,
     openerName,
@@ -115,7 +121,14 @@ function mergeLines(rows: RosterDraft[], lines: OpenerLine[]) {
       .map((key) => linesByKey.get(key))
       .find((line) => line !== undefined);
     if (!from) return row;
-    const wave = row.wave ?? from.wave;
+    // The opener changed his wave since the last pull: that wave comes across,
+    // with its tag, over whatever was here. Changed only here, on the
+    // dispatcher's side, it stays — the opener still saying the old wave is
+    // not news. A blank wave on the opening never wipes one out.
+    const openerMoved = from.wave !== null && from.wave !== row.openerWave;
+    const followed =
+      row.wave === null || openerMoved ? withWave(row, from.wave) : row;
+    const wave = followed.wave;
     const van = row.van.trim() ? row.van : from.van;
     const route = row.route.trim() ? row.route : (from.route ?? "");
     const openerName =
@@ -124,13 +137,20 @@ function mergeLines(rows: RosterDraft[], lines: OpenerLine[]) {
     // A trainer, rescuer or BUD on the opening is ticked as one here, even on
     // a name that was already on the roster. Ticks only ever go on: a box the
     // dispatcher unticked on a name the opening says nothing about stays off.
-    const flags = { ...row.flags, ...flagsFromWave(from.wave) };
+    // Only while the row follows the opener: a TRN the dispatcher moved to W0
+    // must not have TRN ticked again by the next pull.
+    const flags =
+      wave === from.wave
+        ? { ...followed.flags, ...flagsFromWave(from.wave) }
+        : followed.flags;
+    const openerWave = from.wave ?? row.openerWave;
     const flagsChanged = FLAGS.some((flag) => flags[flag] !== row.flags[flag]);
     if (
       wave === row.wave &&
       van === row.van &&
       route === row.route &&
       openerName === row.openerName &&
+      openerWave === row.openerWave &&
       !flagsChanged
     ) {
       return row;
@@ -143,7 +163,7 @@ function mergeLines(rows: RosterDraft[], lines: OpenerLine[]) {
     ) {
       filled += 1;
     }
-    return { ...row, wave, van, route, openerName, flags };
+    return { ...row, wave, openerWave, van, route, openerName, flags };
   });
 
   const seen = new Set(updated.flatMap(rowKeys));
@@ -216,6 +236,7 @@ export function RosterSetup({
             entry.van,
             entry.route,
             entry.openerName,
+            entry.openerWave,
           ),
         )
       : [],
@@ -391,6 +412,7 @@ export function RosterSetup({
           isTrainer: item.flags.trn,
           isRescuer: item.flags.res,
           wave: item.row.wave,
+          openerWave: item.row.openerWave,
           // A trainer has no van of his own.
           van:
             item.flags.trn || item.row.wave === TRAINER_WAVE
@@ -413,6 +435,9 @@ export function RosterSetup({
       // session that has already had All Returning called.
       const write = existing ? saveRoster : createSession;
       await write({ nightKey, managedBy, roster, updatedBy: uid });
+      // A wave or tag changed here reaches drivers already entered, so the
+      // closer's card and sheet say the same thing as the roster.
+      if (existing) await syncRosterFlags(nightKey, roster, uid);
       onDone();
     } catch (err) {
       setError(

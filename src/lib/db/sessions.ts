@@ -11,8 +11,10 @@ import {
   orderBy,
   query,
   serverTimestamp,
+  getDocs,
   setDoc,
   updateDoc,
+  writeBatch,
 } from "firebase/firestore";
 import type { DocumentData } from "firebase/firestore";
 import { getDb } from "@/lib/firebase/client";
@@ -39,6 +41,12 @@ function toSession(data: DocumentData, id: string): Session {
         isTrainer: row?.isTrainer === true,
         isRescuer: row?.isRescuer === true,
         wave: typeof row?.wave === "string" && row.wave ? row.wave : null,
+        openerWave:
+          typeof row?.openerWave === "string" || row?.openerWave === null
+            ? row.openerWave || null
+            : typeof row?.wave === "string" && row.wave
+              ? row.wave
+              : null,
         van: typeof row?.van === "string" ? row.van : "",
         route: typeof row?.route === "string" ? row.route : "",
         openerName: typeof row?.openerName === "string" ? row.openerName : "",
@@ -217,6 +225,48 @@ export async function saveRoster({
     },
     { merge: true },
   );
+}
+
+/**
+ * The roster's TRN, RES and BUD, carried onto entries that already exist.
+ *
+ * An entry copies the flags when it is made, so a wave changed on the roster
+ * after the driver was entered — a TRN who took a route as W0 — would leave
+ * the closer still treating him as a trainer: the tag on his card, no van box.
+ * Only the entries whose flags differ are written.
+ */
+export async function syncRosterFlags(
+  nightKey: string,
+  roster: RosterEntry[],
+  updatedBy: string,
+) {
+  const byDriver = new Map(roster.map((row) => [row.driverId, row]));
+  const snapshot = await getDocs(
+    collection(getDb(), COLLECTION, nightKey, "entries"),
+  );
+  const batch = writeBatch(getDb());
+  let writes = 0;
+  for (const entry of snapshot.docs) {
+    const data = entry.data();
+    const row = byDriver.get(String(data.driverId ?? ""));
+    if (!row) continue;
+    if (
+      (data.isBud === true) === row.isBud &&
+      (data.isTrainer === true) === row.isTrainer &&
+      (data.isRescuer === true) === row.isRescuer
+    ) {
+      continue;
+    }
+    batch.update(entry.ref, {
+      isBud: row.isBud,
+      isTrainer: row.isTrainer,
+      isRescuer: row.isRescuer,
+      updatedAt: serverTimestamp(),
+      updatedBy,
+    });
+    writes += 1;
+  }
+  if (writes > 0) await batch.commit();
 }
 
 export async function createSession(input: RosterInput) {

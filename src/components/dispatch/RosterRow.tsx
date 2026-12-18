@@ -18,6 +18,8 @@ export type RosterDraft = {
   flags: Record<Flag, boolean>;
   /** C0, W0, W1… — off the opener's list, or null for a pasted name. */
   wave: string | null;
+  /** What the opener's list said last time it was pulled — see RosterEntry. */
+  openerWave: string | null;
   /** The van the opener launched him in. For reference; see RosterEntry.van. */
   van: string;
   /** His route off the opening or the paste, or "". */
@@ -34,7 +36,10 @@ export type RosterDraft = {
  * route as W0 stops being a trainer, and gets a van box. A flag ticked by hand
  * that no wave set is left alone.
  */
-function withWave(draft: RosterDraft, wave: string | null): RosterDraft {
+export function withWave(
+  draft: RosterDraft,
+  wave: string | null,
+): RosterDraft {
   const flags = { ...draft.flags };
   const was = flagShownByWave(draft.wave);
   if (was) flags[was] = false;
