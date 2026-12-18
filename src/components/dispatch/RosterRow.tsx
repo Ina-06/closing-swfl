@@ -62,7 +62,7 @@ function WavePicker({
   onChange: (wave: string | null) => void;
 }) {
   return (
-    <span className="relative inline-flex w-11 shrink-0 items-center rounded-full transition-shadow hover:ring-2 hover:ring-brand/25 focus-within:ring-2 focus-within:ring-brand/40">
+    <span className="group relative inline-flex w-[3.25rem] shrink-0 items-center gap-0.5 rounded-full pr-0.5 transition-shadow hover:ring-2 hover:ring-brand/25 focus-within:ring-2 focus-within:ring-brand/40">
       {wave ? (
         <WaveBubble wave={wave} />
       ) : (
@@ -70,6 +70,19 @@ function WavePicker({
           +
         </span>
       )}
+      {/* Says it opens: without it the bubble reads as a label. */}
+      <svg
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="3"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        className="size-3 text-ink-faint transition-colors group-hover:text-brand"
+        aria-hidden="true"
+      >
+        <path d="M6 9l6 6 6-6" />
+      </svg>
       <select
         value={wave ?? ""}
         onChange={(event) => onChange(event.target.value || null)}
