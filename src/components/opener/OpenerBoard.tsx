@@ -30,7 +30,8 @@ import {
   TRAINER_WAVE,
   waveRank,
 } from "@/lib/waves";
-import type { OpenerRow } from "@/lib/types";
+import { SumPanel } from "@/components/opener/SumPanel";
+import type { OpenerRow, WaveTime } from "@/lib/types";
 
 /**
  * The morning's to-do list: everyone launching today, ticked off as they go.
@@ -117,8 +118,10 @@ export function OpenerBoard({
   const opening = useOpening(nightKey);
   const laptop = useLaptop();
 
-  const [sort, setSort] = useState<SortKey>("name");
+  const [sort, setSort] = useState<SortKey>("wave");
   const [query, setQuery] = useState("");
+  /** The Stand Up Meeting notes, folded away until asked for. */
+  const [sumOpen, setSumOpen] = useState(false);
   const [editing, setEditing] = useState<OpenerRow | "new" | null>(null);
   const [noting, setNoting] = useState(false);
   /** Clear list pressed, waiting on Are you sure. */
@@ -278,6 +281,7 @@ export function OpenerBoard({
       <OpeningNote
         key={nightKey}
         cycleTimes={opening?.cycleTimes ?? ""}
+        waveTimes={opening?.waveTimes ?? []}
         extraVans={opening?.extraVans ?? ""}
         ready={opening !== null}
         editable={laptop}
@@ -347,10 +351,11 @@ export function OpenerBoard({
           </Button>
         </div>
 
+        <div className="flex items-center gap-2">
         <div
           role="radiogroup"
           aria-label="Sort by"
-          className="flex items-center gap-1.5"
+          className="flex min-w-0 flex-1 items-center gap-1.5"
         >
           <span className="mr-1 text-[11px] font-semibold uppercase tracking-[0.1em] text-ink-faint">
             Sort
@@ -372,6 +377,34 @@ export function OpenerBoard({
             </button>
           ))}
         </div>
+          <button
+            type="button"
+            onClick={() => setSumOpen(!sumOpen)}
+            aria-expanded={sumOpen}
+            aria-controls="sum-panel"
+            className={`flex min-h-9 shrink-0 items-center gap-1 rounded-full border px-3.5 text-[13px] font-bold tracking-wide transition-colors ${
+              sumOpen
+                ? "border-brand bg-brand text-ink-inverse"
+                : "border-brand-line bg-brand-soft text-brand hover:brightness-[0.97]"
+            }`}
+          >
+            SUM
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className={`size-3.5 transition-transform duration-200 ${sumOpen ? "rotate-180" : ""}`}
+              aria-hidden="true"
+            >
+              <path d="M6 9l6 6 6-6" />
+            </svg>
+          </button>
+        </div>
+
+        {sumOpen ? <SumPanel id="sum-panel" /> : null}
       </section>
 
       {loading ? (
@@ -782,49 +815,136 @@ function TickIcon() {
   );
 }
 
+/** The waves the cycle-times form has a box for, in launch order. */
+const FORM_WAVES = ["C0", "W0", "W1", "W2", "W3"] as const;
+
+/** One draft per form wave, filled from what is saved. */
+function draftWaves(saved: WaveTime[]): WaveTime[] {
+  return FORM_WAVES.map(
+    (wave) =>
+      saved.find((line) => line.wave === wave) ?? { wave, routes: "", time: "" },
+  );
+}
+
 /**
  * Cycle times and spare vans — the line everybody needs before the first van
  * rolls. Read-only on the list with an Edit beside it, so a thumb on the
  * phone cannot change it by accident.
+ *
+ * The cycle times are a form: a routes box and a start box per wave. A wave
+ * left empty is not running today and never shows. On the list each wave is
+ * its own line — the bubble, the routes in brackets, @ the start.
  */
 function OpeningNote({
   cycleTimes,
+  waveTimes,
   extraVans,
   ready,
   editable,
   onSave,
 }: {
+  /** The old free-text line, for a night saved before the form. */
   cycleTimes: string;
+  waveTimes: WaveTime[];
   extraVans: string;
   ready: boolean;
   /** Laptop only. Elsewhere it shows when filled in and is gone when not. */
   editable: boolean;
-  onSave: (next: { cycleTimes: string; extraVans: string }) => void;
+  onSave: (next: {
+    cycleTimes: string;
+    waveTimes: WaveTime[];
+    extraVans: string;
+  }) => void;
 }) {
   const [editing, setEditing] = useState(false);
-  const [draftTimes, setDraftTimes] = useState("");
+  const [draftWaveTimes, setDraftWaveTimes] = useState<WaveTime[]>([]);
   const [draftVans, setDraftVans] = useState("");
 
   if (!ready) return null;
-  if (!editable && !cycleTimes && !extraVans) return null;
+  const hasTimes = waveTimes.length > 0 || cycleTimes !== "";
+  if (!editable && !hasTimes && !extraVans) return null;
 
   if (editing) {
+    const setLine = (wave: string, patch: Partial<WaveTime>) =>
+      setDraftWaveTimes((lines) =>
+        lines.map((line) => (line.wave === wave ? { ...line, ...patch } : line)),
+      );
+
     return (
       <form
-        className="space-y-3 rounded-xl border border-brand-line bg-brand-soft/50 px-4 py-4"
+        className="space-y-4 rounded-xl border border-brand-line bg-brand-soft/50 px-4 py-4"
         onSubmit={(event) => {
           event.preventDefault();
-          onSave({ cycleTimes: draftTimes, extraVans: draftVans });
+          onSave({
+            // The form replaces the old free-text line for good.
+            cycleTimes: "",
+            waveTimes: draftWaveTimes,
+            extraVans: draftVans,
+          });
           setEditing(false);
         }}
       >
-        <NoteField
-          id="cycle-times"
-          label="Cycle times"
-          value={draftTimes}
-          onChange={setDraftTimes}
-          placeholder="C0 6:00 · W0 9:20 · W1 9:40 · W2 10:00"
-        />
+        <fieldset>
+          <legend className="text-[11px] font-semibold uppercase tracking-[0.1em] text-ink-muted">
+            Cycle times
+            <span className="ml-2 font-medium normal-case tracking-normal text-ink-faint">
+              Leave a wave empty if it is not running today
+            </span>
+          </legend>
+          <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+            {draftWaveTimes.map((line) => (
+              <div
+                key={line.wave}
+                className="rounded-lg border border-line-strong bg-surface p-2.5"
+              >
+                <WaveBubble wave={line.wave} size="md" />
+                <div className="mt-2 flex gap-1.5">
+                  <label className="min-w-0 flex-1">
+                    <span className="block text-[10px] font-semibold uppercase tracking-[0.1em] text-ink-faint">
+                      Routes
+                    </span>
+                    <input
+                      value={line.routes}
+                      onChange={(event) =>
+                        setLine(line.wave, {
+                          routes: event.target.value.replace(/\D/g, "").slice(0, 3),
+                        })
+                      }
+                      inputMode="numeric"
+                      placeholder="#"
+                      autoComplete="off"
+                      aria-label={`${line.wave} routes`}
+                      className="tnum mt-0.5 w-full rounded-md border border-line-strong bg-surface px-2 py-1.5 text-[16px] text-ink outline-none placeholder:text-ink-faint focus:border-brand"
+                    />
+                  </label>
+                  <label className="min-w-0 flex-[1.4]">
+                    <span className="block text-[10px] font-semibold uppercase tracking-[0.1em] text-ink-faint">
+                      Starts
+                    </span>
+                    <input
+                      value={line.time}
+                      onChange={(event) =>
+                        setLine(line.wave, {
+                          time: event.target.value.replace(/[^\d:apmAPM ]/g, "").slice(0, 8),
+                        })
+                      }
+                      placeholder="0:00"
+                      autoComplete="off"
+                      aria-label={`${line.wave} start time`}
+                      className="tnum mt-0.5 w-full rounded-md border border-line-strong bg-surface px-2 py-1.5 text-[16px] text-ink outline-none placeholder:text-ink-faint focus:border-brand"
+                    />
+                  </label>
+                </div>
+              </div>
+            ))}
+          </div>
+          {cycleTimes ? (
+            <p className="mt-2 text-[12.5px] text-ink-muted">
+              Was: <span className="font-semibold">{cycleTimes}</span> — saving
+              the form replaces it.
+            </p>
+          ) : null}
+        </fieldset>
         <NoteField
           id="extra-vans"
           label="Extra vans available"
@@ -834,7 +954,7 @@ function OpeningNote({
         />
         <div className="flex gap-2">
           <Button type="submit" variant="primary">
-            Save note
+            Done
           </Button>
           <Button type="button" variant="ghost" onClick={() => setEditing(false)}>
             Cancel
@@ -844,14 +964,13 @@ function OpeningNote({
     );
   }
 
-  const empty = !cycleTimes && !extraVans;
   const startEditing = () => {
-    setDraftTimes(cycleTimes);
+    setDraftWaveTimes(draftWaves(waveTimes));
     setDraftVans(extraVans);
     setEditing(true);
   };
 
-  if (empty) {
+  if (!hasTimes && !extraVans) {
     return (
       <button
         type="button"
@@ -865,15 +984,37 @@ function OpeningNote({
 
   return (
     <section className="flex items-start gap-3 rounded-xl border border-brand-line bg-brand-soft px-4 py-3">
-      <dl className="min-w-0 flex-1 space-y-1.5">
-        {cycleTimes ? (
+      <dl className="min-w-0 flex-1 space-y-2">
+        {hasTimes ? (
           <div>
             <dt className="text-[10px] font-semibold uppercase tracking-[0.12em] text-brand">
               Cycle times
             </dt>
-            <dd className="tnum whitespace-pre-wrap text-[15px] font-semibold leading-snug text-ink">
-              {cycleTimes}
-            </dd>
+            {waveTimes.length > 0 ? (
+              <dd>
+                <ul className="mt-1 space-y-1.5">
+                  {waveTimes.map((line) => (
+                    <li
+                      key={line.wave}
+                      className="tnum flex items-center gap-2 text-[16px] font-semibold leading-none text-ink"
+                    >
+                      <WaveBubble wave={line.wave} size="md" />
+                      {line.routes ? <span>({line.routes})</span> : null}
+                      {line.time ? (
+                        <span>
+                          <span className="text-ink-muted">@</span>
+                          {line.time}
+                        </span>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+              </dd>
+            ) : (
+              <dd className="tnum whitespace-pre-wrap text-[15px] font-semibold leading-snug text-ink">
+                {cycleTimes}
+              </dd>
+            )}
           </div>
         ) : null}
         {extraVans ? (

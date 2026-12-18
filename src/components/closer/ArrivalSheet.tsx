@@ -129,6 +129,12 @@ export function ArrivalSheet({
    * actually finished and he only got to the phone now.
    */
   const [pickingClockOut, setPickingClockOut] = useState(false);
+  /**
+   * How many times Clock out was pressed on a van nobody ticked. Each press
+   * turns the van box red and brings it back on screen; the count is what
+   * lets a second press scroll to it again.
+   */
+  const [vanNags, setVanNags] = useState(0);
 
   /**
    * The latest way out, without the effect below having to watch for it.
@@ -262,8 +268,28 @@ export function ArrivalSheet({
     setEditingTime(false);
   }
 
+  /**
+   * The van has to be ticked as matching the DA's pouch before he goes.
+   *
+   * The opener's van arrives on its own, and a number nobody looked at is how
+   * the wrong van ends up on the sheet. A trainer has no van of his own, and a
+   * second trip has no Clock out button, so neither is asked.
+   */
+  const vanUnconfirmed =
+    !entry.isTrainer &&
+    !entry.secondTrip &&
+    (entry.van.trim() === "" || entry.vanConfirmed !== entry.van.trim());
+
+  /** Stops a clock-out on an unticked van, and says so at the van. */
+  function vanBlocks() {
+    if (!vanUnconfirmed) return false;
+    setVanNags((count) => count + 1);
+    return true;
+  }
+
   /** The clock-out, and the way out. He is finished with this driver. */
   function finish() {
+    if (vanBlocks()) return;
     write(clockOut(nightKey, entry.id, uid), "The clock-out did not save.");
     onClose();
   }
@@ -435,6 +461,8 @@ export function ArrivalSheet({
                  Opening an existing driver must not throw a keyboard over the
                  record the closer came to read. */
               focusVan={openOnVan}
+              nags={vanUnconfirmed ? vanNags : 0}
+              onConfirmed={() => setVanNags(0)}
             />
 
           <div className="mt-6 space-y-3">
@@ -471,7 +499,9 @@ export function ArrivalSheet({
 
                   <button
                     type="button"
-                    onClick={() => setPickingClockOut(true)}
+                    onClick={() => {
+                      if (!vanBlocks()) setPickingClockOut(true);
+                    }}
                     aria-label={`Clock ${entry.fullName} out at a time you pick`}
                     className="flex min-h-16 w-[94px] shrink-0 flex-col items-center justify-center gap-1 rounded-lg border border-arrived-line bg-arrived-soft text-arrived transition-colors active:brightness-[0.97]"
                   >
@@ -678,11 +708,20 @@ function VanPanel({
   entry,
   onSave,
   focusVan,
+  nags,
+  onConfirmed,
 }: {
   entry: Entry;
   onSave: (fields: YardFields) => void;
   /** Put the caret in the van number as this panel appears. See `arrive`. */
   focusVan: boolean;
+  /**
+   * Clock out was pressed this many times on an unticked van — 0 once it is
+   * ticked. Above 0 the box goes red, and each new press scrolls back to it.
+   */
+  nags: number;
+  /** The ✓ went in: the red is over until the next unticked Clock out. */
+  onConfirmed: () => void;
 }) {
   const van = useSavedField(entry.van, (value) => onSave({ van: value.trim() }));
   const issues = useSavedField(entry.vanIssues, (value) =>
@@ -728,6 +767,37 @@ function VanPanel({
       section.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
     scroller.scrollTop += delta - 8;
   });
+
+  /** Back to the van on every Clock out pressed before it was ticked. */
+  useEffect(() => {
+    if (nags === 0) return;
+    panel.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [nags]);
+
+  const confirmed =
+    entry.van.trim() !== "" && entry.vanConfirmed === entry.van.trim();
+
+  /**
+   * ✓ — this is the van in the DA's pouch. Saves whatever is in the box with
+   * it, typed or not yet flushed, so the number confirmed is the number saved.
+   */
+  function confirmVan() {
+    const typed = van.value.trim();
+    if (!typed) {
+      number.current?.focus();
+      return;
+    }
+    van.replace(typed);
+    onSave({ van: typed, vanConfirmed: typed });
+    onConfirmed();
+  }
+
+  /** ✕ — not his van. Blank, and the caret in the box for the right one. */
+  function clearVan() {
+    van.replace("");
+    onSave({ van: "", vanConfirmed: "" });
+    number.current?.focus();
+  }
 
   const box = useRef<HTMLTextAreaElement>(null);
   /** Set by the tap that crossed the van, read by the layout effect below. */
@@ -861,34 +931,109 @@ function VanPanel({
         </p>
       ) : (
         <>
-          <label htmlFor="van" className="sr-only">
-            Van number for {entry.fullName}
-          </label>
-          <input
-            id="van"
-            ref={number}
-            value={van.value}
-            onChange={(event) => van.change(event.target.value)}
-            onBlur={van.flush}
-            /* Enter closes the keyboard and saves, so the phone behaves the way he
-               expects a number field to. Prevented first because a bare Enter in a
-               lone text input would otherwise try to submit something. */
-            enterKeyHint="done"
-            onKeyDown={(event) => {
-              if (event.key === "Enter") {
-                event.preventDefault();
-                event.currentTarget.blur();
-              }
-            }}
-            /* Van numbers carry letters as often as digits, so this stays a full
-               keyboard — but capitalised, because that is how they are painted on
-               the side of the van and how they end up on the sheet. */
-            autoCapitalize="characters"
-            autoComplete="off"
-            spellCheck={false}
-            placeholder="Van number"
-            className="tnum mt-2 w-full rounded-xl border border-line-strong bg-surface px-4 py-3.5 text-center font-mono text-[26px] font-bold tracking-wide text-ink outline-none transition-colors placeholder:text-[17px] placeholder:font-sans placeholder:font-medium placeholder:tracking-normal placeholder:text-ink-faint focus:border-brand"
-          />
+          {/* Two thirds wide, so it sits over Fuel and Key, with the tick and
+              the cross stacked in the third column over Charger. */}
+          <div className="mt-2 grid grid-cols-3 gap-2">
+            <div className="col-span-2">
+              <label htmlFor="van" className="sr-only">
+                Van number for {entry.fullName}
+              </label>
+              <input
+                id="van"
+                ref={number}
+                value={van.value}
+                onChange={(event) => van.change(event.target.value)}
+                onBlur={van.flush}
+                /* Enter closes the keyboard and saves, so the phone behaves the
+                   way he expects a number field to. Prevented first because a
+                   bare Enter in a lone text input would otherwise try to submit
+                   something. */
+                enterKeyHint="done"
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    event.currentTarget.blur();
+                  }
+                }}
+                /* Van numbers carry letters as often as digits, so this stays a
+                   full keyboard — but capitalised, because that is how they are
+                   painted on the side of the van and how they end up on the
+                   sheet. */
+                autoCapitalize="characters"
+                autoComplete="off"
+                spellCheck={false}
+                placeholder="Van number"
+                aria-invalid={nags > 0}
+                aria-describedby={nags > 0 ? "van-nag" : undefined}
+                className={`tnum h-full min-h-[116px] w-full rounded-xl border-2 bg-surface px-3 py-3.5 text-center font-mono text-[26px] font-bold tracking-wide text-ink outline-none transition-colors placeholder:text-[17px] placeholder:font-sans placeholder:font-medium placeholder:tracking-normal placeholder:text-ink-faint ${
+                  nags > 0
+                    ? "border-overdue bg-overdue-soft focus:border-overdue"
+                    : confirmed
+                      ? "border-arrived-line focus:border-brand"
+                      : "border-line-strong focus:border-brand"
+                }`}
+              />
+            </div>
+            <div className="grid grid-rows-2 gap-2">
+              <button
+                type="button"
+                onClick={confirmVan}
+                aria-pressed={confirmed}
+                aria-label={
+                  confirmed
+                    ? `Van ${entry.van} confirmed`
+                    : "Confirm the van matches the DA's pouch"
+                }
+                className={`grid min-h-[54px] place-items-center rounded-xl border-2 transition-colors active:brightness-[0.97] ${
+                  confirmed
+                    ? "border-arrived bg-arrived text-ink-inverse"
+                    : nags > 0
+                      ? "border-overdue bg-surface text-overdue"
+                      : "border-arrived-line bg-arrived-soft text-arrived"
+                }`}
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="3"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  className="size-7"
+                  aria-hidden="true"
+                >
+                  <path d="M5 12.5l4.5 4.5L19 7.5" />
+                </svg>
+              </button>
+              <button
+                type="button"
+                onClick={clearVan}
+                aria-label="Clear the van number"
+                className="grid min-h-[54px] place-items-center rounded-xl border-2 border-line-strong bg-surface text-ink-muted transition-colors hover:text-overdue active:brightness-[0.97]"
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="3"
+                  strokeLinecap="round"
+                  className="size-6"
+                  aria-hidden="true"
+                >
+                  <path d="M6 6l12 12M18 6L6 18" />
+                </svg>
+              </button>
+            </div>
+          </div>
+          {nags > 0 ? (
+            <p
+              id="van-nag"
+              role="alert"
+              className="mt-2 rounded-lg border border-overdue-line bg-overdue-soft px-3 py-2 text-[14px] font-semibold leading-snug text-overdue"
+            >
+              Make sure the van matches the DA&rsquo;s pouch, click the check
+            </p>
+          ) : null}
         </>
       )}
 
@@ -1149,7 +1294,7 @@ function FromDispatch({
           term="Last scorecard"
           value={
             scorecard ? (
-              <ScorecardBubble value={scorecard} week={scorecardWeek} />
+              <ScorecardBubble value={scorecard} week={scorecardWeek} size="lg" />
             ) : (
               <None>Not set</None>
             )
@@ -1172,7 +1317,7 @@ function FromDispatch({
             edit ? (
               /* Mono with its breaks kept: it is pasted out of a payroll
                  system and half of it is clock times. */
-              <Tinted tone="whitespace-pre-line border-bud-line bg-bud-soft font-mono text-[12.5px] leading-relaxed text-bud">
+              <Tinted tone="whitespace-pre-line border-bud-line bg-bud-soft font-mono text-[14px] leading-relaxed text-bud">
                 {edit}
               </Tinted>
             ) : (
@@ -1234,7 +1379,7 @@ function Rescues({ count }: { count: number }) {
 
   return (
     <span
-      className={`tnum inline-block rounded-md border px-2 py-0.5 font-mono text-[15px] font-bold ${
+      className={`tnum inline-block rounded-md border px-2 py-0.5 font-mono text-[17px] font-bold ${
         took
           ? "border-arrived-line bg-arrived-soft text-arrived"
           : "border-overdue-line bg-overdue-soft text-overdue"
@@ -1288,7 +1433,7 @@ function Performance({
         <span
           role="img"
           aria-label={direction === "up" ? "Trending up" : "Trending down"}
-          className="text-[20px] leading-none"
+          className="text-[24px] leading-none"
         >
           {direction === "up" ? "📈" : "📉"}
         </span>
@@ -1296,11 +1441,11 @@ function Performance({
       {metric ? (
         <>
           <span
-            className={`rounded-md border px-2 py-0.5 font-mono text-[14px] font-bold ${METRIC_TONE[metric.tone]}`}
+            className={`rounded-md border px-2 py-0.5 font-mono text-[16px] font-bold ${METRIC_TONE[metric.tone]}`}
           >
             {metric.label}
           </span>
-          <span className="text-[12.5px] font-medium leading-none text-ink-faint">
+          <span className="text-[14px] font-medium leading-none text-ink-faint">
             {metric.title}
           </span>
         </>
@@ -1311,11 +1456,11 @@ function Performance({
 
 function Row({ term, value }: { term: string; value: React.ReactNode }) {
   return (
-    <div className="flex gap-3 px-3.5 py-2.5">
-      <dt className="w-[92px] shrink-0 pt-0.5 text-[11px] font-semibold uppercase tracking-[0.1em] text-ink-faint">
+    <div className="flex gap-3 px-3.5 py-3">
+      <dt className="w-[108px] shrink-0 pt-0.5 text-[13px] font-semibold uppercase leading-snug tracking-[0.08em] text-ink-faint">
         {term}
       </dt>
-      <dd className="min-w-0 flex-1 text-[14px] leading-snug text-ink">
+      <dd className="min-w-0 flex-1 text-[16px] leading-snug text-ink">
         {value}
       </dd>
     </div>

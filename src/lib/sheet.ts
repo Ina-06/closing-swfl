@@ -162,7 +162,13 @@ export function sheetRows(
       ),
       time: timeLabel(entry, closed),
       ...rescueCell(entry.rescues),
-      van: typeof entry.van === "string" ? entry.van.trim() : "",
+      // A trainer rides in his trainee's van and has none of his own; the
+      // column says why it is not a number rather than sitting blank.
+      van: entry.isTrainer
+        ? "TRN"
+        : typeof entry.van === "string"
+          ? entry.van.trim()
+          : "",
       checks,
       vanIssues: printable(
         typeof entry.vanIssues === "string" ? entry.vanIssues : "",
@@ -184,7 +190,7 @@ export function sheetRows(
       time: NOT_AVAILABLE,
       rescues: "",
       rescueSign: "",
-      van: "",
+      van: driver.isTrainer ? "TRN" : "",
       checks: blankChecks(),
       vanIssues: "",
     });

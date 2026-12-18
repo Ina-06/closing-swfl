@@ -36,12 +36,16 @@ export function ScorecardBubble({
   value: Scorecard;
   /** Which week the card is for, set once on the driver database. */
   week?: number | null;
-  size?: "sm" | "md";
+  size?: "sm" | "md" | "lg";
 }) {
   return (
     <span
       className={`inline-flex items-center gap-1.5 rounded-full border font-bold shadow-[inset_0_1px_0_rgb(255_255_255/0.7)] ${
-        size === "sm" ? "px-2 py-0.5 text-[11px]" : "px-2.5 py-1 text-[13px]"
+        size === "sm"
+          ? "px-2 py-0.5 text-[11px]"
+          : size === "lg"
+            ? "px-3 py-1 text-[15px]"
+            : "px-2.5 py-1 text-[13px]"
       } ${METAL[value]}`}
     >
       <span

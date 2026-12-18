@@ -99,9 +99,24 @@ export type OpenerRow = {
   updatedBy: string;
 };
 
+/** One wave's line in the cycle times: how many routes, and when it starts. */
+export type WaveTime = {
+  wave: string;
+  /** "18" — kept as typed, digits only. */
+  routes: string;
+  /** "5:55" — kept as typed. */
+  time: string;
+};
+
 /** The note at the top of the opener's list: cycle times and spare vans. */
 export type Opening = {
+  /**
+   * The free-text line from before the form. Still shown when a night has
+   * one and no waves, and cleared the first time the form is saved.
+   */
   cycleTimes: string;
+  /** Only the waves filled in, in launch order. */
+  waveTimes: WaveTime[];
   extraVans: string;
 };
 
@@ -182,6 +197,14 @@ export type Entry = {
    * plain boolean.
    */
   vanOk: boolean | null;
+  /**
+   * The van number the closer ticked as matching the DA's pouch, or "".
+   *
+   * The number itself rather than a yes/no, so the van changing — typed over,
+   * cleared, or swapped by the opener — un-confirms it without anyone having
+   * to remember to: it is confirmed only while this equals `van`.
+   */
+  vanConfirmed: string;
   vanIssues: string;
   /**
    * The van is off the road until someone deals with it.

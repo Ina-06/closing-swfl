@@ -85,6 +85,7 @@ function toEntry(data: DocumentData, id: string): Entry {
     clockOut: data.clockOut ?? null,
     van: string(data.van),
     vanOk: check(data.vanOk),
+    vanConfirmed: string(data.vanConfirmed),
     vanIssues: string(data.vanIssues),
     grounded: data.grounded === true,
     fuel: check(data.fuel),
@@ -224,6 +225,7 @@ export async function addEntry(
     // A trainer rides in his trainee's van — none to start him on.
     van: input.roster?.isTrainer ? "" : (input.van ?? "").trim(),
     vanOk: null,
+    vanConfirmed: "",
     vanIssues: "",
     grounded: false,
     fuel: null,

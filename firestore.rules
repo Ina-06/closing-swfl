@@ -251,7 +251,7 @@ service cloud.firestore {
         // able to turn a second trip into a first one afterwards.
         function closerFields() {
           return changedKeys().hasOnly([
-            'status', 'clockOut', 'van', 'vanOk', 'vanIssues', 'grounded',
+            'status', 'clockOut', 'van', 'vanOk', 'vanConfirmed', 'vanIssues', 'grounded',
             'fuel', 'key', 'charger', 'sharpie', 'mobile', 'snack', 'lights',
             'cell', 'bungees', 'doors', 'tires', 'ankleBoots', 'iceCleats',
             'addedByCloser', 'notes',

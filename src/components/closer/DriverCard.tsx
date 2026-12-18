@@ -343,7 +343,7 @@ export function DoneCard({
             only thing on this row that somebody has to do something about
             tomorrow. */}
         {entry.van ? (
-          <span className="tnum shrink-0 rounded-md border border-line bg-surface px-1.5 py-0.5 font-mono text-[11px] font-bold text-ink-muted">
+          <span className="tnum shrink-0 rounded-md border border-line-strong bg-surface px-2 py-1 font-mono text-[14px] font-bold leading-none text-ink">
             {entry.van}
             {entry.vanIssues.trim() ? (
               <span aria-hidden="true"> 🛠️</span>
@@ -599,7 +599,7 @@ function Chevron() {
 function VanTag({ van }: { van: string }) {
   if (!van) return null;
   return (
-    <span className="tnum shrink-0 rounded-md border border-line bg-surface px-1.5 py-0.5 font-mono text-[11px] font-bold text-ink-muted">
+    <span className="tnum shrink-0 rounded-md border border-line-strong bg-surface px-2 py-1 font-mono text-[14px] font-bold leading-none text-ink">
       {van}
     </span>
   );

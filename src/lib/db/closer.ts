@@ -106,7 +106,8 @@ export async function reopenEntry(
 
 /** The van itself — number, issues, and the handover checks. */
 export type YardFields = Partial<
-  Pick<Entry, "van" | "vanOk" | "vanIssues" | "grounded"> & EntryChecks
+  Pick<Entry, "van" | "vanOk" | "vanConfirmed" | "vanIssues" | "grounded"> &
+    EntryChecks
 >;
 
 /**
@@ -229,6 +230,7 @@ export async function addCloserEntry(
         ? ""
         : (driver.van ?? "").trim(),
     vanOk: null,
+    vanConfirmed: "",
     vanIssues: "",
     grounded: false,
     fuel: null,

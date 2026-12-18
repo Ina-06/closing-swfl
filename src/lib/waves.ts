@@ -62,14 +62,15 @@ export function normalizeWave(input: string): string | null {
 }
 
 /**
- * Where a wave sorts: every cycle before every wave, then by number. A missing
- * wave goes last, because a driver nobody has put in a wave yet is the one to
- * sort out, not the one to launch first.
+ * Where a wave sorts, the same everywhere in the app: trainers first, then
+ * every cycle before every wave, then by number — TRN, C0, W0, W1, W2 … —
+ * then RES and BUD. A missing wave goes last, because a driver nobody has put
+ * in a wave yet is the one to sort out, not the one to launch first.
  */
 export function waveRank(wave: string | null | undefined): number {
   if (!wave) return 10_000;
-  // Trainers after every wave: they go out with whoever they are training.
-  if (wave === TRAINER_WAVE) return 5_000;
+  // Trainers at the top: the station wants them seen before anyone launches.
+  if (wave === TRAINER_WAVE) return -1;
   if (wave === RESCUE_WAVE) return 5_500;
   if (wave === BUD_WAVE) return 6_000;
   const number = Number(wave.slice(1)) || 0;
@@ -77,7 +78,7 @@ export function waveRank(wave: string | null | undefined): number {
 }
 
 /** Every wave the add-a-name picker offers, in launch order. */
-export const WAVE_CHOICES = ["C0", "W0", "W1", "W2", "W3", "TRN", "RES", "BUD"] as const;
+export const WAVE_CHOICES = ["TRN", "C0", "W0", "W1", "W2", "W3", "RES", "BUD"] as const;
 
 /**
  * The bubble's colours, as Tailwind classes off the tokens in globals.css.

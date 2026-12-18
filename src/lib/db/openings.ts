@@ -16,7 +16,7 @@ import { getDb } from "@/lib/firebase/client";
 import { stationNightKey } from "@/lib/constants";
 import { nameKey } from "@/lib/names";
 import { normalizeWave, type OpenerLine } from "@/lib/waves";
-import type { Opening, OpenerRow } from "@/lib/types";
+import type { Opening, OpenerRow, WaveTime } from "@/lib/types";
 
 /**
  * The morning's opener list: who launches in which wave, in which van.
@@ -48,6 +48,20 @@ function vanSentMap(raw: unknown): Record<string, string> {
   }
   return sent;
 }
+
+/** Filled-in waves only; anything malformed in there was not written by the form. */
+function waveTimesOf(raw: unknown): WaveTime[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((item: unknown) => {
+    if (!item || typeof item !== "object") return [];
+    const { wave, routes, time } = item as Record<string, unknown>;
+    if (typeof wave !== "string" || !wave) return [];
+    const line = { wave, routes: str(routes), time: str(time) };
+    return line.routes || line.time ? [line] : [];
+  });
+}
+
+const BLANK_OPENING: Opening = { cycleTimes: "", waveTimes: [], extraVans: "" };
 
 function toRow(data: DocumentData, id: string): OpenerRow {
   const fullName = str(data.fullName);
@@ -111,12 +125,12 @@ export function useOpening(nightKey: string | null) {
           key: nightKey,
           opening: {
             cycleTimes: str(data.cycleTimes),
+            waveTimes: waveTimesOf(data.waveTimes),
             extraVans: str(data.extraVans),
           },
         });
       },
-      () =>
-        setState({ key: nightKey, opening: { cycleTimes: "", extraVans: "" } }),
+      () => setState({ key: nightKey, opening: BLANK_OPENING }),
     );
   }, [nightKey]);
 
@@ -282,6 +296,13 @@ export async function saveOpening(
     {
       date: nightKey,
       cycleTimes: opening.cycleTimes.trim(),
+      waveTimes: opening.waveTimes
+        .map((line) => ({
+          wave: line.wave,
+          routes: line.routes.trim(),
+          time: line.time.trim(),
+        }))
+        .filter((line) => line.routes || line.time),
       extraVans: opening.extraVans.trim(),
       updatedAt: serverTimestamp(),
       updatedBy,
