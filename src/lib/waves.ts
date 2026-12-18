@@ -17,6 +17,18 @@ import { cleanRosterLine, nameKey } from "@/lib/names";
  * "Trainee" is not one of them — that is the driver being trained.
  */
 export const TRAINER_WAVE = "TRN";
+
+/**
+ * BUDs — drivers who leave early. The sheet writes "BUD" where the wave goes
+ * (and has no route for them); it shows as a purple BUD bubble, the BUD tag's
+ * purple on the dispatch sheet.
+ */
+export const BUD_WAVE = "BUD";
+
+/** Not a launch wave: a trainer or a BUD. Neither opens a wave group. */
+export function isTagWave(wave: string | null | undefined): boolean {
+  return wave === TRAINER_WAVE || wave === BUD_WAVE;
+}
 const TRAINER_WORDS = /^(?:(?:trn|trainer|trnr|resc|rescue|rescues|rescuer|res)\b ?)+(?:(?:w|wave|c|cycle|cyc) ?\d{1,2})?$/;
 
 /**
@@ -33,6 +45,7 @@ export function normalizeWave(input: string): string | null {
   if (!plain) return null;
 
   if (TRAINER_WORDS.test(plain)) return TRAINER_WAVE;
+  if (/^(?:bud|buds)$/.test(plain)) return BUD_WAVE;
 
   const cycle = /^(?:c|cycle|cyc) ?(\d{1,2})$/.exec(plain);
   if (cycle) return `C${Number(cycle[1])}`;
@@ -52,17 +65,18 @@ export function waveRank(wave: string | null | undefined): number {
   if (!wave) return 10_000;
   // Trainers after every wave: they go out with whoever they are training.
   if (wave === TRAINER_WAVE) return 5_000;
+  if (wave === BUD_WAVE) return 6_000;
   const number = Number(wave.slice(1)) || 0;
   return (wave[0] === "C" ? 0 : 1_000) + number;
 }
 
 /** Every wave the add-a-name picker offers, in launch order. */
-export const WAVE_CHOICES = ["C0", "W0", "W1", "W2", "W3", "TRN"] as const;
+export const WAVE_CHOICES = ["C0", "W0", "W1", "W2", "W3", "TRN", "BUD"] as const;
 
 /**
  * The bubble's colours, as Tailwind classes off the tokens in globals.css.
  *
- * C0 white, W0 green, W1 pink, W2 orange, TRN blue — the colours the station already
+ * C0 white, W0 green, W1 pink, W2 orange, TRN cyan, BUD purple — the colours the station already
  * calls them by. Anything past W2 is plain, so a new wave still shows its name
  * without pretending to a colour nobody chose for it.
  */
@@ -76,9 +90,12 @@ export function waveTone(wave: string): string {
       return "border-wave-w1-line bg-wave-w1 text-wave-w1-ink";
     case "W2":
       return "border-wave-w2-line bg-wave-w2 text-wave-w2-ink";
-    // The TRN tag's own blue, so a trainer reads the same on every screen.
+    // Cyan, apart from the blue route tag beside it.
     case TRAINER_WAVE:
-      return "border-trn-line bg-trn-soft text-trn";
+      return "border-wave-trn-line bg-wave-trn text-wave-trn-ink";
+    // And the BUD tag's purple.
+    case BUD_WAVE:
+      return "border-bud-line bg-bud-soft text-bud";
     default:
       return "border-line-strong bg-sunken text-ink-muted";
   }
@@ -149,7 +166,9 @@ function readFaults(cell: string): string[] | null {
  */
 export function readRoute(cell: string): string | null {
   const plain = cell.trim().replace(/\s+/g, "");
-  return /^[a-z]{2}\d{1,4}(?:-[a-z0-9]{1,4})?$/i.test(plain)
+  // Also "CX-61", "CX61A" and "CX61.N1" — the sheet is typed by hand.
+  return /^[a-z]{2}-?\d{1,4}(?:[-.]?[a-z0-9]{1,4})?$/i.test(plain) &&
+    !/^[a-z]{2}\.\d/i.test(plain)
     ? plain.toUpperCase()
     : null;
 }
@@ -236,7 +255,7 @@ export function parseOpenerPaste(text: string): OpenerLine[] {
     // A wave written on a row of its own still opens a group below it. A
     // trainer does not: he is one line in the middle of somebody's wave, and
     // the blank cells under him still belong to that wave.
-    if (wave && wave !== TRAINER_WAVE) lastWave = wave;
+    if (wave && !isTagWave(wave)) lastWave = wave;
     if (!name) continue;
 
     const key = nameKey(name);

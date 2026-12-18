@@ -86,6 +86,12 @@
   --color-wave-w2-line: #ec8a3e;
   --color-wave-w2-ink: #7a3300;
 
+  /* TRN as a wave: bright cyan, so it never reads as the blue route tag
+     beside it. Ink clears 4.5:1 on the face. */
+  --color-wave-trn: #c5f6fc;
+  --color-wave-trn-line: #3fd3e8;
+  --color-wave-trn-ink: #0b5d6b;
+
   /* Scorecard tiers — the four metals, each a light face and a darker edge
      so the bubble reads as the metal it is named after. Ink on top of each
      is the deep shade, which clears 4.5:1 on its own face. */

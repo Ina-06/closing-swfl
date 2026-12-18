@@ -1,4 +1,4 @@
-import { TRAINER_WAVE, waveTone } from "@/lib/waves";
+import { BUD_WAVE, TRAINER_WAVE, waveTone } from "@/lib/waves";
 
 /**
  * A driver's wave, as a small coloured bubble in front of his name.
@@ -27,9 +27,11 @@ export function WaveBubble({
       title={
         wave === TRAINER_WAVE
           ? "Trainer"
-          : wave.startsWith("C")
-            ? `Cycle ${wave.slice(1)}`
-            : `Wave ${wave.slice(1)}`
+          : wave === BUD_WAVE
+            ? "BUD — leaves early"
+            : wave.startsWith("C")
+              ? `Cycle ${wave.slice(1)}`
+              : `Wave ${wave.slice(1)}`
       }
     >
       {wave}
