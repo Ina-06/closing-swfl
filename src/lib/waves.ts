@@ -25,9 +25,12 @@ export const TRAINER_WAVE = "TRN";
  */
 export const BUD_WAVE = "BUD";
 
+/** "Resc" on its own — on rescues, not training. The RES tag's colour. */
+export const RESCUE_WAVE = "RES";
+
 /** Not a launch wave: a trainer or a BUD. Neither opens a wave group. */
 export function isTagWave(wave: string | null | undefined): boolean {
-  return wave === TRAINER_WAVE || wave === BUD_WAVE;
+  return wave === TRAINER_WAVE || wave === BUD_WAVE || wave === RESCUE_WAVE;
 }
 const TRAINER_WORDS = /^(?:(?:trn|trainer|trnr|resc|rescue|rescues|rescuer|res)\b ?)+(?:(?:w|wave|c|cycle|cyc) ?\d{1,2})?$/;
 
@@ -44,7 +47,9 @@ export function normalizeWave(input: string): string | null {
     .toLowerCase();
   if (!plain) return null;
 
-  if (TRAINER_WORDS.test(plain)) return TRAINER_WAVE;
+  if (TRAINER_WORDS.test(plain)) {
+    return /\b(?:trn|trainer|trnr)\b/.test(plain) ? TRAINER_WAVE : RESCUE_WAVE;
+  }
   if (/^(?:bud|buds)$/.test(plain)) return BUD_WAVE;
 
   const cycle = /^(?:c|cycle|cyc) ?(\d{1,2})$/.exec(plain);
@@ -65,13 +70,14 @@ export function waveRank(wave: string | null | undefined): number {
   if (!wave) return 10_000;
   // Trainers after every wave: they go out with whoever they are training.
   if (wave === TRAINER_WAVE) return 5_000;
+  if (wave === RESCUE_WAVE) return 5_500;
   if (wave === BUD_WAVE) return 6_000;
   const number = Number(wave.slice(1)) || 0;
   return (wave[0] === "C" ? 0 : 1_000) + number;
 }
 
 /** Every wave the add-a-name picker offers, in launch order. */
-export const WAVE_CHOICES = ["C0", "W0", "W1", "W2", "W3", "TRN", "BUD"] as const;
+export const WAVE_CHOICES = ["C0", "W0", "W1", "W2", "W3", "TRN", "RES", "BUD"] as const;
 
 /**
  * The bubble's colours, as Tailwind classes off the tokens in globals.css.
@@ -94,6 +100,8 @@ export function waveTone(wave: string): string {
     case TRAINER_WAVE:
       return "border-wave-trn-line bg-wave-trn text-wave-trn-ink";
     // And the BUD tag's purple.
+    case RESCUE_WAVE:
+      return "border-res-line bg-res-soft text-res";
     case BUD_WAVE:
       return "border-bud-line bg-bud-soft text-bud";
     default:
@@ -310,4 +318,18 @@ export function rosterNotEntered<
     seen.add(key);
     return true;
   });
+}
+
+/**
+ * The dispatch sheet's flags a wave cell stands for. The sheet writes
+ * "Trn/Resc" for its trainers, who are on rescues too, so TRN ticks both;
+ * "Resc" alone ticks RES; BUD ticks BUD.
+ */
+export function flagsForWave(
+  wave: string | null | undefined,
+): { trn?: boolean; res?: boolean; bud?: boolean } {
+  if (wave === TRAINER_WAVE) return { trn: true, res: true };
+  if (wave === RESCUE_WAVE) return { res: true };
+  if (wave === BUD_WAVE) return { bud: true };
+  return {};
 }

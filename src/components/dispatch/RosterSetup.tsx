@@ -10,8 +10,8 @@ import { useOpenerRows } from "@/lib/db/openings";
 import { createSession, saveRoster } from "@/lib/db/sessions";
 import { findSuggestion, nameKey, parseRoster } from "@/lib/names";
 import {
-  BUD_WAVE,
   compareVans,
+  flagsForWave,
   parseOpenerPaste,
   TRAINER_WAVE,
   waveRank,
@@ -40,11 +40,9 @@ function newDraft(
   };
 }
 
-/** TRN and BUD in the wave column are the dispatch sheet's flags, ticked. */
+/** TRN, RES and BUD in the wave column are the dispatch sheet's flags, ticked. */
 function flagsFromWave(wave: string | null): Partial<RosterDraft["flags"]> {
-  if (wave === TRAINER_WAVE) return { trn: true };
-  if (wave === BUD_WAVE) return { bud: true };
-  return {};
+  return flagsForWave(wave);
 }
 
 /**
@@ -123,23 +121,29 @@ function mergeLines(rows: RosterDraft[], lines: OpenerLine[]) {
     const openerName =
       row.openerName ||
       (nameKey(from.name) !== nameKey(row.name) ? from.name : "");
+    // A trainer, rescuer or BUD on the opening is ticked as one here, even on
+    // a name that was already on the roster. Ticks only ever go on: a box the
+    // dispatcher unticked on a name the opening says nothing about stays off.
+    const flags = { ...row.flags, ...flagsFromWave(from.wave) };
+    const flagsChanged = FLAGS.some((flag) => flags[flag] !== row.flags[flag]);
     if (
       wave === row.wave &&
       van === row.van &&
       route === row.route &&
-      openerName === row.openerName
+      openerName === row.openerName &&
+      !flagsChanged
     ) {
       return row;
     }
-    if (wave !== row.wave || van !== row.van || route !== row.route) filled += 1;
-    return {
-      ...row,
-      wave,
-      van,
-      route,
-      openerName,
-      flags: { ...row.flags, ...flagsFromWave(row.wave ? null : wave) },
-    };
+    if (
+      wave !== row.wave ||
+      van !== row.van ||
+      route !== row.route ||
+      flagsChanged
+    ) {
+      filled += 1;
+    }
+    return { ...row, wave, van, route, openerName, flags };
   });
 
   const seen = new Set(updated.flatMap(rowKeys));
@@ -240,7 +244,7 @@ export function RosterSetup({
               ? `Added ${merged.added} from ${source}`
               : null,
             merged.filled > 0
-              ? `filled in the wave or van on ${merged.filled}`
+              ? `filled in the wave, van, route or TRN/RES/BUD on ${merged.filled}`
               : null,
           ]
             .filter(Boolean)
