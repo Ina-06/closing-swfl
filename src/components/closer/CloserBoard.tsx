@@ -24,6 +24,13 @@ import { addCloserEntry } from "@/lib/db/closer";
 import { useDrivers, useScorecardWeek } from "@/lib/db/drivers";
 import { useAvailable } from "@/lib/db/fleet";
 import { useEntries } from "@/lib/db/entries";
+import { useOpenerRows } from "@/lib/db/openings";
+import {
+  openerVanFor,
+  openerVanForRoster,
+  useOpenerVanSync,
+} from "@/lib/db/openerVans";
+import { useAuth } from "@/lib/auth/AuthProvider";
 import { etaMinutes, minutesLate, stationNowMinutes } from "@/lib/eta";
 import { pendingNote } from "@/lib/notes";
 import { timeEditFor } from "@/lib/timeEdits";
@@ -125,6 +132,21 @@ export function CloserBoard({
   uid: string;
 }) {
   const { entries, error } = useEntries(nightKey);
+  /**
+   * The opener's list, for the vans on it: a new row starts on the van the
+   * opener launched him in, and the sheet follows when the opener changes it.
+   * A one-time stand-in cannot read the list, so his rows start on the van
+   * dispatch pulled with the roster instead.
+   */
+  const { rows: openerRows } = useOpenerRows(nightKey);
+  const auth = useAuth();
+  useOpenerVanSync({
+    nightKey,
+    rows: openerRows,
+    entries,
+    uid,
+    enabled: auth.status === "signedIn" && auth.role === "closer",
+  });
   const [sort, setSort] = useState<SortKey>("eta");
   /**
    * Narrows what is on screen, never what is counted. End Day, the totals and
@@ -285,7 +307,9 @@ export function CloserBoard({
   const shownReturning = searching ? returning.filter(byEntry) : returning;
   const shownDelivering = searching
     ? delivering.filter((row) =>
-        row.kind === "entry" ? byEntry(row.entry) : hit(row.fullName),
+        row.kind === "entry"
+          ? byEntry(row.entry)
+          : hit(row.fullName, openerVanForRoster(openerRows, row.roster)),
       )
     : delivering;
   const shownInYard = searching ? inYard.filter(byEntry) : inYard;
@@ -372,6 +396,7 @@ export function CloserBoard({
           driverId: row.driverId,
           fullName: row.fullName,
           roster: row,
+          van: openerVanForRoster(openerRows, row),
           // Anything he wrote against this name while it was still dashed comes
           // with him onto the row, so it is on the sheet he is about to open.
           notes: pendingNote(session, row.driverId),
@@ -889,6 +914,9 @@ export function CloserBoard({
           session={session}
           entries={entries}
           uid={uid}
+          vanFor={(fullName, fallback) =>
+            openerVanFor(openerRows, fullName, fallback)
+          }
           onAdded={(entryId) => {
             setAdding(false);
             // He is already in the yard, so this opens straight onto the van —

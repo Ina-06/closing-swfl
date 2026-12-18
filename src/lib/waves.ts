@@ -9,7 +9,20 @@ import { cleanRosterLine, nameKey } from "@/lib/names";
  * as "Cycle 0" or "W1🔴", and none of that decoration is the wave.
  */
 
-/** "W1🔴" → "W1", "Cycle 0" → "C0", "w 2" → "W2". Null for anything else. */
+/**
+ * Trainers. The opener's sheet writes "Trn/Resc" in the wave column for them
+ * instead of a wave, and the app calls that TRN everywhere — the same blue the
+ * TRN tag is on the dispatch sheet. Any mix of the station's words for it,
+ * with or without a wave after it ("Trn/Resc W1"): a trainer is a trainer.
+ * "Trainee" is not one of them — that is the driver being trained.
+ */
+export const TRAINER_WAVE = "TRN";
+const TRAINER_WORDS = /^(?:(?:trn|trainer|trnr|resc|rescue|rescues|rescuer|res)\b ?)+(?:(?:w|wave|c|cycle|cyc) ?\d{1,2})?$/;
+
+/**
+ * "W1🔴" → "W1", "Cycle 0" → "C0", "w 2" → "W2", "Trn/Resc" → "TRN". Null for
+ * anything else.
+ */
 export function normalizeWave(input: string): string | null {
   const plain = input
     // Emoji and anything else that is not a letter, digit or space.
@@ -18,6 +31,8 @@ export function normalizeWave(input: string): string | null {
     .trim()
     .toLowerCase();
   if (!plain) return null;
+
+  if (TRAINER_WORDS.test(plain)) return TRAINER_WAVE;
 
   const cycle = /^(?:c|cycle|cyc) ?(\d{1,2})$/.exec(plain);
   if (cycle) return `C${Number(cycle[1])}`;
@@ -35,17 +50,19 @@ export function normalizeWave(input: string): string | null {
  */
 export function waveRank(wave: string | null | undefined): number {
   if (!wave) return 10_000;
+  // Trainers after every wave: they go out with whoever they are training.
+  if (wave === TRAINER_WAVE) return 5_000;
   const number = Number(wave.slice(1)) || 0;
   return (wave[0] === "C" ? 0 : 1_000) + number;
 }
 
 /** Every wave the add-a-name picker offers, in launch order. */
-export const WAVE_CHOICES = ["C0", "W0", "W1", "W2", "W3"] as const;
+export const WAVE_CHOICES = ["C0", "W0", "W1", "W2", "W3", "TRN"] as const;
 
 /**
  * The bubble's colours, as Tailwind classes off the tokens in globals.css.
  *
- * C0 white, W0 green, W1 pink, W2 orange — the colours the station already
+ * C0 white, W0 green, W1 pink, W2 orange, TRN blue — the colours the station already
  * calls them by. Anything past W2 is plain, so a new wave still shows its name
  * without pretending to a colour nobody chose for it.
  */
@@ -59,6 +76,9 @@ export function waveTone(wave: string): string {
       return "border-wave-w1-line bg-wave-w1 text-wave-w1-ink";
     case "W2":
       return "border-wave-w2-line bg-wave-w2 text-wave-w2-ink";
+    // The TRN tag's own blue, so a trainer reads the same on every screen.
+    case TRAINER_WAVE:
+      return "border-trn-line bg-trn-soft text-trn";
     default:
       return "border-line-strong bg-sunken text-ink-muted";
   }
@@ -213,8 +233,10 @@ export function parseOpenerPaste(text: string): OpenerLine[] {
     }
 
     const name = cleanRosterLine(nameParts.join(" "));
-    // A wave written on a row of its own still opens a group below it.
-    if (wave) lastWave = wave;
+    // A wave written on a row of its own still opens a group below it. A
+    // trainer does not: he is one line in the middle of somebody's wave, and
+    // the blank cells under him still belong to that wave.
+    if (wave && wave !== TRAINER_WAVE) lastWave = wave;
     if (!name) continue;
 
     const key = nameKey(name);

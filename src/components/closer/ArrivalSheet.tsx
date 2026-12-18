@@ -1354,6 +1354,20 @@ function useSavedField(initial: string, save: (next: string) => void) {
 
   useEffect(() => flush, [flush]);
 
+  /**
+   * The saved value changed somewhere else — the opener swapped his van, or
+   * another phone wrote it. The box follows, unless something typed here is
+   * still on its way: what he is in the middle of typing is never overwritten.
+   */
+  useEffect(() => {
+    const current = state.current;
+    if (current.typed.trim() !== current.written.trim()) return;
+    if (initial.trim() === current.written.trim()) return;
+    current.typed = initial;
+    current.written = initial;
+    setValue(initial);
+  }, [initial]);
+
   function change(next: string) {
     setValue(next);
     state.current.typed = next;

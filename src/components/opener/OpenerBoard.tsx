@@ -18,6 +18,9 @@ import {
   useOpening,
 } from "@/lib/db/openings";
 import { setOpenerDoor } from "@/lib/door";
+import { useAuth } from "@/lib/auth/AuthProvider";
+import { useEntries } from "@/lib/db/entries";
+import { useOpenerVanSync } from "@/lib/db/openerVans";
 import { nameKey } from "@/lib/names";
 import { compareVans, parseOpenerPaste, waveRank } from "@/lib/waves";
 import type { OpenerRow } from "@/lib/types";
@@ -85,6 +88,15 @@ export function OpenerBoard({
   uid: string;
 }) {
   const { rows, loading, error: readError } = useOpenerRows(nightKey);
+  /**
+   * A van changed here reaches the closer's sheet from here, at once, rather
+   * than waiting for the closer's phone to open — on the closer's key only,
+   * the one the sheet lets write a van. See lib/db/openerVans.
+   */
+  const auth = useAuth();
+  const canSyncVans = auth.status === "signedIn" && auth.role === "closer";
+  const { entries } = useEntries(canSyncVans ? nightKey : null);
+  useOpenerVanSync({ nightKey, rows, entries, uid, enabled: canSyncVans });
   const opening = useOpening(nightKey);
   const laptop = useLaptop();
 

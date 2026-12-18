@@ -27,6 +27,7 @@ export function AddDriverSheet({
   session,
   entries,
   uid,
+  vanFor,
   onAdded,
   onClose,
 }: {
@@ -34,6 +35,8 @@ export function AddDriverSheet({
   session: Session;
   entries: Entry[];
   uid: string;
+  /** The opener's van for a name, to start his row with. */
+  vanFor: (fullName: string, fallback?: string) => string;
   /** The new entry's id, so the board can open his sheet straight away. */
   onAdded: (entryId: string) => void;
   onClose: () => void;
@@ -144,6 +147,7 @@ export function AddDriverSheet({
         {
           ...driver,
           secondTrip,
+          van: vanFor(driver.fullName, driver.roster?.van),
           /* A note he left while nobody had heard from this driver moves onto
              the row — but only onto the first one. A second trip is its own
              record of its own van, and it did not exist when that was written. */
@@ -178,7 +182,7 @@ export function AddDriverSheet({
       const entryId = await addCloserEntry(
         nightKey,
         entries,
-        { driverId, fullName: typed },
+        { driverId, fullName: typed, van: vanFor(typed) },
         uid,
       );
       onAdded(entryId);

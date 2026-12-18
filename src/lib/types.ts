@@ -48,10 +48,9 @@ export type RosterEntry = {
    */
   wave: string | null;
   /**
-   * The van the opener launched him in, as written on the opening — shown on
-   * the roster for reference only. Deliberately never copied onto his entry:
-   * vans get swapped during the day, and the van on the sheet is the one the
-   * closer sees come back.
+   * The van the opener launched him in, as it stood when dispatch pulled the
+   * opening. Only a fallback: his entry is pre-filled from the live opener
+   * list, and kept in step with it — see lib/db/openerVans.
    */
   van: string;
 };
@@ -79,6 +78,13 @@ export type OpenerRow = {
   alert: string;
   launched: boolean;
   launchedAt: Timestamp | null;
+  /**
+   * The van last copied onto each of tonight's entries for this driver, keyed
+   * by entry id. A van here that differs from `van` means the opener changed
+   * it since, and the entry follows; one that matches means the entry already
+   * had it, and anything the closer typed after stands. See lib/db/openerVans.
+   */
+  vanSent: Record<string, string>;
   createdAt: Timestamp | null;
   updatedAt: Timestamp | null;
   updatedBy: string;

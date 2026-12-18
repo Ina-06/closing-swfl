@@ -191,6 +191,8 @@ export async function addCloserEntry(
     secondTrip?: boolean;
     /** Carried over from the session, never typed here. */
     notes?: string;
+    /** The opener's van for him. Ignored on a second trip — another van. */
+    van?: string;
   },
   updatedBy: string,
 ): Promise<string> {
@@ -222,7 +224,7 @@ export async function addCloserEntry(
     // sheet opens straight after this on the van, and Clock out finishes it.
     status: "enroute",
     clockOut: null,
-    van: "",
+    van: driver.secondTrip ? "" : (driver.van ?? "").trim(),
     vanOk: null,
     vanIssues: "",
     grounded: false,

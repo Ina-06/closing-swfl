@@ -176,6 +176,8 @@ export type NewEntry = EntryDispatchFields & {
   driverId: string;
   fullName: string;
   roster?: RosterEntry;
+  /** The opener's van for him, to start the closer's half with. */
+  van?: string;
 };
 
 /**
@@ -219,7 +221,7 @@ export async function addEntry(
     // out arrives here as 'clockedOut' — the closer sees him done, not waiting.
     status: input.status,
     clockOut: null,
-    van: "",
+    van: (input.van ?? "").trim(),
     vanOk: null,
     vanIssues: "",
     grounded: false,

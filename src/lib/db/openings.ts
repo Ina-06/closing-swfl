@@ -30,12 +30,23 @@ import type { Opening, OpenerRow } from "@/lib/types";
 
 const COLLECTION = "openings";
 
-function rowsCollection(nightKey: string) {
+export function rowsCollection(nightKey: string) {
   return collection(getDb(), COLLECTION, nightKey, "rows");
 }
 
 function str(value: unknown): string {
   return typeof value === "string" ? value : "";
+}
+
+/** Strings only, keyed by entry id. Anything else in there was not sent. */
+function vanSentMap(raw: unknown): Record<string, string> {
+  const sent: Record<string, string> = {};
+  if (raw && typeof raw === "object") {
+    for (const [entryId, van] of Object.entries(raw)) {
+      if (typeof van === "string") sent[entryId] = van;
+    }
+  }
+  return sent;
 }
 
 function toRow(data: DocumentData, id: string): OpenerRow {
@@ -53,6 +64,7 @@ function toRow(data: DocumentData, id: string): OpenerRow {
     alert: str(data.alert),
     launched: data.launched === true,
     launchedAt: data.launchedAt ?? null,
+    vanSent: vanSentMap(data.vanSent),
     createdAt: data.createdAt ?? null,
     updatedAt: data.updatedAt ?? null,
     updatedBy: str(data.updatedBy),

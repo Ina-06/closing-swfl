@@ -12,6 +12,8 @@ import {
 import { DriverPicker, type PickerOption } from "@/components/dispatch/DriverPicker";
 import { addDriver } from "@/lib/db/drivers";
 import { addEntry, returnsFields } from "@/lib/db/entries";
+import { useOpenerRows } from "@/lib/db/openings";
+import { openerVanFor } from "@/lib/db/openerVans";
 import { describeReturns, parseReturns } from "@/lib/returns";
 import { nameKey } from "@/lib/names";
 import { joinNotes, pendingNote } from "@/lib/notes";
@@ -57,6 +59,9 @@ export function EntryForm({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
+
+  /** The opener's vans: a new row starts on the one he launched in. */
+  const { rows: openerRows } = useOpenerRows(nightKey);
 
   const nameRef = useRef<HTMLInputElement>(null);
   const etaRef = useRef<HTMLInputElement>(null);
@@ -167,6 +172,11 @@ export function EntryForm({
           driverId: resolved.driverId,
           fullName: resolved.fullName,
           roster: resolved.roster,
+          van: openerVanFor(
+            openerRows,
+            resolved.fullName,
+            resolved.roster?.van ?? "",
+          ),
           // A driver who has already clocked out has no ETA — he is not on his
           // way, he is done. Storing one would put a time on the sheet that
           // never meant anything.
