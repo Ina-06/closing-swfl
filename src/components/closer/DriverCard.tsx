@@ -6,6 +6,12 @@ import { stationTimeLabel } from "@/lib/constants";
 import { lateLabel } from "@/lib/eta";
 import { countInfractions } from "@/lib/infractions";
 import { returnsOn } from "@/lib/totals";
+import {
+  BUD_WAVE,
+  flagShownByWave,
+  RESCUE_WAVE,
+  TRAINER_WAVE,
+} from "@/lib/waves";
 import type { Entry, RosterEntry } from "@/lib/types";
 
 /**
@@ -16,22 +22,29 @@ import type { Entry, RosterEntry } from "@/lib/types";
  * is separately clickable, so there is no way to miss.
  */
 
-export function flagsOn(entry: Entry) {
-  return FLAGS.filter((flag) =>
-    flag === "bud"
-      ? entry.isBud
-      : flag === "trn"
-        ? entry.isTrainer
-        : entry.isRescuer,
+/**
+ * His roster flags, as tags. Pass the wave when the card shows its bubble: a
+ * TRN, RES or BUD bubble already says that flag, so its tag is left out.
+ */
+export function flagsOn(entry: Entry, wave: string | null = null) {
+  const shown = flagShownByWave(wave);
+  return FLAGS.filter(
+    (flag) =>
+      flag !== shown &&
+      (flag === "bud"
+        ? entry.isBud
+        : flag === "trn"
+          ? entry.isTrainer
+          : entry.isRescuer),
   );
 }
 
 /** Whether this driver has anything on him worth a second look. */
-function hasSignals(entry: Entry) {
+function hasSignals(entry: Entry, wave: string | null) {
   return (
     entry.secondTrip ||
     entry.addedByCloser ||
-    flagsOn(entry).length > 0 ||
+    flagsOn(entry, wave).length > 0 ||
     returnsOn(entry) > 0 ||
     entry.performance !== null ||
     entry.rescues !== 0 ||
@@ -58,13 +71,16 @@ function hasSignals(entry: Entry) {
  */
 function Signals({
   entry,
+  wave,
   className = "",
 }: {
   entry: Entry;
+  /** The wave in the bubble on this card, so its flag is not said twice. */
+  wave: string | null;
   /** Where the row sits on this particular card. */
   className?: string;
 }) {
-  if (!hasSignals(entry)) return null;
+  if (!hasSignals(entry, wave)) return null;
 
   return (
     <span className={`flex flex-wrap items-center gap-1.5 ${className}`}>
@@ -72,7 +88,7 @@ function Signals({
           these lists that could be read as a mistake, and this is what says it
           is not. */}
       {entry.secondTrip ? <SecondTrip /> : null}
-      {flagsOn(entry).map((flag) => (
+      {flagsOn(entry, wave).map((flag) => (
         <FlagTag key={flag} flag={flag} />
       ))}
       {entry.addedByCloser ? <Unannounced /> : null}
@@ -141,7 +157,7 @@ export function WaitingCard({
               while the van is still rolling in; finding out from the sheet
               that he is meeting a man who lost eleven packages is finding out
               too late. */}
-          <Signals entry={entry} className="mt-1.5" />
+          <Signals entry={entry} wave={wave} className="mt-1.5" />
         </span>
 
         {/* On every card, not only once he is in: the van is how the closer
@@ -218,9 +234,13 @@ export function RosterCard({
             </span>
           </span>
           <span className="mt-1.5 flex flex-wrap items-center gap-1">
-            {row.isBud ? <FlagTag flag="bud" /> : null}
-            {row.isTrainer ? <FlagTag flag="trn" /> : null}
-            {row.isRescuer ? <FlagTag flag="res" /> : null}
+            {row.isBud && row.wave !== BUD_WAVE ? <FlagTag flag="bud" /> : null}
+            {row.isTrainer && row.wave !== TRAINER_WAVE ? (
+              <FlagTag flag="trn" />
+            ) : null}
+            {row.isRescuer && row.wave !== RESCUE_WAVE ? (
+              <FlagTag flag="res" />
+            ) : null}
           </span>
         </span>
 
@@ -275,7 +295,7 @@ export function YardCard({
               {entry.fullName}
             </span>
           </span>
-          <Signals entry={entry} className="mt-1" />
+          <Signals entry={entry} wave={wave} className="mt-1" />
         </span>
 
         <VanTag van={entry.van} />
@@ -373,7 +393,7 @@ export function DoneCard({
           The metric that sits beside the arrow inside the sheet still does not
           come out: it needs its own scale of five colours to mean anything, and
           this row has room for a signal, not a legend. */}
-      <Signals entry={entry} className="mt-1.5 pl-[80px]" />
+      <Signals entry={entry} wave={wave} className="mt-1.5 pl-[80px]" />
 
       {/* Deliberately still here after he has gone home. A time edit is a
           record rather than a reminder, and this list is what the closer reads back

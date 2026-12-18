@@ -15,7 +15,7 @@ import { etaMinutes } from "@/lib/eta";
 import { describeReturns, parseReturns } from "@/lib/returns";
 import { timeEditFor } from "@/lib/timeEdits";
 import { infractionsOn, returnsOn } from "@/lib/totals";
-import { waveFor, waveRank } from "@/lib/waves";
+import { flagShownByWave, waveFor, waveRank } from "@/lib/waves";
 import type { Entry, Session } from "@/lib/types";
 
 export type SheetSort = "eta" | "name" | "wave" | "returns" | "infractions";
@@ -264,12 +264,15 @@ function EntryRow({
         <div className="flex flex-wrap items-center gap-1.5">
           <WaveBubble wave={wave} />
           <span className="text-[14px] font-semibold">{entry.fullName}</span>
-          {FLAGS.filter((flag) =>
-            flag === "bud"
-              ? entry.isBud
-              : flag === "trn"
-                ? entry.isTrainer
-                : entry.isRescuer,
+          {/* A TRN, RES or BUD bubble already says its flag. */}
+          {FLAGS.filter(
+            (flag) =>
+              flag !== flagShownByWave(wave) &&
+              (flag === "bud"
+                ? entry.isBud
+                : flag === "trn"
+                  ? entry.isTrainer
+                  : entry.isRescuer),
           ).map((flag) => (
             <FlagTag key={flag} flag={flag} />
           ))}

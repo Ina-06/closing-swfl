@@ -3,7 +3,11 @@
 import { Button } from "@/components/ui/Button";
 import { FLAGS, FlagToggle, type Flag } from "@/components/ui/FlagToggle";
 import { WaveBubble } from "@/components/ui/WaveBubble";
-import { TRAINER_WAVE } from "@/lib/waves";
+import {
+  flagShownByWave,
+  TRAINER_WAVE,
+  WAVE_CHOICES,
+} from "@/lib/waves";
 import type { Driver } from "@/lib/types";
 
 export type RosterDraft = {
@@ -21,6 +25,63 @@ export type RosterDraft = {
   /** The name as the opening or the paste wrote it — see RosterEntry.openerName. */
   openerName: string;
 };
+
+/**
+ * A new wave, and the flag that goes with it.
+ *
+ * The opener's TRN, RES and BUD are flags as much as waves, so the flag the old
+ * wave set comes off and the one the new wave says goes on — a TRN who took a
+ * route as W0 stops being a trainer, and gets a van box. A flag ticked by hand
+ * that no wave set is left alone.
+ */
+function withWave(draft: RosterDraft, wave: string | null): RosterDraft {
+  const flags = { ...draft.flags };
+  const was = flagShownByWave(draft.wave);
+  if (was) flags[was] = false;
+  const now = flagShownByWave(wave);
+  if (now) flags[now] = true;
+  return { ...draft, wave, flags };
+}
+
+/**
+ * The wave bubble, as a control: tap it to change the wave. A native select
+ * laid over the bubble, so it is the phone's own picker and the keyboard's.
+ */
+function WavePicker({
+  wave,
+  label,
+  onChange,
+}: {
+  wave: string | null;
+  label: string;
+  onChange: (wave: string | null) => void;
+}) {
+  return (
+    <span className="relative inline-flex w-11 shrink-0 items-center rounded-full transition-shadow hover:ring-2 hover:ring-brand/25 focus-within:ring-2 focus-within:ring-brand/40">
+      {wave ? (
+        <WaveBubble wave={wave} />
+      ) : (
+        <span className="inline-flex h-5 min-w-8 items-center justify-center rounded-full border border-dashed border-line-strong px-1.5 text-[10px] font-bold text-ink-faint">
+          +
+        </span>
+      )}
+      <select
+        value={wave ?? ""}
+        onChange={(event) => onChange(event.target.value || null)}
+        aria-label={`Wave for ${label}`}
+        title="Change the wave"
+        className="absolute inset-0 cursor-pointer opacity-0"
+      >
+        <option value="">No wave</option>
+        {WAVE_CHOICES.map((choice) => (
+          <option key={choice} value={choice}>
+            {choice}
+          </option>
+        ))}
+      </select>
+    </span>
+  );
+}
 
 /**
  * One line of the pasted roster, after matching.
@@ -63,9 +124,11 @@ export function RosterRow({
           {index + 1}
         </span>
         {/* Fixed width whether or not there is a wave, so the names line up. */}
-        <span className="w-8">
-          <WaveBubble wave={draft.wave} />
-        </span>
+        <WavePicker
+          wave={draft.wave}
+          label={draft.name || `driver ${index + 1}`}
+          onChange={(wave) => onChange(withWave(draft, wave))}
+        />
       </span>
 
       <input

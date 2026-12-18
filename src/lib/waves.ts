@@ -326,6 +326,19 @@ export function rosterNotEntered<
  * "Trn/Resc" for its trainers — that is TRN, and ticks TRN only. A rescuer's
  * cell says "Resc" (or "RESC") on its own, and ticks RES. BUD ticks BUD.
  */
+/**
+ * The flag a wave bubble already says: TRN, RES or BUD. A card that shows the
+ * bubble leaves that tag out — the same word twice on one line is noise.
+ */
+export function flagShownByWave(
+  wave: string | null | undefined,
+): "trn" | "res" | "bud" | null {
+  if (wave === TRAINER_WAVE) return "trn";
+  if (wave === RESCUE_WAVE) return "res";
+  if (wave === BUD_WAVE) return "bud";
+  return null;
+}
+
 export function flagsForWave(
   wave: string | null | undefined,
 ): { trn?: boolean; res?: boolean; bud?: boolean } {
