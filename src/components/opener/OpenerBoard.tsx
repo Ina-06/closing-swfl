@@ -11,6 +11,7 @@ import {
   addOpenerRows,
   editOpenerRow,
   removeOpenerRow,
+  clearOpenerRows,
   saveOpening,
   setLaunched,
   setOpenerAlert,
@@ -106,6 +107,8 @@ export function OpenerBoard({
   const [query, setQuery] = useState("");
   const [editing, setEditing] = useState<OpenerRow | "new" | null>(null);
   const [noting, setNoting] = useState(false);
+  /** Clear list pressed, waiting on Are you sure. */
+  const [clearing, setClearing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [lingering, setLingering] = useState<ReadonlySet<string>>(new Set());
   const timers = useRef<number[]>([]);
@@ -182,6 +185,13 @@ export function OpenerBoard({
     }
   }
 
+  function remove(row: OpenerRow) {
+    setError(null);
+    removeOpenerRow(nightKey, row.id).catch((err) =>
+      fail(err, "Could not delete that name."),
+    );
+  }
+
   return (
     <div className="space-y-5">
       <header className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
@@ -198,6 +208,15 @@ export function OpenerBoard({
           {laptop && rows.length > 0 ? (
             <Button
               variant="secondary"
+              onClick={() => setClearing(true)}
+              className="min-h-10 rounded-xl"
+            >
+              Clear list
+            </Button>
+          ) : null}
+          {laptop && rows.length > 0 ? (
+            <Button
+              variant="secondary"
               onClick={() => setNoting(true)}
               className="min-h-10 rounded-xl"
             >
@@ -206,6 +225,41 @@ export function OpenerBoard({
           ) : null}
         </div>
       </header>
+
+      {clearing && rows.length > 0 ? (
+        <div
+          role="alertdialog"
+          aria-label="Clear the whole list"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-overdue-line bg-overdue-soft px-4 py-3.5"
+        >
+          <p className="text-[14px] font-semibold text-overdue">
+            Are you sure? This removes all {rows.length}{" "}
+            {rows.length === 1 ? "name" : "names"} from the list.
+          </p>
+          <div className="flex items-center gap-2">
+            <Button
+              variant="secondary"
+              onClick={() => setClearing(false)}
+              className="min-h-10 rounded-xl"
+            >
+              Cancel
+            </Button>
+            <button
+              type="button"
+              onClick={() => {
+                setClearing(false);
+                setError(null);
+                clearOpenerRows(nightKey, rows).catch((err) =>
+                  fail(err, "Could not clear the list."),
+                );
+              }}
+              className="min-h-10 rounded-xl bg-overdue px-4 text-[14px] font-bold text-ink-inverse transition-[filter] hover:brightness-110"
+            >
+              Yes, clear all
+            </button>
+          </div>
+        </div>
+      ) : null}
 
       <OpeningNote
         key={nightKey}
@@ -327,6 +381,7 @@ export function OpenerBoard({
                   leaving={lingering.has(row.id)}
                   onTick={() => tick(row, true)}
                   onOpen={() => setEditing(row)}
+                  onDelete={laptop ? () => remove(row) : undefined}
                 />
               ))}
             </ul>
@@ -352,6 +407,7 @@ export function OpenerBoard({
                     row={row}
                     onUndo={() => tick(row, false)}
                     onOpen={() => setEditing(row)}
+                    onDelete={laptop ? () => remove(row) : undefined}
                   />
                 ))}
               </ul>
@@ -440,11 +496,14 @@ function OpenerItem({
   leaving,
   onTick,
   onOpen,
+  onDelete,
 }: {
   row: OpenerRow;
   leaving: boolean;
   onTick: () => void;
   onOpen: () => void;
+  /** Laptop only. */
+  onDelete?: () => void;
 }) {
   return (
     <li
@@ -490,7 +549,60 @@ function OpenerItem({
         </span>
         <VanTags van={row.van} route={row.route} />
       </button>
+      {onDelete ? <DeleteRow name={row.fullName} onDelete={onDelete} /> : null}
     </li>
+  );
+}
+
+/**
+ * The laptop's delete, on the row itself: a bin, then Are you sure in its
+ * place. The second tap is the one that removes him.
+ */
+function DeleteRow({ name, onDelete }: { name: string; onDelete: () => void }) {
+  const [asking, setAsking] = useState(false);
+  if (asking) {
+    return (
+      <span className="my-auto mr-2 flex shrink-0 items-center gap-1.5">
+        <span className="text-[12px] font-semibold text-overdue">Sure?</span>
+        <button
+          type="button"
+          onClick={onDelete}
+          aria-label={`Yes, delete ${name}`}
+          className="min-h-9 rounded-lg bg-overdue px-2.5 text-[13px] font-bold text-ink-inverse hover:brightness-110"
+        >
+          Delete
+        </button>
+        <button
+          type="button"
+          onClick={() => setAsking(false)}
+          className="min-h-9 rounded-lg border border-line-strong bg-surface px-2.5 text-[13px] font-semibold text-ink-muted hover:text-ink"
+        >
+          No
+        </button>
+      </span>
+    );
+  }
+  return (
+    <button
+      type="button"
+      onClick={() => setAsking(true)}
+      aria-label={`Delete ${name}`}
+      title="Delete"
+      className="my-auto mr-2 grid size-9 shrink-0 place-items-center rounded-lg text-ink-faint transition-colors hover:bg-overdue-soft hover:text-overdue"
+    >
+      <svg
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        className="size-[18px]"
+        aria-hidden="true"
+      >
+        <path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" />
+      </svg>
+    </button>
   );
 }
 
@@ -499,10 +611,13 @@ function LaunchedItem({
   row,
   onUndo,
   onOpen,
+  onDelete,
 }: {
   row: OpenerRow;
   onUndo: () => void;
   onOpen: () => void;
+  /** Laptop only. */
+  onDelete?: () => void;
 }) {
   return (
     <li className="flex items-stretch">
@@ -534,6 +649,7 @@ function LaunchedItem({
       >
         Undo
       </button>
+      {onDelete ? <DeleteRow name={row.fullName} onDelete={onDelete} /> : null}
     </li>
   );
 }

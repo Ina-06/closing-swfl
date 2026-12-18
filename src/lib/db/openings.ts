@@ -258,6 +258,20 @@ export async function removeOpenerRow(nightKey: string, rowId: string) {
   await deleteDoc(doc(rowsCollection(nightKey), rowId));
 }
 
+/**
+ * Every name off the list at once — the laptop's Clear list, after it asks.
+ * The note at the top (cycle times, spare vans) stays.
+ */
+export async function clearOpenerRows(nightKey: string, rows: OpenerRow[]) {
+  for (let start = 0; start < rows.length; start += 400) {
+    const batch = writeBatch(getDb());
+    for (const row of rows.slice(start, start + 400)) {
+      batch.delete(doc(rowsCollection(nightKey), row.id));
+    }
+    await batch.commit();
+  }
+}
+
 export async function saveOpening(
   nightKey: string,
   opening: Opening,
