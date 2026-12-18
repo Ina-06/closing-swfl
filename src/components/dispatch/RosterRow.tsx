@@ -156,11 +156,18 @@ export function RosterRow({
             className="tnum w-28 shrink-0 rounded-md border border-line bg-surface px-2 py-1 font-mono text-[12px] text-ink outline-none transition-colors placeholder:text-ink-faint focus:border-brand"
           />
         )}
-        {draft.route ? (
-          <span className="tnum shrink-0 rounded-md border border-brand-line bg-brand-soft px-1.5 py-0.5 font-mono text-[11px] font-semibold text-brand">
-            {draft.route}
-          </span>
-        ) : null}
+        {/* Editable: a BUD or TRN who takes a route is given its number here. */}
+        <input
+          value={draft.route}
+          onChange={(event) =>
+            onChange({ ...draft, route: event.target.value.toUpperCase() })
+          }
+          aria-label={`Route for ${draft.name || `driver ${index + 1}`}`}
+          placeholder="Route"
+          spellCheck={false}
+          autoComplete="off"
+          className="tnum w-[4.5rem] shrink-0 rounded-md border border-brand-line bg-brand-soft px-1.5 py-1 font-mono text-[12px] font-semibold text-brand outline-none transition-colors placeholder:font-sans placeholder:font-medium placeholder:text-brand/50 focus:border-brand focus:bg-surface"
+        />
         {unmatched ? (
           <>
             {suggestion ? (
