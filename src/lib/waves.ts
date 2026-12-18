@@ -321,14 +321,14 @@ export function rosterNotEntered<
 }
 
 /**
- * The dispatch sheet's flags a wave cell stands for. The sheet writes
- * "Trn/Resc" for its trainers, who are on rescues too, so TRN ticks both;
- * "Resc" alone ticks RES; BUD ticks BUD.
+ * The dispatch sheet's flag a wave cell stands for. The sheet writes
+ * "Trn/Resc" for its trainers — that is TRN, and ticks TRN only. A rescuer's
+ * cell says "Resc" (or "RESC") on its own, and ticks RES. BUD ticks BUD.
  */
 export function flagsForWave(
   wave: string | null | undefined,
 ): { trn?: boolean; res?: boolean; bud?: boolean } {
-  if (wave === TRAINER_WAVE) return { trn: true, res: true };
+  if (wave === TRAINER_WAVE) return { trn: true };
   if (wave === RESCUE_WAVE) return { res: true };
   if (wave === BUD_WAVE) return { bud: true };
   return {};
