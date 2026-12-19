@@ -114,7 +114,7 @@ export function TaskSheet({
       <div
         role="dialog"
         aria-modal="true"
-        aria-label={task ? `Edit: ${task.title}` : "Add a job"}
+        aria-label={task ? `Edit: ${task.title}` : "Add a repair"}
         style={panelStyle}
         className="animate-sheet absolute inset-x-0 bottom-0 flex max-h-[90dvh] flex-col overflow-y-auto rounded-t-2xl border-t border-line bg-surface pb-safe"
       >
@@ -127,7 +127,7 @@ export function TaskSheet({
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <h2 className="text-[20px] font-bold leading-tight tracking-tight">
-                {task ? "Edit this job" : "Add a job"}
+                {task ? "Edit this repair" : "Add a repair"}
               </h2>
               {/* Where it came from, on the one screen where somebody is about
                   to change what it says. A job posted by End Day is a line off

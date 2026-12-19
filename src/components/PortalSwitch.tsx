@@ -39,7 +39,7 @@ import { useAuth } from "@/lib/auth/AuthProvider";
 const DOORS = {
   repairs: {
     href: "/repairs",
-    label: "Repairs",
+    label: "Fleet",
     /* Orange, the repairs portal's own colour, so the pill looks like where it
        goes rather than like the screen it is sitting on. */
     tone: "border-caution-line bg-caution-soft text-caution",

@@ -12,11 +12,13 @@ import { useAddJob } from "@/components/repairs/AddJob";
 import { AvailableList, splitFleet } from "@/components/repairs/Fleet";
 import { TaskSheet } from "@/components/repairs/TaskSheet";
 import { VansDatabase } from "@/components/repairs/VansDatabase";
+import { VanStatusList } from "@/components/repairs/VanStatusList";
+import { Segmented } from "@/components/ui/Segmented";
 import { Inventory } from "@/components/repairs/Inventory";
 import { isLow, useInventory } from "@/lib/db/inventory";
 import { useAuth } from "@/lib/auth/AuthProvider";
 import { useAvailable } from "@/lib/db/fleet";
-import { useVans } from "@/lib/db/vans";
+import { useVans, vanStatusOf } from "@/lib/db/vans";
 import { useFinePointer } from "@/lib/pointer";
 import { findVan } from "@/lib/vans";
 import { ErrorNote, SoftWarning } from "@/components/ui/Field";
@@ -114,7 +116,7 @@ function matches(task: RepairTask, words: string[]): boolean {
 const LINGER_MS = 2200;
 
 /** The board's three views, one tab each — on a phone and a laptop alike. */
-type View = "jobs" | "available" | "vans" | "inventory";
+type View = "jobs" | "available" | "vans" | "status" | "inventory";
 
 /**
  * What a job card can say about its van.
@@ -340,6 +342,11 @@ export function RepairsBoard({ uid }: { uid: string }) {
         // Vans with us — the same number the database tab shows; returned
         // vans are counted there on their own.
         vans={vanDb.loading ? null : vanDb.vans.filter((van) => van.active).length}
+        issues={
+          vanDb.loading
+            ? null
+            : vanDb.vans.filter((van) => vanStatusOf(van) === "issue").length
+        }
         inventory={
           inventory.loading
             ? null
@@ -385,6 +392,25 @@ export function RepairsBoard({ uid }: { uid: string }) {
             loading={vanDb.loading}
             canManage={canManage}
             canManageQr={canManageQr}
+            uid={uid}
+            onError={setFailure}
+          />
+        </>
+      ) : null}
+
+      {view === "status" ? (
+        <>
+          {vanDb.error ? (
+            <ErrorNote>
+              Could not read the vans database: {vanDb.error}. If this says
+              permission denied, the Firestore rules may not be published
+              yet.
+            </ErrorNote>
+          ) : null}
+          <VanStatusList
+            vans={vanDb.vans}
+            loading={vanDb.loading}
+            canEdit={canManage}
             uid={uid}
             onError={setFailure}
           />
@@ -444,69 +470,41 @@ export function RepairsBoard({ uid }: { uid: string }) {
               counts fit a 390px screen, but "Archive · 128" late in the year does
               not, and a tab row that reflows to two lines moves the list under
               the thumb that was reaching for it. */}
-          <div
+          <Segmented
             role="tablist"
-            aria-label="Which jobs to show"
-            className="flex min-w-0 flex-1 gap-1 overflow-x-auto [scrollbar-width:none]"
-          >
-            {SHELVES.map((option) => {
-              const active = shelf === option.key;
-              return (
-                <button
-                  key={option.key}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => setShelf(option.key)}
-                  className={`flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg border px-3.5 text-[13px] font-semibold transition-colors ${
-                    active
-                      ? "border-caution-line bg-caution-soft text-caution"
-                      : "border-line bg-surface text-ink-muted active:brightness-[0.97]"
-                  }`}
-                >
-                  {option.label}
-                  <span
-                    className={`tnum font-mono text-[12px] font-bold ${
-                      active ? "text-caution" : "text-ink-faint"
-                    }`}
-                  >
-                    {loading ? "" : lists[option.key].length}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
+            ariaLabel="Which repairs to show"
+            tone="caution"
+            size="compact"
+            scroll
+            className="min-w-0 flex-initial"
+            value={shelf}
+            onChange={setShelf}
+            options={SHELVES.map((option) => ({
+              key: option.key,
+              label: option.label,
+              count: loading ? "" : lists[option.key].length,
+            }))}
+          />
+          <div className="flex-1" />
 
           {/* A segmented pair rather than a dropdown. Two options is not a menu,
               and a native select on a phone opens a wheel for a choice that
               should cost one tap. Never scrolls away with the tabs — the whole
               point of it is that it applies to whichever one is showing. */}
-          <div
-            role="group"
-            aria-label="Sort the board"
-            className="flex shrink-0 rounded-lg border border-line bg-surface p-0.5"
-          >
-            {SORTS.map((option) => {
-              const active = sort === option.key;
-              return (
-                <button
-                  key={option.key}
-                  type="button"
-                  aria-pressed={active}
-                  title={option.hint}
-                  onClick={() => setSort(option.key)}
-                  className={`min-h-10 rounded-md px-2.5 text-[12px] font-semibold transition-colors ${
-                    active
-                      ? "bg-caution-soft text-caution"
-                      : "text-ink-muted active:brightness-[0.97]"
-                  }`}
-                >
-                  {option.label}
-                  <span className="sr-only"> — {option.hint}</span>
-                </button>
-              );
-            })}
-          </div>
+          <Segmented
+            ariaLabel="Sort the board"
+            tone="caution"
+            size="compact"
+            className="shrink-0"
+            value={sort}
+            onChange={setSort}
+            options={SORTS.map((option) => ({
+              key: option.key,
+              label: option.label,
+              title: option.hint,
+              ariaLabel: `${option.label} — ${option.hint}`,
+            }))}
+          />
         </div>
 
         {loading ? (
@@ -541,7 +539,7 @@ export function RepairsBoard({ uid }: { uid: string }) {
                     run("That change", editRepair(task.id, title, uid))
                   }
                   onRemove={() =>
-                    run("Removing that job", removeRepair(task.id))
+                    run("Removing that repair", removeRepair(task.id))
                   }
                 />
               </li>
@@ -553,7 +551,7 @@ export function RepairsBoard({ uid }: { uid: string }) {
           Van issues land here on their own when the closer ends the night. A job
           stays on this list until somebody ticks it off, then sits under Done for{" "}
           {ARCHIVE_AFTER_DAYS} days before it moves to the archive.
-          {inline ? " Click a job's words to change them; click away to save." : ""}
+          {inline ? " Click a repair's words to change them; click away to save." : ""}
         </p>
       </div>
 
@@ -571,7 +569,7 @@ export function RepairsBoard({ uid }: { uid: string }) {
             if (sheet === "new") {
               // Back to the jobs, so the one just typed is seen landing.
               setView("jobs");
-              run("That job", addRepair(manualRepair(title), uid));
+              run("That repair", addRepair(manualRepair(title), uid));
             } else {
               run("That change", editRepair(sheet.id, title, uid));
             }
@@ -581,7 +579,7 @@ export function RepairsBoard({ uid }: { uid: string }) {
               ? undefined
               : () => {
                   setEditing(null);
-                  run("Removing that job", removeRepair(sheet.id));
+                  run("Removing that repair", removeRepair(sheet.id));
                 }
           }
         />
@@ -729,7 +727,7 @@ function TaskRow({
             type="button"
             onClick={() => setConfirming(true)}
             aria-label={`Remove: ${task.title}`}
-            title="Remove this job — only for something typed by mistake"
+            title="Remove this repair — only for something typed by mistake"
             className="grid w-10 shrink-0 place-items-center text-ink-faint opacity-40 transition-[opacity,color,background-color] hover:bg-overdue-soft hover:text-overdue group-hover:opacity-100 focus-visible:opacity-100"
           >
             <svg
@@ -999,6 +997,7 @@ function ViewSwitch({
   jobs,
   available,
   vans,
+  issues,
   inventory,
 }: {
   view: View;
@@ -1006,6 +1005,8 @@ function ViewSwitch({
   jobs: number | null;
   available: number | null;
   vans: number | null;
+  /** Vans with us marked "Yes, (van issue)". */
+  issues: number | null;
   /** Already worded — "3 low" or "12 items". */
   inventory: string | null;
 }) {
@@ -1017,8 +1018,8 @@ function ViewSwitch({
   }[] = [
     {
       key: "jobs",
-      label: "Jobs",
-      short: "Jobs",
+      label: "Repairs",
+      short: "Repairs",
       count: jobs === null ? null : `${jobs} to do`,
     },
     {
@@ -1034,6 +1035,15 @@ function ViewSwitch({
       count: vans === null ? null : `${vans} ${vans === 1 ? "van" : "vans"}`,
     },
     {
+      key: "status",
+      label: "Status",
+      short: "Status",
+      count:
+        issues === null || vans === null
+          ? null
+          : `${issues} ${issues === 1 ? "issue" : "issues"}`,
+    },
+    {
       key: "inventory",
       label: "MT Inventory",
       short: "MT Inv.",
@@ -1042,43 +1052,28 @@ function ViewSwitch({
   ];
 
   return (
-    <div
+    <Segmented
       role="tablist"
-      aria-label="Jobs, available vans and fuel cards, the vans database, or the MT inventory"
-      className="grid grid-cols-4 gap-1 rounded-xl border border-line bg-surface p-1"
-    >
-      {options.map((option) => {
-        const active = view === option.key;
-        return (
-          <button
-            key={option.key}
-            type="button"
-            role="tab"
-            aria-selected={active}
-            aria-label={option.label}
-            onClick={() => onChange(option.key)}
-            className={`flex min-h-11 flex-col items-center justify-center rounded-lg px-1 leading-none transition-colors md:min-h-12 ${
-              active
-                ? "bg-caution-soft text-caution"
-                : "text-ink-muted hover:bg-sunken/60 active:bg-sunken"
-            }`}
-          >
-            {/* The full name wherever it fits; a phone gets the short one. */}
-            <span className="text-[13px] font-semibold md:text-[14px]">
-              <span className="md:hidden">{option.short}</span>
-              <span className="hidden md:inline">{option.label}</span>
-            </span>
-            <span
-              className={`tnum mt-1 font-mono text-[11px] font-bold ${
-                active ? "text-caution" : "text-ink-faint"
-              }`}
-            >
-              {option.count ?? " "}
-            </span>
-          </button>
-        );
-      })}
-    </div>
+      ariaLabel="Repairs, available vans and fuel cards, the vans database, van status, or the MT inventory"
+      tone="caution"
+      size="lg"
+      fill
+      stacked
+      value={view}
+      onChange={onChange}
+      options={options.map((option) => ({
+        key: option.key,
+        ariaLabel: option.label,
+        // The full name wherever it fits; a phone gets the short one.
+        label: (
+          <>
+            <span className="md:hidden">{option.short}</span>
+            <span className="hidden md:inline">{option.label}</span>
+          </>
+        ),
+        count: option.count ?? "\u00a0",
+      }))}
+    />
   );
 }
 
@@ -1123,7 +1118,7 @@ function Search({
         enterKeyHint="search"
         autoComplete="off"
         spellCheck={false}
-        placeholder="Search jobs, vans or drivers"
+        placeholder="Search repairs, vans or drivers"
         className="min-h-12 w-full rounded-xl border border-line-strong bg-surface pl-10 pr-11 text-[16px] text-ink outline-none transition-colors placeholder:text-ink-faint focus:border-caution [&::-webkit-search-cancel-button]:appearance-none"
       />
       {value ? (
@@ -1222,11 +1217,11 @@ function Empty({ shelf }: { shelf: Shelf }) {
     todo: {
       title: "Nothing outstanding",
       blurb:
-        "Every van is signed off. Jobs appear here on their own when the closer ends the night with something written against a van.",
+        "Every van is signed off. Repairs appear here on their own when the closer ends the night with something written against a van.",
     },
     done: {
       title: "Nothing ticked off yet",
-      blurb: `Jobs land here when somebody ticks them off, and stay for ${ARCHIVE_AFTER_DAYS} days before moving to the archive.`,
+      blurb: `Repairs land here when somebody ticks them off, and stay for ${ARCHIVE_AFTER_DAYS} days before moving to the archive.`,
     },
     archived: {
       title: "The archive is empty",

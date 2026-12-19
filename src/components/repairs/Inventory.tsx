@@ -160,7 +160,7 @@ export function Inventory({
           {full
             ? "Nothing in the inventory yet. Press + Item to add the first one — its name, how many are on site, and the minimum there should be."
             : canCount
-              ? "Nothing in the inventory yet. Items are added from the Repairs side."
+              ? "Nothing in the inventory yet. Items are added from the Fleet side."
               : "Nothing in the inventory yet."}
         </p>
       ) : showing.length === 0 ? (

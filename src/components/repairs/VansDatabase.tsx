@@ -1,6 +1,7 @@
 "use client";
 
 import { SearchClear } from "@/components/ui/SearchClear";
+import { Segmented, type SegmentTone } from "@/components/ui/Segmented";
 import { useCallback, useMemo, useState } from "react";
 import { addVan, editVan, removeVan, vanStatusOf, type VanFields, type VanStatus } from "@/lib/db/vans";
 import { removeVanQr, uploadVanQr } from "@/lib/db/vanQr";
@@ -387,7 +388,7 @@ export function VansDatabase({
         <p className="rounded-xl border border-dashed border-line-strong bg-surface/60 px-5 py-12 text-center text-[13px] leading-relaxed text-ink-faint">
           {canManage
             ? "No vans in the database yet. Add each one above once — its VIN, vendor and vendor number then show on every job for that van, and its registration date sets off the renewal reminders."
-            : "No vans in the database yet. They are added from the Repairs login."}
+            : "No vans in the database yet. They are added from the Fleet login."}
         </p>
       ) : showingCount === 0 ? (
         <p className="rounded-xl border border-dashed border-line-strong bg-surface/60 px-5 py-12 text-center text-[13px] text-ink-faint">
@@ -640,10 +641,10 @@ function VanRow({
   );
 }
 
-type StatusFilter = "all" | "yes" | "issue" | "no";
+export type StatusFilter = "all" | "yes" | "issue" | "no";
 
 /** All / Yes / Issue / No over "With us". One is always on. */
-function StatusFilterGroup({
+export function StatusFilterGroup({
   value,
   counts,
   onChange,
@@ -659,34 +660,23 @@ function StatusFilterGroup({
     { value: "no", label: "No", hint: "Returned vans" },
   ];
   return (
-    <div
-      role="group"
-      aria-label="Filter by with us"
-      className="inline-flex min-h-9 items-stretch overflow-hidden rounded-full border border-line-strong bg-surface"
-    >
-      <span className="flex items-center pl-3 pr-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-ink-faint">
+    <div className="flex items-center gap-2">
+      <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-ink-faint">
         With us
       </span>
-      {options.map((option) => {
-        const on = value === option.value;
-        return (
-          <button
-            key={option.value}
-            type="button"
-            aria-pressed={on}
-            aria-label={`${option.hint}: ${counts[option.value]}`}
-            onClick={() => onChange(option.value)}
-            className={`inline-flex min-h-9 items-center gap-1.5 border-l border-line px-3 text-[12px] font-semibold transition-colors focus-visible:relative focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink ${
-              on ? "bg-ink text-ink-inverse" : "text-ink-muted hover:bg-sunken hover:text-ink"
-            }`}
-          >
-            {option.label}
-            <span className={`tnum font-mono ${on ? "text-ink-inverse/80" : "text-ink-faint"}`}>
-              {counts[option.value]}
-            </span>
-          </button>
-        );
-      })}
+      <Segmented
+        ariaLabel="Filter by with us"
+        tone="ink"
+        size="sm"
+        value={value}
+        onChange={onChange}
+        options={options.map((option) => ({
+          key: option.value,
+          label: option.label,
+          count: counts[option.value],
+          ariaLabel: `${option.hint}: ${counts[option.value]}`,
+        }))}
+      />
     </div>
   );
 }
@@ -723,7 +713,7 @@ function FilterChip({
 }
 
 /** A van's With us answer, read-only on the row: green Yes, amber "Yes, issue", grey No. */
-function StatusChip({ van }: { van: VanRecord }) {
+export function StatusChip({ van }: { van: VanRecord }) {
   const status = vanStatusOf(van);
   const look =
     status === "yes"
@@ -748,14 +738,14 @@ function StatusChip({ van }: { van: VanRecord }) {
   );
 }
 
-type StatusChoice = "yes" | "issue" | "no";
+export type StatusChoice = "yes" | "issue" | "no";
 
 /**
  * Yes | Yes, (van issue) | No, in the van's Edit form. "Yes, (van issue)"
  * opens a box for what is wrong; the van then stays with us but the opener
  * cannot give it out until it is back to Yes.
  */
-function StatusPicker({
+export function StatusPicker({
   idPrefix,
   van,
   choice,
@@ -773,18 +763,10 @@ function StatusPicker({
   onChoice: (choice: StatusChoice) => void;
   onIssue: (issue: string) => void;
 }) {
-  const options: { value: StatusChoice; label: string; on: string }[] = [
-    {
-      value: "yes",
-      label: "Yes",
-      on: "bg-arrived-soft text-arrived shadow-[inset_0_0_0_1px_var(--color-arrived-line)]",
-    },
-    {
-      value: "issue",
-      label: "Yes, (van issue)",
-      on: "bg-caution-soft text-caution shadow-[inset_0_0_0_1px_var(--color-caution-line)]",
-    },
-    { value: "no", label: "No", on: "bg-sunken text-ink shadow-[inset_0_0_0_1px_var(--color-line-strong)]" },
+  const options: { value: StatusChoice; label: string; tone: SegmentTone }[] = [
+    { value: "yes", label: "Yes", tone: "arrived" },
+    { value: "issue", label: "Yes, (van issue)", tone: "caution" },
+    { value: "no", label: "No", tone: "neutral" },
   ];
   return (
     <div className="flex w-full flex-col items-stretch gap-2 md:w-auto md:items-end">
@@ -792,30 +774,19 @@ function StatusPicker({
         <span id={`${idPrefix}-status-label`} className="text-[11px] font-semibold uppercase tracking-[0.08em] text-ink-faint">
           With us
         </span>
-        <div
-          role="radiogroup"
-          aria-labelledby={`${idPrefix}-status-label`}
-          aria-label={`Is ${van || "this van"} with us?`}
-          className="inline-flex overflow-hidden rounded-lg border border-line-strong bg-surface"
-        >
-          {options.map((option, index) => {
-            const on = choice === option.value;
-            return (
-              <button
-                key={option.value}
-                type="button"
-                role="radio"
-                aria-checked={on}
-                onClick={() => onChoice(option.value)}
-                className={`min-h-10 px-3 text-[13px] font-bold transition-colors focus-visible:relative focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ink ${
-                  index > 0 ? "border-l border-line-strong" : ""
-                } ${on ? option.on : "text-ink-faint hover:bg-sunken hover:text-ink"}`}
-              >
-                {option.label}
-              </button>
-            );
-          })}
-        </div>
+        <Segmented
+          ariaLabelledBy={`${idPrefix}-status-label`}
+          ariaLabel={`Is ${van || "this van"} with us?`}
+          size="md"
+          className="font-bold"
+          value={choice}
+          onChange={onChoice}
+          options={options.map((option) => ({
+            key: option.value,
+            label: option.label,
+            tone: option.tone,
+          }))}
+        />
       </div>
       {choice === "issue" ? (
         <div className="w-full md:w-[26rem]">

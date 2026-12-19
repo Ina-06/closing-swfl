@@ -1,6 +1,7 @@
 "use client";
 
 import { SearchClear } from "@/components/ui/SearchClear";
+import { Segmented } from "@/components/ui/Segmented";
 import { useMemo, useState } from "react";
 import { BroadcastNote } from "@/components/BroadcastNote";
 import { Button } from "@/components/ui/Button";
@@ -54,7 +55,7 @@ export function TonightBoard({
    * most of the afternoon everybody is still in the list above it.
    */
   const [query, setQuery] = useState("");
-  const [sort, setSort] = useState<SheetSort>("eta");
+  const [sort, setSort] = useState<SheetSort>("wave");
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
 
   const waitingAll = rosterNotEntered(session.roster, entries);
@@ -161,30 +162,11 @@ export function TonightBoard({
             />
             <SearchClear show={query !== ""} onClear={() => setQuery("")} />
           </div>
-          <div
-            role="radiogroup"
-            aria-label="Sort by"
-            className="flex flex-wrap items-center gap-1.5"
-          >
+          <div className="flex flex-wrap items-center gap-1.5">
             <span className="mr-1 text-[11px] font-semibold uppercase tracking-[0.1em] text-ink-faint">
               Sort
             </span>
-            {SHEET_SORTS.map((option) => (
-              <button
-                key={option.key}
-                type="button"
-                role="radio"
-                aria-checked={sort === option.key}
-                onClick={() => setSort(option.key)}
-                className={`min-h-8 rounded-full border px-3 text-[12px] font-semibold transition-colors ${
-                  sort === option.key
-                    ? "border-ink bg-ink text-ink-inverse"
-                    : "border-line-strong bg-surface text-ink-muted hover:text-ink"
-                }`}
-              >
-                {option.label}
-              </button>
-            ))}
+            <Segmented ariaLabel="Sort by" tone="ink" size="sm" value={sort} onChange={setSort} options={SHEET_SORTS} />
           </div>
         </div>
       ) : null}

@@ -1,6 +1,7 @@
 "use client";
 
 import { SearchClear } from "@/components/ui/SearchClear";
+import { Segmented } from "@/components/ui/Segmented";
 import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { ErrorNote, Label, SoftWarning, TextArea, TextInput } from "@/components/ui/Field";
@@ -102,8 +103,8 @@ function rowKeys(row: RosterDraft): string[] {
 type ReviewSort = "name" | "wave" | "van" | "unmatched" | "added";
 
 const REVIEW_SORTS: { key: ReviewSort; label: string }[] = [
-  { key: "name", label: "Name" },
   { key: "wave", label: "Wave" },
+  { key: "name", label: "Name" },
   { key: "van", label: "Van" },
   { key: "unmatched", label: "Not matched" },
   { key: "added", label: "As added" },
@@ -304,7 +305,7 @@ export function RosterSetup({
 
   const unmatched = resolved.filter((item) => !item.match);
 
-  const [reviewSort, setReviewSort] = useState<ReviewSort>("name");
+  const [reviewSort, setReviewSort] = useState<ReviewSort>("wave");
   const [reviewQuery, setReviewQuery] = useState("");
   const shown = useMemo(() => {
     const words = reviewQuery.toLowerCase().split(/\s+/).filter(Boolean);
@@ -583,30 +584,20 @@ export function RosterSetup({
             />
             <SearchClear show={reviewQuery !== ""} onClear={() => setReviewQuery("")} />
           </div>
-          <div
-            role="radiogroup"
-            aria-label="Sort the roster by"
-            className="flex flex-wrap items-center gap-1.5"
-          >
+          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
             <span className="mr-1 text-[11px] font-semibold uppercase tracking-[0.1em] text-ink-faint">
               Sort
             </span>
-            {REVIEW_SORTS.map((option) => (
-              <button
-                key={option.key}
-                type="button"
-                role="radio"
-                aria-checked={reviewSort === option.key}
-                onClick={() => setReviewSort(option.key)}
-                className={`min-h-8 rounded-full border px-3 text-[12px] font-semibold transition-colors ${
-                  reviewSort === option.key
-                    ? "border-ink bg-ink text-ink-inverse"
-                    : "border-line-strong bg-surface text-ink-muted hover:text-ink"
-                }`}
-              >
-                {option.label}
-              </button>
-            ))}
+            <Segmented
+              ariaLabel="Sort the roster by"
+              tone="ink"
+              size="sm"
+              scroll
+              className="min-w-0 max-w-full"
+              value={reviewSort}
+              onChange={setReviewSort}
+              options={REVIEW_SORTS}
+            />
           </div>
         </div>
       </header>

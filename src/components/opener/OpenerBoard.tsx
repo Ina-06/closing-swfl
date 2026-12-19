@@ -1,6 +1,7 @@
 "use client";
 
 import { SearchClear } from "@/components/ui/SearchClear";
+import { Segmented } from "@/components/ui/Segmented";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { OpenerAlertSheet } from "@/components/opener/OpenerAlertSheet";
@@ -52,8 +53,8 @@ import type { OpenerRow, WaveTime } from "@/lib/types";
 type SortKey = "name" | "wave" | "van";
 
 const SORTS: { key: SortKey; label: string }[] = [
-  { key: "name", label: "Name" },
   { key: "wave", label: "Wave" },
+  { key: "name", label: "Name" },
   { key: "van", label: "Van" },
 ];
 
@@ -381,30 +382,11 @@ export function OpenerBoard({
         </div>
 
         <div className="flex items-center gap-2">
-        <div
-          role="radiogroup"
-          aria-label="Sort by"
-          className="flex min-w-0 flex-1 items-center gap-1.5"
-        >
+        <div className="flex min-w-0 flex-1 items-center gap-1.5">
           <span className="mr-1 text-[11px] font-semibold uppercase tracking-[0.1em] text-ink-faint">
             Sort
           </span>
-          {SORTS.map((option) => (
-            <button
-              key={option.key}
-              type="button"
-              role="radio"
-              aria-checked={sort === option.key}
-              onClick={() => setSort(option.key)}
-              className={`min-h-9 rounded-full border px-3.5 text-[13px] font-semibold transition-colors ${
-                sort === option.key
-                  ? "border-ink bg-ink text-ink-inverse"
-                  : "border-line-strong bg-surface text-ink-muted hover:text-ink"
-              }`}
-            >
-              {option.label}
-            </button>
-          ))}
+          <Segmented ariaLabel="Sort by" tone="ink" size="sm" value={sort} onChange={setSort} options={SORTS} />
         </div>
           <button
             type="button"

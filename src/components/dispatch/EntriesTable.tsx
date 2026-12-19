@@ -22,9 +22,9 @@ export type SheetSort = "eta" | "name" | "wave" | "returns" | "infractions";
 
 /** The sort chips over dispatch's still-out names and the sheet below them. */
 export const SHEET_SORTS: { key: SheetSort; label: string }[] = [
+  { key: "wave", label: "Wave" },
   { key: "eta", label: "ETA" },
   { key: "name", label: "Name" },
-  { key: "wave", label: "Wave" },
   { key: "returns", label: "Returns" },
   { key: "infractions", label: "Infractions" },
 ];

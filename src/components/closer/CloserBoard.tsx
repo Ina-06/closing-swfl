@@ -1,6 +1,7 @@
 "use client";
 
 import { SearchClear } from "@/components/ui/SearchClear";
+import { Segmented } from "@/components/ui/Segmented";
 import Link from "next/link";
 import { useMemo, useState, useSyncExternalStore } from "react";
 import { AddDriverSheet } from "@/components/closer/AddDriverSheet";
@@ -35,7 +36,7 @@ import { useAuth } from "@/lib/auth/AuthProvider";
 import { etaMinutes, minutesLate, stationNowMinutes } from "@/lib/eta";
 import { pendingNote } from "@/lib/notes";
 import { timeEditFor } from "@/lib/timeEdits";
-import { rosterNotEntered, waveFor } from "@/lib/waves";
+import { rosterNotEntered, waveFor, waveRank } from "@/lib/waves";
 import {
   infractionsByDriver,
   nightTotals,
@@ -61,7 +62,7 @@ import type { Entry, RosterEntry, Session } from "@/lib/types";
  * card is here before the phone is back in a pocket.
  */
 
-type SortKey = "eta" | "name" | "arrival";
+type SortKey = "wave" | "eta" | "name" | "arrival";
 
 /** A driver still out with no time against him, with or without a row. */
 type Delivering =
@@ -69,6 +70,7 @@ type Delivering =
   | { kind: "roster"; key: string; fullName: string; roster: RosterEntry };
 
 const SORTS: { key: SortKey; label: string }[] = [
+  { key: "wave", label: "Wave" },
   { key: "eta", label: "ETA" },
   { key: "name", label: "Name" },
   { key: "arrival", label: "Arrival" },
@@ -149,7 +151,7 @@ export function CloserBoard({
     uid,
     enabled: auth.status === "signedIn" && auth.role === "closer",
   });
-  const [sort, setSort] = useState<SortKey>("eta");
+  const [sort, setSort] = useState<SortKey>("wave");
   /**
    * Narrows what is on screen, never what is counted. End Day, the totals and
    * the headline figures all read the full lists; a search is only a way of
@@ -206,7 +208,13 @@ export function CloserBoard({
   const now = useStationClock();
 
   const { returning, deliveringEntries, inYard, done } = useMemo(() => {
-    const compare = sort === "name" ? byName : byEta;
+    /** By wave, the launch order — TRN, C0, W0, W1 … — then each list's own order. */
+    const rank = (entry: Entry) => waveRank(waveFor(session, entry.driverId));
+    const byWave =
+      (then: (a: Entry, b: Entry) => number) => (a: Entry, b: Entry) =>
+        rank(a) - rank(b) || then(a, b);
+    const compare =
+      sort === "name" ? byName : sort === "wave" ? byWave(byEta) : byEta;
     const out = entries.filter((entry) => entry.status === "enroute");
 
     return {
@@ -235,9 +243,11 @@ export function CloserBoard({
        */
       done: entries
         .filter((entry) => entry.status === "clockedOut")
-        .sort(sort === "name" ? byName : byArrival),
+        .sort(
+          sort === "name" ? byName : sort === "wave" ? byWave(byArrival) : byArrival,
+        ),
     };
-  }, [entries, sort]);
+  }, [entries, sort, session]);
 
   /**
    * Anyone whose night is not finished — out on the road or stood at the van.
@@ -287,8 +297,16 @@ export function CloserBoard({
       ),
     ];
 
-    return rows.sort((a, b) => a.fullName.localeCompare(b.fullName));
-  }, [deliveringEntries, notEntered]);
+    const waveOf = (row: Delivering) =>
+      waveRank(
+        row.kind === "entry" ? waveFor(session, row.entry.driverId) : row.roster.wave,
+      );
+    return rows.sort(
+      (a, b) =>
+        (sort === "wave" ? waveOf(a) - waveOf(b) : 0) ||
+        a.fullName.localeCompare(b.fullName),
+    );
+  }, [deliveringEntries, notEntered, sort, session]);
 
   // Counts everyone expected tonight, including anyone the closer added who was
   // never on the roster at all.
@@ -722,31 +740,19 @@ export function CloserBoard({
             </p>
           ) : null}
 
-          <div className="flex items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
             <h2 className="text-[11px] font-semibold uppercase tracking-[0.1em] text-ink-faint">
               Returning · {shownReturning.length}
             </h2>
-            <div
-              role="group"
-              aria-label="Sort drivers"
-              className="flex rounded-lg border border-line bg-surface p-0.5"
-            >
-              {SORTS.map((option) => (
-                <button
-                  key={option.key}
-                  type="button"
-                  aria-pressed={sort === option.key}
-                  onClick={() => setSort(option.key)}
-                  className={`min-h-11 rounded-md px-3 text-[12px] font-semibold transition-colors ${
-                    sort === option.key
-                      ? "bg-brand text-ink-inverse"
-                      : "text-ink-muted"
-                  }`}
-                >
-                  {option.label}
-                </button>
-              ))}
-            </div>
+            <Segmented
+              ariaLabel="Sort drivers"
+              tone="brand"
+              size="compact"
+              className="shrink-0"
+              value={sort}
+              onChange={setSort}
+              options={SORTS}
+            />
           </div>
 
           {shownReturning.length > 0 ? (

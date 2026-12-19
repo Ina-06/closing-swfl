@@ -7,7 +7,7 @@ import { StationDate } from "@/components/StationDate";
 import { Mark } from "@/components/Wordmark";
 import { AddJobButton, AddJobProvider } from "@/components/repairs/AddJob";
 
-export const metadata = { title: "Repairs — Closing SWFL" };
+export const metadata = { title: "Fleet — Closing SWFL" };
 
 /**
  * Repairs chrome — the one portal with no favourite device.
@@ -50,7 +50,7 @@ export default function RepairsLayout({
               <Mark className="size-7" />
               <span className="leading-none">
                 <span className="block text-[14px] font-bold tracking-tight">
-                  Repairs
+                  Fleet
                 </span>
                 <StationDate className="tnum mt-1 block max-w-[9ch] font-mono text-[10px] text-ink-faint" />
               </span>

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth/AuthProvider";
 import { homeFor, setOpenerDoor } from "@/lib/door";
+import { forgetKey, readSavedKey, saveKey, SAVED_KEY_HOURS } from "@/lib/savedKey";
 import { StationDate } from "@/components/StationDate";
 import { Wordmark } from "@/components/Wordmark";
 import type { Role } from "@/lib/constants";
@@ -16,7 +17,7 @@ const ROLE_LABEL: Record<string, string> = {
   closer: "Closer",
   opener: "Opener",
   hr: "HR",
-  repairs: "Repairs",
+  repairs: "Fleet",
   mt: "MT",
 };
 
@@ -64,7 +65,16 @@ export default function LoginPage() {
   const auth = useAuth();
   const router = useRouter();
 
-  const [key, setKey] = useState("");
+  /** What was typed this visit; null until then, which shows the kept key. */
+  const [typed, setKey] = useState<string | null>(null);
+  const savedKey = useSyncExternalStore(
+    () => () => {},
+    () => readSavedKey(),
+    () => null,
+  );
+  const key = typed ?? savedKey ?? "";
+  /** The key is the one kept from earlier in the shift — see lib/savedKey. */
+  const remembered = typed === null && savedKey !== null;
   /** The station key and a one-time code are different things, so different fields. */
   const [mode, setMode] = useState<"station" | "onetime">("station");
   const [code, setCode] = useState("");
@@ -102,6 +112,7 @@ export default function LoginPage() {
       // remembered — the next person to open this page gets the normal screen.
       if (role !== "onetime") {
         window.localStorage.setItem(LAST_ROLE_KEY, door);
+        saveKey(secret);
       }
       router.replace(homeFor(role));
     } catch (err) {
@@ -190,6 +201,22 @@ export default function LoginPage() {
               >
                 {error}
               </p>
+            ) : remembered ? (
+              <p className="mt-2.5 flex flex-wrap items-center gap-x-1.5 text-[12px] text-ink-faint">
+                <span>Key saved on this device for {SAVED_KEY_HOURS} h.</span>
+                <span>Pick a screen{lastRole ? `, or Enter for ${ROLE_LABEL[lastRole]}` : ""}.</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    forgetKey();
+                    setKey("");
+                    fieldRef.current?.focus();
+                  }}
+                  className="-my-2 min-h-10 rounded-md px-1 font-semibold text-ink-muted underline underline-offset-2 hover:text-ink"
+                >
+                  Forget
+                </button>
+              </p>
             ) : lastRole ? (
               <p className="mt-2.5 text-[12px] text-ink-faint">
                 Enter signs in as {ROLE_LABEL[lastRole]}.
@@ -199,16 +226,16 @@ export default function LoginPage() {
             <div className="mt-5 grid gap-3">
               <RoleButton
                 accent="brand"
-                label="Dispatcher"
-                hint="Roster, ETAs, returns"
-                device="Laptop"
-                pending={pending === "dispatcher"}
+                label="Opener"
+                hint="Morning launch list"
+                device="Phone · Laptop"
+                pending={pending === "opener"}
                 disabled={pending !== null}
-                onClick={() => submit("dispatcher")}
+                onClick={() => submit("opener")}
                 icon={
                   <>
-                    <rect x="3" y="5" width="18" height="12" rx="1.5" />
-                    <path d="M2 20h20" />
+                    <path d="M4 6h11M4 12h11M4 18h7" />
+                    <path d="M16 16.5l2 2 3.5-4" />
                   </>
                 }
               />
@@ -227,28 +254,36 @@ export default function LoginPage() {
                   </>
                 }
               />
-              {/* Straight after the closer, because it is the closer's key and
-                  the closer's phone — the morning half of the same job. Signs
-                  in as the closer and lands on the launch list; see lib/door. */}
               <RoleButton
                 accent="brand"
-                label="Opener"
-                hint="Morning launch list"
-                device="Phone · Laptop"
-                pending={pending === "opener"}
+                label="Dispatcher"
+                hint="Roster, ETAs, returns"
+                device="Laptop"
+                pending={pending === "dispatcher"}
                 disabled={pending !== null}
-                onClick={() => submit("opener")}
+                onClick={() => submit("dispatcher")}
                 icon={
                   <>
-                    <path d="M4 6h11M4 12h11M4 18h7" />
-                    <path d="M16 16.5l2 2 3.5-4" />
+                    <rect x="3" y="5" width="18" height="12" rx="1.5" />
+                    <path d="M2 20h20" />
                   </>
                 }
               />
-              {/* Third and last, because it is the door used least and the one
-                  nobody is standing in a car park to find. Purple for the same
-                  reason the BUD flag is: on this app purple is the clock —
-                  who leaves early, and whose hours were changed. */}
+              <RoleButton
+                accent="caution"
+                label="Fleet"
+                hint="Repairs, van status, spares"
+                device="Either"
+                pending={pending === "repairs"}
+                disabled={pending !== null}
+                onClick={() => submit("repairs")}
+                icon={
+                  <>
+                    <path d="M14.5 5.5a4 4 0 015.2 5.2l-8 8a4 4 0 01-5.2-5.2z" />
+                    <path d="M5.5 15.5l3 3" />
+                  </>
+                }
+              />
               <RoleButton
                 accent="bud"
                 label="HR"
@@ -264,32 +299,6 @@ export default function LoginPage() {
                   </>
                 }
               />
-              {/* Last, and the only door that opens onto no night at all. The
-                  board behind it is a list of vans to fix that outlives every
-                  session — so unlike the three above it, nobody opening this
-                  one is working tonight, and it reads the same at nine in the
-                  morning as it does at midnight.
-
-                  Orange because that is the one accent on the app that is not
-                  already spoken for, and because it is the colour of the work:
-                  everything else here is a sheet, this is a workshop. */}
-              <RoleButton
-                accent="caution"
-                label="Repairs"
-                hint="Van faults to fix, from every night"
-                device="Either"
-                pending={pending === "repairs"}
-                disabled={pending !== null}
-                onClick={() => submit("repairs")}
-                icon={
-                  <>
-                    <path d="M14.5 5.5a4 4 0 015.2 5.2l-8 8a4 4 0 01-5.2-5.2z" />
-                    <path d="M5.5 15.5l3 3" />
-                  </>
-                }
-              />
-              {/* Its own code rather than the station key — the MT team
-                  counts the parts shelf and sees nothing else. */}
               <RoleButton
                 accent="caution"
                 label="MT"

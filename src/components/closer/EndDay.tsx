@@ -298,7 +298,7 @@ export function EndDay({
       })
       .catch(() => {
         setFiled(
-          "The repairs board turned that away. The van issues are still on tonight's sheet — they can be added in Repairs by hand.",
+          "The repairs board turned that away. The van issues are still on tonight's sheet — they can be added in Fleet by hand.",
         );
       });
   }

@@ -55,7 +55,7 @@ export function AddJobButton() {
       <span aria-hidden="true" className="text-[15px] leading-none">
         +
       </span>
-      Add job
+      Repair
     </button>
   );
 }

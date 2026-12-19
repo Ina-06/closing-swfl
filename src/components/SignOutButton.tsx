@@ -4,9 +4,13 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth/AuthProvider";
 
 /**
- * Signing out is intentionally small and out of the way. Nobody should hit it
- * by accident at 10pm with half the wave still out — the session is meant to
- * last the whole night.
+ * Back to the main menu, to pick another screen.
+ *
+ * It signs this session out — each screen is its own sign-in — but the key
+ * stays in the box on the menu for the rest of the shift (lib/savedKey), so
+ * crossing from the opener to the closer is one tap, not a retyped key.
+ * Small and out of the way, still: nobody should hit it by accident at 10pm
+ * with half the wave out.
  */
 export function SignOutButton({ className = "" }: { className?: string }) {
   const { signOut, status } = useAuth();
@@ -21,9 +25,25 @@ export function SignOutButton({ className = "" }: { className?: string }) {
         await signOut();
         router.replace("/");
       }}
-      className={`whitespace-nowrap rounded-md px-2 py-1 text-[12px] font-medium text-ink-faint transition-colors hover:bg-sunken hover:text-ink-muted ${className}`}
+      title="Back to the main menu"
+      className={`flex items-center gap-1 whitespace-nowrap rounded-md px-2 py-1 text-[12px] font-medium text-ink-faint transition-colors hover:bg-sunken hover:text-ink-muted ${className}`}
     >
-      Sign out
+      <svg
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        className="size-3.5 shrink-0"
+        aria-hidden="true"
+      >
+        <rect x="4" y="4" width="6.5" height="6.5" rx="1.5" />
+        <rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5" />
+        <rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5" />
+        <rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5" />
+      </svg>
+      Main menu
     </button>
   );
 }

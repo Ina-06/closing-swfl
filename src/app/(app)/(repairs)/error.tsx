@@ -6,5 +6,5 @@ export default function Error(props: {
   error: Error & { digest?: string };
   reset: () => void;
 }) {
-  return <Crashed {...props} where="the repairs board" />;
+  return <Crashed {...props} where="Fleet" />;
 }

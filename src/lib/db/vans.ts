@@ -210,6 +210,17 @@ export async function editVan(
   });
 }
 
+/** Only Yes / Yes, (van issue) / No — the Status tab's one edit. */
+export async function setVanStatus(id: string, status: VanStatus, updatedBy: string) {
+  const issue = status.active ? status.issue.trim().replace(/\s+/g, " ") : "";
+  await updateDoc(doc(vansCollection(), id), {
+    active: status.active,
+    issue,
+    updatedAt: serverTimestamp(),
+    updatedBy,
+  });
+}
+
 export async function removeVan(id: string) {
   await deleteDoc(doc(vansCollection(), id));
 }
