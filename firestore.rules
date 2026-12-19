@@ -429,15 +429,20 @@ service cloud.firestore {
       function vanFields() {
         return [
           'van', 'vendor', 'vin', 'vendorNumber', 'registrationExpires', 'key',
-          'active', 'createdAt', 'updatedAt', 'updatedBy'
+          'active', 'issue', 'createdAt', 'updatedAt', 'updatedBy'
         ];
       }
 
       // `active` is the with-us / returned switch. A bool when present;
       // absent on older vans, which the app reads as still with us.
+      // `issue` is what is wrong with a van still with us ("" for nothing):
+      // "Yes, (issue)" — kept, but not handed out on the opener's list.
       function activeOk() {
-        return !('active' in request.resource.data)
-               || request.resource.data.active is bool;
+        return (!('active' in request.resource.data)
+                || request.resource.data.active is bool)
+               && (!('issue' in request.resource.data)
+                   || (request.resource.data.issue is string
+                       && request.resource.data.issue.size() <= 200));
       }
 
       // "" or YYYY-MM-DD. Absent on vans added before the field existed.
