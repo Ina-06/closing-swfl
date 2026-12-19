@@ -1,8 +1,8 @@
 "use client";
 
 import { SearchClear } from "@/components/ui/SearchClear";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { addVan, editVan, removeVan, setVanActive, type VanFields } from "@/lib/db/vans";
+import { useCallback, useMemo, useState } from "react";
+import { addVan, editVan, removeVan, vanStatusOf, type VanFields, type VanStatus } from "@/lib/db/vans";
 import { removeVanQr, uploadVanQr } from "@/lib/db/vanQr";
 import { removeAllRegistrations } from "@/lib/db/vanRegistration";
 import { RegIcon, RegistrationModal } from "@/components/repairs/VanRegistration";
@@ -42,9 +42,11 @@ import type { VanRecord } from "@/lib/types";
  * A table on a laptop, because columns are what a table is for. Cards on a
  * phone, because five columns at 390px is a table nobody can read.
  *
- * Each van is either with us or returned. The Repairs login flips it with the
- * Yes / No switch at the end of the row; a returned van is kept for the record
- * only — no reminders, no QR — and sinks, greyed, under Returned vans.
+ * Each van is Yes (with us), "Yes, (issue)" (with us, but something is wrong
+ * with it, so the opener cannot hand it out) or No (returned). The Repairs
+ * login sets it in the van's Edit form; the row shows it as a chip. A returned
+ * van is kept for the record only — no reminders, no QR — and sinks, greyed,
+ * under Returned vans.
  */
 
 const EMPTY: VanFields = {
@@ -120,13 +122,14 @@ export function VansDatabase({
   const closeReg = useCallback(() => setRegId(null), []);
   /** The two quick filters over the vans still with us. */
   const [filter, setFilter] = useState<"missing" | "expiring" | null>(null);
-  /** With us or not: All, Yes (with us) or No (returned). */
+  /** All, Yes (with us, fine), Issue (with us, not to hand out) or No (returned). */
   const [status, setStatus] = useState<StatusFilter>("all");
   /** Vans whose QR is uploading or being removed right now. */
   const [qrBusy, setQrBusy] = useState<ReadonlySet<string>>(new Set());
   /** The vans still with us. A returned van's QR and registration no longer matter. */
   const inService = useMemo(() => vans.filter((van) => van.active), [vans]);
   const returnedCount = vans.length - inService.length;
+  const issueCount = useMemo(() => inService.filter((van) => van.issue).length, [inService]);
   const missingQr = useMemo(() => inService.filter((van) => !van.qrPath).length, [inService]);
   const columns = canManage ? COLUMNS_MANAGED : COLUMNS;
   /** Today at the station, for how close each registration is. */
@@ -171,18 +174,13 @@ export function VansDatabase({
               .filter((van) => expiring.has(van.id))
               .sort((a, b) => a.registrationExpires.localeCompare(b.registrationExpires))
           : vans;
-    const inStatus =
-      status === "yes"
-        ? pool.filter((van) => van.active)
-        : status === "no"
-          ? pool.filter((van) => !van.active)
-          : pool;
+    const inStatus = status === "all" ? pool : pool.filter((van) => vanStatusOf(van) === status);
     const found =
       words.length === 0
         ? inStatus
         : inStatus.filter((van) => {
             const haystack =
-              `${van.van} ${van.key} ${van.vendor} ${van.vin} ${van.vendorNumber} ${registrationLabel(van.registrationExpires)} ${van.qrText ?? ""} ${van.active ? "" : "returned"}`.toLowerCase();
+              `${van.van} ${van.key} ${van.vendor} ${van.vin} ${van.vendorNumber} ${registrationLabel(van.registrationExpires)} ${van.qrText ?? ""} ${van.issue} ${van.active ? "" : "returned"}`.toLowerCase();
             return words.every((word) => haystack.includes(word));
           });
     return {
@@ -323,7 +321,12 @@ export function VansDatabase({
         <div className="-mt-1 flex flex-wrap items-center gap-2">
           <StatusFilterGroup
             value={status}
-            counts={{ all: vans.length, yes: inService.length, no: returnedCount }}
+            counts={{
+              all: vans.length,
+              yes: inService.length - issueCount,
+              issue: issueCount,
+              no: returnedCount,
+            }}
             onChange={setStatus}
           />
           {inService.length > 0 ? (
@@ -394,6 +397,8 @@ export function VansDatabase({
               ? filter
                 ? "Missing doc and Expiring only look at vans with us — switch With us to All or Yes."
                 : "No returned vans."
+              : status === "issue" && !filter
+                ? "No van has an issue right now."
               : filter === "missing"
                 ? "Every van with us has a registration on file."
                 : filter === "expiring"
@@ -435,9 +440,10 @@ export function VansDatabase({
                           ? { van, focus: editing?.qrFirst ?? false }
                           : undefined
                       }
-                      onSubmit={(fields, qr) => {
+                      status={{ active: van.active, issue: van.issue }}
+                      onSubmit={(fields, qr, status) => {
                         setEditing(null);
-                        run("That change", editVan(van.id, fields, uid));
+                        run("That change", editVan(van.id, fields, uid, status));
                         saveQr(van, qr);
                       }}
                       onCancel={closeEditor}
@@ -463,17 +469,7 @@ export function VansDatabase({
                     van={van}
                     today={today}
                     columns={columns}
-                    onActive={
-                      canManage
-                        ? (active) =>
-                            run(
-                              active
-                                ? `Putting ${van.van} back in service`
-                                : `Marking ${van.van} returned`,
-                              setVanActive(van.id, active, uid),
-                            )
-                        : undefined
-                    }
+                    showStatus={canManage}
                     qrBusy={qrBusy.has(van.id)}
                     onView={() => setViewingId(van.id)}
                     onReg={() => setRegId(van.id)}
@@ -511,14 +507,14 @@ function VanRow({
   canManageReg,
   onAddQr,
   onEdit,
-  onActive,
+  showStatus,
 }: {
   van: VanRecord;
   today: string;
   /** The grid this row sits on — one column wider for the Repairs login. */
   columns: string;
-  /** Flips With us / Returned; absent for everyone but the Repairs login. */
-  onActive?: (active: boolean) => void;
+  /** The With us column: the Repairs login's only. */
+  showStatus: boolean;
   /** Its QR is uploading or being removed. */
   qrBusy: boolean;
   onView: () => void;
@@ -530,22 +526,8 @@ function VanRow({
   onAddQr?: () => void;
   onEdit?: () => void;
 }) {
-  /** Greyed, so the eye skips it; the switch and Edit stay full strength. */
+  /** Greyed, so the eye skips it; the chip and Edit stay full strength. */
   const faded = van.active ? "" : "opacity-50";
-  /** Yes or No was pressed and is waiting on "are you sure": the answer it asks to switch to. */
-  const [pending, setPending] = useState<boolean | null>(null);
-  const cancelPending = useCallback(() => setPending(null), []);
-  // Esc backs out, the same as closing a sheet.
-  useEffect(() => {
-    if (pending === null) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") cancelPending();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [pending, cancelPending]);
-  // Switched from another screen while this one was asking: nothing left to ask.
-  const asking = pending !== null && pending !== van.active ? pending : null;
   return (
     <div className={`relative px-3 py-3 ${van.active ? "" : "bg-sunken/40"} ${columns}`}>
       <p className={`tnum pr-16 font-mono text-[16px] font-bold text-ink md:pr-0 md:text-[15px] ${faded}`}>
@@ -639,114 +621,28 @@ function VanRow({
             Edit
           </button>
         </div>
-      ) : onActive ? (
+      ) : showStatus ? (
         <span aria-hidden="true" className="hidden md:block" />
       ) : null}
-      {onActive ? (
+      {showStatus ? (
         <div className="mt-2 flex items-center justify-between gap-3 md:mt-0 md:justify-end">
           <span className="text-[13px] text-ink-faint md:sr-only">With us</span>
-          <ActiveSwitch
-            van={van.van}
-            active={van.active}
-            pending={asking}
-            onChange={setPending}
-          />
+          <StatusChip van={van} />
         </div>
       ) : null}
-      {onActive && asking !== null ? (
-        <ActiveConfirm
-          id={`active-${van.id}`}
-          van={van.van}
-          to={asking}
-          onConfirm={() => {
-            setPending(null);
-            onActive(asking);
-          }}
-          onCancel={cancelPending}
-        />
+      {showStatus && van.issue ? (
+        <p className="mt-1.5 flex items-start gap-1.5 text-[13px] leading-snug text-caution md:col-span-full md:mt-0 md:justify-end">
+          <span className="font-semibold">Issue:</span>
+          <span className="min-w-0 break-words text-ink">{van.issue}</span>
+        </p>
       ) : null}
     </div>
   );
 }
 
-/**
- * "Are you sure?" under the row before a van switches either way — the same
- * two-step as Remove van. It says what the switch does, so it is never a slip.
- * Red for returning a van, green for putting one back with us.
- */
-function ActiveConfirm({
-  id,
-  van,
-  to,
-  onConfirm,
-  onCancel,
-}: {
-  id: string;
-  van: string;
-  /** What it asks to switch to: true is back with us, false is returned. */
-  to: boolean;
-  onConfirm: () => void;
-  onCancel: () => void;
-}) {
-  const copy = to
-    ? {
-        title: "back with us?",
-        body: "It moves back to the vans with us: renewal reminders start again, drivers can pull up its registration, and it can have a QR. You can switch it back to No any time.",
-        keep: "Keep returned",
-        confirm: "Put back with us",
-      }
-    : {
-        title: "as returned?",
-        body: "It moves to Returned vans: no renewal reminders, and drivers can no longer pull up its registration. You can switch it back to Yes any time.",
-        keep: "Keep with us",
-        confirm: "Mark returned",
-      };
-  return (
-    <div
-      role="alertdialog"
-      aria-labelledby={`${id}-title`}
-      aria-describedby={`${id}-body`}
-      className={`mt-2.5 rounded-lg border px-3 py-2.5 md:col-span-full md:mt-1 md:flex md:items-center md:justify-between md:gap-4 ${
-        to ? "border-arrived-line bg-arrived-soft" : "border-overdue-line bg-overdue-soft"
-      }`}
-    >
-      <div className="min-w-0">
-        <p id={`${id}-title`} className="text-[13px] font-bold text-ink">
-          {to ? "Put " : "Mark "}
-          <span className="tnum font-mono">{van}</span> {copy.title}
-        </p>
-        <p id={`${id}-body`} className="mt-0.5 text-[12px] leading-snug text-ink-muted">
-          {copy.body}
-        </p>
-      </div>
-      <div className="mt-2.5 flex shrink-0 gap-2 md:mt-0">
-        <button
-          type="button"
-          onClick={onCancel}
-          className="min-h-10 flex-1 rounded-lg border border-line-strong bg-surface px-3.5 text-[13px] font-semibold text-ink transition-colors hover:bg-sunken md:flex-none"
-        >
-          {copy.keep}
-        </button>
-        <button
-          type="button"
-          autoFocus
-          onClick={onConfirm}
-          className={`min-h-10 flex-1 rounded-lg border bg-surface px-3.5 text-[13px] font-bold transition-colors md:flex-none ${
-            to
-              ? "border-arrived-line text-arrived hover:bg-arrived-soft"
-              : "border-overdue-line text-overdue hover:bg-overdue-soft"
-          }`}
-        >
-          {copy.confirm}
-        </button>
-      </div>
-    </div>
-  );
-}
+type StatusFilter = "all" | "yes" | "issue" | "no";
 
-type StatusFilter = "all" | "yes" | "no";
-
-/** All / Yes / No over "With us": every van, the vans with us, the returned ones. One is always on. */
+/** All / Yes / Issue / No over "With us". One is always on. */
 function StatusFilterGroup({
   value,
   counts,
@@ -758,7 +654,8 @@ function StatusFilterGroup({
 }) {
   const options: { value: StatusFilter; label: string; hint: string }[] = [
     { value: "all", label: "All", hint: "All vans" },
-    { value: "yes", label: "Yes", hint: "Vans with us" },
+    { value: "yes", label: "Yes", hint: "Vans with us and fine" },
+    { value: "issue", label: "Issue", hint: "Vans with us with an issue" },
     { value: "no", label: "No", hint: "Returned vans" },
   ];
   return (
@@ -825,63 +722,127 @@ function FilterChip({
   );
 }
 
-/**
- * Yes / No, side by side. Yes, tinted green, is a van with us; No is a
- * returned van. Two plain buttons rather than a slider, so each answer is
- * written on the thing you press.
- */
-function ActiveSwitch({
-  van,
-  active,
-  pending = null,
-  onChange,
-}: {
-  van: string;
-  active: boolean;
-  /** The answer pressed and waiting on the confirm under the row, if any. */
-  pending?: boolean | null;
-  onChange: (active: boolean) => void;
-}) {
-  const base =
-    "min-h-9 min-w-10 px-2.5 text-[12px] font-bold transition-colors focus-visible:relative focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ink";
-  const pendingYes = pending === true;
-  const pendingNo = pending === false;
+/** A van's With us answer, read-only on the row: green Yes, amber "Yes, issue", grey No. */
+function StatusChip({ van }: { van: VanRecord }) {
+  const status = vanStatusOf(van);
+  const look =
+    status === "yes"
+      ? "border-arrived-line bg-arrived-soft text-arrived"
+      : status === "issue"
+        ? "border-caution-line bg-caution-soft text-caution"
+        : "border-line-strong bg-sunken text-ink-muted";
   return (
-    <div
-      role="group"
-      aria-label={`Is ${van} with us?`}
-      className="inline-flex overflow-hidden rounded-lg border border-line-strong bg-surface"
+    <span
+      title={status === "issue" ? van.issue : undefined}
+      aria-label={
+        status === "yes"
+          ? `${van.van} is with us`
+          : status === "issue"
+            ? `${van.van} is with us, with an issue: ${van.issue}`
+            : `${van.van} was returned`
+      }
+      className={`inline-flex min-h-8 items-center whitespace-nowrap rounded-lg border px-2.5 text-[12px] font-bold ${look}`}
     >
-      <button
-        type="button"
-        aria-pressed={active}
-        aria-expanded={active ? undefined : pendingYes}
-        onClick={() => !active && !pendingYes && onChange(true)}
-        className={`${base} ${
-          active
-            ? "bg-arrived-soft text-arrived shadow-[inset_0_0_0_1px_var(--color-arrived-line)]"
-            : pendingYes
-              ? "bg-arrived-soft text-arrived shadow-[inset_0_0_0_1px_var(--color-arrived-line)]"
-              : "text-ink-faint hover:bg-sunken hover:text-ink"
-        }`}
-      >
-        Yes
-      </button>
-      <button
-        type="button"
-        aria-pressed={!active}
-        aria-expanded={active ? pendingNo : undefined}
-        onClick={() => active && !pendingNo && onChange(false)}
-        className={`${base} border-l border-line-strong ${
-          pendingNo
-            ? "bg-overdue-soft text-overdue shadow-[inset_0_0_0_1px_var(--color-overdue-line)]"
-            : active
-              ? "text-ink-faint hover:bg-sunken hover:text-ink"
-              : "bg-sunken text-ink"
-        }`}
-      >
-        No
-      </button>
+      {status === "yes" ? "Yes" : status === "issue" ? "Yes, issue" : "No"}
+    </span>
+  );
+}
+
+type StatusChoice = "yes" | "issue" | "no";
+
+/**
+ * Yes | Yes, (van issue) | No, in the van's Edit form. "Yes, (van issue)"
+ * opens a box for what is wrong; the van then stays with us but the opener
+ * cannot give it out until it is back to Yes.
+ */
+function StatusPicker({
+  idPrefix,
+  van,
+  choice,
+  issue,
+  wasActive,
+  onChoice,
+  onIssue,
+}: {
+  idPrefix: string;
+  van: string;
+  choice: StatusChoice;
+  issue: string;
+  /** What it was when the form opened, to say what switching to No does. */
+  wasActive: boolean;
+  onChoice: (choice: StatusChoice) => void;
+  onIssue: (issue: string) => void;
+}) {
+  const options: { value: StatusChoice; label: string; on: string }[] = [
+    {
+      value: "yes",
+      label: "Yes",
+      on: "bg-arrived-soft text-arrived shadow-[inset_0_0_0_1px_var(--color-arrived-line)]",
+    },
+    {
+      value: "issue",
+      label: "Yes, (van issue)",
+      on: "bg-caution-soft text-caution shadow-[inset_0_0_0_1px_var(--color-caution-line)]",
+    },
+    { value: "no", label: "No", on: "bg-sunken text-ink shadow-[inset_0_0_0_1px_var(--color-line-strong)]" },
+  ];
+  return (
+    <div className="flex w-full flex-col items-stretch gap-2 md:w-auto md:items-end">
+      <div className="flex items-center justify-between gap-3 md:justify-end">
+        <span id={`${idPrefix}-status-label`} className="text-[11px] font-semibold uppercase tracking-[0.08em] text-ink-faint">
+          With us
+        </span>
+        <div
+          role="radiogroup"
+          aria-labelledby={`${idPrefix}-status-label`}
+          aria-label={`Is ${van || "this van"} with us?`}
+          className="inline-flex overflow-hidden rounded-lg border border-line-strong bg-surface"
+        >
+          {options.map((option, index) => {
+            const on = choice === option.value;
+            return (
+              <button
+                key={option.value}
+                type="button"
+                role="radio"
+                aria-checked={on}
+                onClick={() => onChoice(option.value)}
+                className={`min-h-10 px-3 text-[13px] font-bold transition-colors focus-visible:relative focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ink ${
+                  index > 0 ? "border-l border-line-strong" : ""
+                } ${on ? option.on : "text-ink-faint hover:bg-sunken hover:text-ink"}`}
+              >
+                {option.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+      {choice === "issue" ? (
+        <div className="w-full md:w-[26rem]">
+          <label htmlFor={`${idPrefix}-issue`} className="mb-1 block text-[11px] font-semibold text-caution">
+            What&rsquo;s wrong with the van?
+          </label>
+          <input
+            id={`${idPrefix}-issue`}
+            value={issue}
+            onChange={(event) => onIssue(event.target.value)}
+            maxLength={200}
+            autoFocus
+            autoComplete="off"
+            placeholder="e.g. Check engine light, flat tire"
+            className={`min-h-11 w-full rounded-lg border bg-surface px-3 text-[16px] text-ink outline-none transition-colors placeholder:text-ink-faint focus:border-caution md:text-[14px] ${
+              issue.trim() ? "border-line-strong" : "border-caution-line"
+            }`}
+          />
+          <p className="mt-1 text-[12px] text-ink-muted">
+            It stays with us, but Issam can&rsquo;t give it out on the opening until it&rsquo;s back to Yes.
+          </p>
+        </div>
+      ) : choice === "no" && wasActive ? (
+        <p className="text-[12px] leading-snug text-overdue md:max-w-[26rem] md:text-right">
+          Saving moves it to Returned vans: no renewal reminders, and drivers can no longer pull up its registration.
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -951,6 +912,7 @@ function VanForm({
   onCancel,
   onDelete,
   qr,
+  status: initialStatus,
   resetOnSubmit = false,
 }: {
   idPrefix: string;
@@ -958,7 +920,10 @@ function VanForm({
   submitLabel: string;
   /** The van already answering to this number, which blocks saving. */
   clash: (fields: VanFields) => VanRecord | null;
-  onSubmit: (fields: VanFields, qr: QrDraft) => void;
+  /** The status picked in the form; undefined when the form has no picker (Add). */
+  onSubmit: (fields: VanFields, qr: QrDraft, status?: VanStatus) => void;
+  /** The van's With us as it stands, for the Edit form's Yes | Yes, issue | No. */
+  status?: VanStatus;
   /** Show the QR field for this van, focused when the row was opened by its Add link. */
   qr?: { van: VanRecord; focus: boolean };
   onCancel?: () => void;
@@ -974,15 +939,27 @@ function VanForm({
   });
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [qrDraft, setQrDraft] = useState<QrDraft>(KEEP_QR);
+  const [choice, setChoice] = useState<StatusChoice>(
+    initialStatus ? vanStatusOf(initialStatus) : "yes",
+  );
+  const [issue, setIssue] = useState(initialStatus?.issue ?? "");
   const taken = clash(fields);
-  const ready = fields.van.trim() !== "" && taken === null && !qrDraftBusy(qrDraft);
+  const issueMissing = initialStatus !== undefined && choice === "issue" && issue.trim() === "";
+  const ready =
+    fields.van.trim() !== "" && taken === null && !qrDraftBusy(qrDraft) && !issueMissing;
 
   return (
     <form
       onSubmit={(event) => {
         event.preventDefault();
         if (!ready) return;
-        onSubmit(fields, qrDraft);
+        onSubmit(
+          fields,
+          qrDraft,
+          initialStatus
+            ? { active: choice !== "no", issue: choice === "issue" ? issue.trim() : "" }
+            : undefined,
+        );
         if (resetOnSubmit) {
           setFields(EMPTY);
           // Back to the van number, ready for the next one.
@@ -1047,6 +1024,20 @@ function VanForm({
           </button>
         </div>
       </div>
+
+      {initialStatus ? (
+        <div className="mt-2.5 flex md:justify-end">
+          <StatusPicker
+            idPrefix={idPrefix}
+            van={fields.van.trim()}
+            choice={choice}
+            issue={issue}
+            wasActive={initialStatus.active}
+            onChoice={setChoice}
+            onIssue={setIssue}
+          />
+        </div>
+      ) : null}
 
       {taken ? (
         <p className="mt-2 text-[12px] text-overdue">

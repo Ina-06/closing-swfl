@@ -410,6 +410,12 @@ export type VanRecord = {
    */
   active: boolean;
   /**
+   * What is wrong with a van that is still with us, or "" for nothing. A van
+   * with an issue is "Yes, (issue)": still the station's, but not given out
+   * on the opener's list. Absent on vans written before the field existed.
+   */
+  issue: string;
+  /**
    * The van's QR image in Storage, `vans/{id}/qr.{ext}`, or null for none.
    * Written only by /api/vans/qr — see lib/vanQr.ts.
    */

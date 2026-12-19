@@ -49,6 +49,7 @@ function toVan(data: DocumentData, id: string): VanRecord {
     key: vanKey(van),
     // Only an explicit false is a returned van — see VanRecord.active.
     active: data.active !== false,
+    issue: data.active !== false ? string(data.issue).trim() : "",
     qrPath: typeof data.qrPath === "string" && data.qrPath ? data.qrPath : null,
     qrText: typeof data.qrText === "string" && data.qrText ? data.qrText : null,
     qrUpdatedAt: data.qrUpdatedAt ?? null,
@@ -173,18 +174,37 @@ export async function addVan(fields: VanFields, updatedBy: string) {
   });
 }
 
-export async function editVan(id: string, fields: VanFields, updatedBy: string) {
-  await updateDoc(doc(vansCollection(), id), {
-    ...clean(fields),
-    updatedAt: serverTimestamp(),
-    updatedBy,
-  });
+/**
+ * With us (Yes), with us but not to be given out (Yes, issue), or returned
+ * (No). Set in the Repairs login's Edit form.
+ */
+export type VanStatus = { active: boolean; issue: string };
+
+/** Yes, "Yes, (issue)" or No, for a van. */
+export function vanStatusOf(van: Pick<VanRecord, "active" | "issue">): "yes" | "issue" | "no" {
+  if (!van.active) return "no";
+  return van.issue ? "issue" : "yes";
 }
 
-/** With us, or returned. The Repairs login's switch on each row. */
-export async function setVanActive(id: string, active: boolean, updatedBy: string) {
+/** A van the opener may hand out: with us and nothing wrong with it. */
+export function vanAssignable(van: Pick<VanRecord, "active" | "issue">): boolean {
+  return vanStatusOf(van) === "yes";
+}
+
+export async function editVan(
+  id: string,
+  fields: VanFields,
+  updatedBy: string,
+  status?: VanStatus,
+) {
   await updateDoc(doc(vansCollection(), id), {
-    active,
+    ...clean(fields),
+    ...(status
+      ? {
+          active: status.active,
+          issue: status.active ? status.issue.trim().replace(/\s+/g, " ") : "",
+        }
+      : {}),
     updatedAt: serverTimestamp(),
     updatedBy,
   });

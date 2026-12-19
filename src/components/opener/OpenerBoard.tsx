@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { OpenerAlertSheet } from "@/components/opener/OpenerAlertSheet";
 import { OpenerRowSheet, type OpenerRowDraft } from "@/components/opener/OpenerRowSheet";
+import { VanSelect } from "@/components/opener/VanSelect";
+import { WavePicker } from "@/components/ui/WavePicker";
 import { Button } from "@/components/ui/Button";
 import { ErrorNote } from "@/components/ui/Field";
 import { WaveBubble } from "@/components/ui/WaveBubble";
@@ -24,12 +26,16 @@ import { useAuth } from "@/lib/auth/AuthProvider";
 import { useEntries } from "@/lib/db/entries";
 import { useOpenerVanSync } from "@/lib/db/openerVans";
 import { useTonightSession } from "@/lib/db/sessions";
+import { useVans } from "@/lib/db/vans";
+import { vanOwners, type PickableVan, type VanOwners } from "@/lib/vanChoices";
 import { nameKey } from "@/lib/names";
 import {
   compareVans,
+  normalizeWave,
   parseOpenerPaste,
   TRAINER_WAVE,
   waveRank,
+  type OpenerLine,
 } from "@/lib/waves";
 import { SumPanel } from "@/components/opener/SumPanel";
 import type { OpenerRow, WaveTime } from "@/lib/types";
@@ -118,6 +124,12 @@ export function OpenerBoard({
   });
   const opening = useOpening(nightKey);
   const laptop = useLaptop();
+  /**
+   * The vans database, for the van dropdowns: only Yes vans go out. Null when
+   * it cannot be read, and the dropdowns fall back to typing the van.
+   */
+  const vansDb = useVans();
+  const pickable: PickableVan[] | null = vansDb.error ? null : vansDb.vans;
 
   const [sort, setSort] = useState<SortKey>("wave");
   const [query, setQuery] = useState("");
@@ -175,9 +187,22 @@ export function OpenerBoard({
     );
   }
 
-  async function saveDraft(draft: OpenerRowDraft) {
-    const target = editing;
-    setEditing(null);
+  /** One driver changed in place, on the laptop's row. Saved at once. */
+  function saveRow(row: OpenerRow, change: Partial<OpenerRowDraft>) {
+    const draft: OpenerRowDraft = {
+      wave: row.wave,
+      fullName: row.fullName,
+      van: row.van,
+      route: row.route,
+      ...change,
+    };
+    // A trainer rides in his trainee's van — none of his own.
+    if (draft.wave === TRAINER_WAVE) draft.van = "";
+    void saveDraft(draft, row);
+  }
+
+  async function saveDraft(draft: OpenerRowDraft, target: OpenerRow | "new" | null = editing) {
+    if (target === editing) setEditing(null);
     setError(null);
     try {
       if (target === "new") {
@@ -308,6 +333,8 @@ export function OpenerBoard({
             }
           }}
           existingKeys={new Set(rows.map((row) => row.nameKey))}
+          rows={rows}
+          vans={pickable}
         />
       ) : null}
 
@@ -423,16 +450,28 @@ export function OpenerBoard({
         <>
           {toLaunch.length > 0 ? (
             <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface">
-              {toLaunch.map((row) => (
-                <OpenerItem
-                  key={row.id}
-                  row={row}
-                  leaving={lingering.has(row.id)}
-                  onTick={() => tick(row, true)}
-                  onOpen={() => setEditing(row)}
-                  onDelete={laptop ? () => remove(row) : undefined}
-                />
-              ))}
+              {toLaunch.map((row) =>
+                laptop ? (
+                  <OpenerEditItem
+                    key={row.id}
+                    row={row}
+                    leaving={lingering.has(row.id)}
+                    vans={pickable}
+                    owners={vanOwners(rows, row.id)}
+                    onTick={() => tick(row, true)}
+                    onChange={(change) => saveRow(row, change)}
+                    onDelete={() => remove(row)}
+                  />
+                ) : (
+                  <OpenerItem
+                    key={row.id}
+                    row={row}
+                    leaving={lingering.has(row.id)}
+                    onTick={() => tick(row, true)}
+                    onOpen={() => setEditing(row)}
+                  />
+                ),
+              )}
             </ul>
           ) : words.length > 0 && launched.length === 0 ? (
             <p className="px-1 text-[14px] text-ink-muted">
@@ -520,7 +559,9 @@ export function OpenerBoard({
         <OpenerRowSheet
           key={editing === "new" ? "new" : editing.id}
           row={editing === "new" ? null : editing}
-          onSave={saveDraft}
+          vans={pickable}
+          owners={vanOwners(rows, editing === "new" ? null : editing.id)}
+          onSave={(draft) => void saveDraft(draft)}
           onDelete={
             editing === "new"
               ? undefined
@@ -600,6 +641,203 @@ function OpenerItem({
       </button>
       {onDelete ? <DeleteRow name={row.fullName} onDelete={onDelete} /> : null}
     </li>
+  );
+}
+
+/**
+ * One driver still to launch, on the laptop: every field edited where it
+ * sits, the way a repair job's title is — click, change, and it saves. The
+ * wave and the van are dropdowns, the CX a box, the name a click away from a
+ * box. Nothing to open and nothing to press Save on.
+ */
+function OpenerEditItem({
+  row,
+  leaving,
+  vans,
+  owners,
+  onTick,
+  onChange,
+  onDelete,
+}: {
+  row: OpenerRow;
+  leaving: boolean;
+  vans: readonly PickableVan[] | null;
+  owners: VanOwners;
+  onTick: () => void;
+  onChange: (change: Partial<OpenerRowDraft>) => void;
+  onDelete: () => void;
+}) {
+  const [naming, setNaming] = useState(false);
+  const trainer = row.wave === TRAINER_WAVE;
+  return (
+    <li
+      className={`flex items-center transition-opacity duration-300 ${
+        leaving ? "opacity-50" : ""
+      }`}
+    >
+      <button
+        type="button"
+        onClick={onTick}
+        disabled={leaving}
+        aria-label={`Mark ${row.fullName} launched`}
+        className="grid min-h-14 w-14 shrink-0 place-items-center self-stretch"
+      >
+        <span
+          className={`grid size-7 place-items-center rounded-lg border-2 transition-colors ${
+            leaving
+              ? "border-arrived bg-arrived text-ink-inverse"
+              : "border-line-strong bg-surface"
+          }`}
+        >
+          {leaving ? <TickIcon /> : null}
+        </span>
+      </button>
+      <span className="w-16 shrink-0">
+        <WavePicker
+          wave={row.wave}
+          label={row.fullName}
+          onChange={(wave) => onChange({ wave })}
+        />
+      </span>
+      <span className="min-w-0 flex-1 py-2.5 pr-3">
+        <AlertBubble alert={row.alert} />
+        {naming ? (
+          <InlineText
+            value={row.fullName}
+            label={`Name: ${row.fullName}`}
+            className="text-[16px] font-semibold"
+            onDone={(next) => {
+              setNaming(false);
+              if (next) onChange({ fullName: next });
+            }}
+          />
+        ) : (
+          <button
+            type="button"
+            onClick={() => setNaming(true)}
+            title="Click to change the name"
+            className={`-mx-1.5 block max-w-full break-words rounded-md px-1.5 text-left text-[16px] font-semibold leading-snug transition-colors hover:bg-sunken ${
+              leaving ? "text-ink-muted line-through" : "text-ink"
+            }`}
+          >
+            {row.fullName}
+          </button>
+        )}
+        <Notes notes={row.notes} />
+      </span>
+      <span className="flex shrink-0 items-center gap-2 pr-1">
+        <RouteBox
+          key={row.route}
+          route={row.route}
+          driver={row.fullName}
+          onDone={(route) => onChange({ route })}
+        />
+        {trainer ? (
+          <span className="w-[9.5rem] text-center text-[11px] font-semibold uppercase tracking-wider text-ink-faint">
+            Trainer
+          </span>
+        ) : (
+          <VanSelect
+            value={row.van}
+            vans={vans}
+            owners={owners}
+            driver={row.fullName}
+            variant="tag"
+            onChange={(van) => onChange({ van })}
+          />
+        )}
+      </span>
+      <DeleteRow name={row.fullName} onDelete={onDelete} />
+    </li>
+  );
+}
+
+/**
+ * The CX, as a box that looks like the route tag: type, then Enter or click
+ * away to save it; Esc puts it back.
+ */
+function RouteBox({
+  route,
+  driver,
+  onDone,
+}: {
+  route: string;
+  driver: string;
+  onDone: (route: string) => void;
+}) {
+  const [draft, setDraft] = useState(route);
+  const cancelled = useRef(false);
+  return (
+    <input
+      value={draft}
+      onChange={(event) => setDraft(event.target.value.toUpperCase())}
+      onFocus={() => {
+        cancelled.current = false;
+      }}
+      onBlur={() => {
+        const next = draft.trim().toUpperCase();
+        if (cancelled.current) {
+          setDraft(route);
+          return;
+        }
+        if (next !== route) onDone(next);
+      }}
+      onKeyDown={(event) => {
+        if (event.key === "Enter") event.currentTarget.blur();
+        if (event.key === "Escape") {
+          cancelled.current = true;
+          event.currentTarget.blur();
+        }
+      }}
+      aria-label={`Route for ${driver}`}
+      placeholder="CX"
+      autoComplete="off"
+      spellCheck={false}
+      className="tnum min-h-9 w-[4.75rem] rounded-md border border-brand-line bg-brand-soft px-2 font-mono text-[13px] font-semibold text-brand outline-none transition-colors placeholder:font-sans placeholder:font-medium placeholder:text-brand/45 hover:border-brand focus:border-brand focus:bg-surface"
+    />
+  );
+}
+
+/**
+ * A line of text edited in place, like a repair job's title: opens focused,
+ * saves on Enter or click-away, and Esc leaves it as it was. `onDone` gets the
+ * new words, or null for nothing to save.
+ */
+function InlineText({
+  value,
+  label,
+  className = "",
+  onDone,
+}: {
+  value: string;
+  label: string;
+  className?: string;
+  onDone: (next: string | null) => void;
+}) {
+  const [draft, setDraft] = useState(value);
+  const cancelled = useRef(false);
+  return (
+    <input
+      // Opened by a click on the words, so straight into it.
+      autoFocus
+      value={draft}
+      onChange={(event) => setDraft(event.target.value)}
+      onBlur={() => {
+        const next = draft.replace(/\s+/g, " ").trim();
+        onDone(cancelled.current || next === "" || next === value ? null : next);
+      }}
+      onKeyDown={(event) => {
+        if (event.key === "Enter") event.currentTarget.blur();
+        if (event.key === "Escape") {
+          cancelled.current = true;
+          event.currentTarget.blur();
+        }
+      }}
+      aria-label={label}
+      autoComplete="off"
+      spellCheck={false}
+      className={`-mx-1.5 block w-[calc(100%+0.75rem)] rounded-md border border-brand bg-surface px-1.5 leading-snug text-ink outline-none ${className}`}
+    />
   );
 }
 
@@ -1083,26 +1321,62 @@ function NoteField({
  * Shows exactly what each line became before anything is saved, and says
  * which names are already on the list — pasting the whole sheet again after
  * W1 was added to it adds W1 and nothing else.
+ *
+ * The sheet comes without vans now: each new line has a wave dropdown, a CX
+ * box and a van dropdown to fill in before adding. A van that is in the paste
+ * still comes across, flagged if it should not go out.
  */
 function PastePanel({
   defaultOpen,
   empty,
   existingKeys,
+  rows,
+  vans,
   onAdd,
 }: {
   defaultOpen: boolean;
   empty: boolean;
   existingKeys: ReadonlySet<string>;
-  onAdd: (lines: ReturnType<typeof parseOpenerPaste>) => Promise<number>;
+  /** Who is on the list already, so a van they have is not offered twice. */
+  rows: OpenerRow[];
+  vans: readonly PickableVan[] | null;
+  onAdd: (lines: OpenerLine[]) => Promise<number>;
 }) {
   const [openChoice, setOpenChoice] = useState<boolean | null>(null);
   const [text, setText] = useState("");
   const [saving, setSaving] = useState(false);
   const [done, setDone] = useState<string | null>(null);
+  /** What was changed in the preview, by name — kept while the paste is edited. */
+  const [changes, setChanges] = useState<Record<string, Partial<OpenerLine>>>({});
 
   const open = openChoice ?? (defaultOpen || empty);
-  const parsed = useMemo(() => parseOpenerPaste(text), [text]);
+  const parsed = useMemo(
+    () =>
+      parseOpenerPaste(text).map((line) => {
+        const line2 = { ...line, ...changes[nameKey(line.name)] };
+        return line2.wave === TRAINER_WAVE ? { ...line2, van: "" } : line2;
+      }),
+    [text, changes],
+  );
   const fresh = parsed.filter((line) => !existingKeys.has(nameKey(line.name)));
+
+  /** Everyone's van — on the list and in this paste — with who has it. */
+  const holders = useMemo(
+    () => [
+      ...rows.map((row) => ({ id: row.id, van: row.van, fullName: row.fullName })),
+      ...fresh.map((line) => ({
+        id: `paste:${nameKey(line.name)}`,
+        van: line.van,
+        fullName: line.name,
+      })),
+    ],
+    [rows, fresh],
+  );
+
+  function change(line: OpenerLine, next: Partial<OpenerLine>) {
+    const key = nameKey(line.name);
+    setChanges((was) => ({ ...was, [key]: { ...was[key], ...next } }));
+  }
 
   if (!open) {
     return (
@@ -1124,7 +1398,7 @@ function PastePanel({
         >
           Paste from Excel
         </label>
-        <span className="text-[12px] text-ink-faint">route · wave · name · van · faults</span>
+        <span className="text-[12px] text-ink-faint">route · wave · name · faults (van optional)</span>
       </div>
       <textarea
         id="opener-paste"
@@ -1132,10 +1406,11 @@ function PastePanel({
         onChange={(event) => {
           setText(event.target.value);
           setDone(null);
+          if (!event.target.value.trim()) setChanges({});
         }}
         rows={text ? 6 : 4}
         spellCheck={false}
-        placeholder={"CX61\tW0\tDominic Fantini\tRT.84 (XL)\nTX98\tCycle 0\tEric Bowyer\tBR.23 (XL)"}
+        placeholder={"CX61\tW0\tDominic Fantini\nTX98\tCycle 0\tEric Bowyer"}
         className="w-full rounded-lg border border-line-strong bg-surface px-3 py-2.5 font-mono text-[14px] leading-relaxed text-ink outline-none transition-colors placeholder:text-ink-faint focus:border-brand"
       />
 
@@ -1148,37 +1423,69 @@ function PastePanel({
               ? ` · ${parsed.length - fresh.length} already on the list`
               : ""}
           </p>
-          <ul className="max-h-64 divide-y divide-line overflow-y-auto rounded-lg border border-line">
+          <ul
+            aria-label="What will be added"
+            className="max-h-[28rem] divide-y divide-line overflow-y-auto rounded-lg border border-line"
+          >
             {parsed.map((line) => {
-              const already = existingKeys.has(nameKey(line.name));
+              const key = nameKey(line.name);
+              const already = existingKeys.has(key);
+              if (already) {
+                return (
+                  <li key={key} className="flex items-center gap-3 px-3 py-2 opacity-45">
+                    <span className="w-16 shrink-0">
+                      {line.wave ? <WaveBubble wave={line.wave} /> : null}
+                    </span>
+                    <span className="min-w-0 flex-1 truncate text-[14px] font-medium">{line.name}</span>
+                    <span className="shrink-0 text-[12px] font-semibold text-ink-muted">already on</span>
+                  </li>
+                );
+              }
               return (
-                <li
-                  key={nameKey(line.name)}
-                  className={`flex items-center gap-3 px-3 py-2 ${already ? "opacity-45" : ""}`}
-                >
-                  <span className="w-10 shrink-0">
-                    {line.wave ? (
-                      <WaveBubble wave={line.wave} />
-                    ) : (
-                      <span className="text-[11px] font-semibold text-warn">No wave</span>
-                    )}
+                <li key={key} className="flex items-center gap-3 px-3 py-1.5">
+                  <span className="w-16 shrink-0">
+                    <WavePicker
+                      wave={line.wave}
+                      label={line.name}
+                      onChange={(wave) =>
+                        change(line, { wave: wave ? (normalizeWave(wave) ?? wave) : null })
+                      }
+                    />
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-[14px] font-medium">{line.name}</span>
-                    {!already && line.notes && line.notes.length > 0 ? (
+                    {!line.wave ? (
+                      <span className="block text-[11px] font-semibold text-warn">No wave</span>
+                    ) : null}
+                    {line.notes && line.notes.length > 0 ? (
                       <span className="block truncate text-[12px] text-ink-muted">
                         {line.notes.join(" · ")}
                       </span>
                     ) : null}
                   </span>
-                  <span className="tnum shrink-0 font-mono text-[12px] text-ink-muted">
-                    {already ? "already on" : line.van || "no van"}
-                  </span>
-                  {!already && line.route ? (
-                    <span className="tnum w-16 shrink-0 text-right font-mono text-[12px] font-semibold text-brand">
-                      {line.route}
+                  <input
+                    value={line.route ?? ""}
+                    onChange={(event) => change(line, { route: event.target.value.toUpperCase() })}
+                    aria-label={`Route for ${line.name}`}
+                    placeholder="CX"
+                    autoComplete="off"
+                    spellCheck={false}
+                    className="tnum min-h-9 w-[4.75rem] shrink-0 rounded-md border border-brand-line bg-brand-soft px-2 font-mono text-[13px] font-semibold text-brand outline-none transition-colors placeholder:font-sans placeholder:font-medium placeholder:text-brand/45 hover:border-brand focus:border-brand focus:bg-surface"
+                  />
+                  {line.wave === TRAINER_WAVE ? (
+                    <span className="w-[9.5rem] shrink-0 text-center text-[11px] font-semibold uppercase tracking-wider text-ink-faint">
+                      Trainer
                     </span>
-                  ) : null}
+                  ) : (
+                    <VanSelect
+                      value={line.van}
+                      vans={vans}
+                      owners={vanOwners(holders, `paste:${key}`)}
+                      driver={line.name}
+                      variant="tag"
+                      onChange={(van) => change(line, { van })}
+                    />
+                  )}
                 </li>
               );
             })}
@@ -1198,6 +1505,7 @@ function PastePanel({
             setSaving(false);
             if (added > 0) {
               setText("");
+              setChanges({});
               setDone(`Added ${added} to the list.`);
               setOpenChoice(defaultOpen ? null : false);
             }
@@ -1214,6 +1522,7 @@ function PastePanel({
             variant="ghost"
             onClick={() => {
               setText("");
+              setChanges({});
               setOpenChoice(false);
             }}
           >

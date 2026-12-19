@@ -3,10 +3,12 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/Button";
+import { VanSelect } from "@/components/opener/VanSelect";
 import { WaveBubble } from "@/components/ui/WaveBubble";
 import { lockScroll } from "@/lib/scrollLock";
 import { useViewport } from "@/lib/viewport";
 import { TRAINER_WAVE, WAVE_CHOICES } from "@/lib/waves";
+import type { PickableVan, VanOwners } from "@/lib/vanChoices";
 import type { OpenerRow } from "@/lib/types";
 
 export type OpenerRowDraft = {
@@ -22,16 +24,23 @@ export type OpenerRowDraft = {
  * phone, so it arrives from the same edge on both.
  *
  * Three things: the wave as a row of bubbles to tap (there are five, and a
- * dropdown would be a tap more for each), the name, and the van.
+ * dropdown would be a tap more for each), the name, and the van — a dropdown of
+ * the vans free to give out (see VanSelect).
  */
 export function OpenerRowSheet({
   row,
+  vans,
+  owners,
   onSave,
   onDelete,
   onClose,
 }: {
   /** Null when this is a new driver. */
   row: OpenerRow | null;
+  /** The vans database for the van dropdown; null when it cannot be read. */
+  vans: readonly PickableVan[] | null;
+  /** Who else on the list has each van. */
+  owners: VanOwners;
   onSave: (draft: OpenerRowDraft) => void;
   onDelete?: () => void;
   onClose: () => void;
@@ -192,15 +201,14 @@ export function OpenerRowSheet({
               >
                 Van
               </label>
-              <input
+              <VanSelect
                 id="opener-van"
                 value={van}
-                onChange={(event) => setVan(event.target.value)}
-                autoComplete="off"
-                autoCapitalize="characters"
-                spellCheck={false}
-                placeholder="RT.84 (XL)"
-                className={`${FIELD} tnum font-mono`}
+                vans={vans}
+                owners={owners}
+                driver={fullName.trim()}
+                variant="field"
+                onChange={setVan}
               />
             </>
           )}
