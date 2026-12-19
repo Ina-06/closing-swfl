@@ -130,7 +130,7 @@ export function ArrivalSheet({
    */
   const [pickingClockOut, setPickingClockOut] = useState(false);
   /**
-   * How many times Clock out was pressed on a van nobody ticked. Each press
+   * How many times Clock out was pressed on a van nobody saved. Each press
    * turns the van box red and brings it back on screen; the count is what
    * lets a second press scroll to it again.
    */
@@ -269,7 +269,7 @@ export function ArrivalSheet({
   }
 
   /**
-   * The van has to be ticked as matching the DA's pouch before he goes.
+   * The van has to be saved as matching the DA's pouch before he goes.
    *
    * The opener's van arrives on its own, and a number nobody looked at is how
    * the wrong van ends up on the sheet. A trainer has no van of his own, and a
@@ -280,7 +280,7 @@ export function ArrivalSheet({
     !entry.secondTrip &&
     (entry.van.trim() === "" || entry.vanConfirmed !== entry.van.trim());
 
-  /** Stops a clock-out on an unticked van, and says so at the van. */
+  /** Stops a clock-out on an unsaved van, and says so at the van. */
   function vanBlocks() {
     if (!vanUnconfirmed) return false;
     setVanNags((count) => count + 1);
@@ -716,14 +716,25 @@ function VanPanel({
   /** Put the caret in the van number as this panel appears. See `arrive`. */
   focusVan: boolean;
   /**
-   * Clock out was pressed this many times on an unticked van — 0 once it is
-   * ticked. Above 0 the box goes red, and each new press scrolls back to it.
+   * Clock out was pressed this many times on an unsaved van — 0 once it is
+   * saved. Above 0 the box goes red, and each new press scrolls back to it.
    */
   nags: number;
-  /** The ✓ went in: the red is over until the next unticked Clock out. */
+  /** Save went in: the red is over until the next unsaved Clock out. */
   onConfirmed: () => void;
 }) {
-  const van = useSavedField(entry.van, (value) => onSave({ van: value.trim() }));
+  /**
+   * A van he types himself is his own word for it, so it is saved as checked:
+   * black, and nothing more to press. Only the opener's number, arriving on its
+   * own, waits grey for Save.
+   */
+  const van = useSavedField(entry.van, (value) =>
+    onSave({ van: value.trim(), vanConfirmed: value.trim() }),
+  );
+  /**
+   * What the box held before Clear, for Undo. Null when the button says Clear.
+   */
+  const [cleared, setCleared] = useState<{ van: string } | null>(null);
   const issues = useSavedField(entry.vanIssues, (value) =>
     onSave({ vanIssues: value.trim() }),
   );
@@ -768,7 +779,7 @@ function VanPanel({
     scroller.scrollTop += delta - 8;
   });
 
-  /** Back to the van on every Clock out pressed before it was ticked. */
+  /** Back to the van on every Clock out pressed before it was saved. */
   useEffect(() => {
     if (nags === 0) return;
     panel.current?.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -778,8 +789,16 @@ function VanPanel({
     entry.van.trim() !== "" && entry.vanConfirmed === entry.van.trim();
 
   /**
-   * ✓ — this is the van in the DA's pouch. Saves whatever is in the box with
-   * it, typed or not yet flushed, so the number confirmed is the number saved.
+   * Grey until it is his: the opener's number, not yet saved. Black once
+   * Saved, and black while he is typing one himself — that saves as checked.
+   */
+  const typing = van.value.trim() !== entry.van.trim();
+  const grey = !typing && van.value.trim() !== "" && !confirmed;
+
+  /**
+   * Save — this is the van in the DA's pouch. Saves whatever is in the box
+   * with it, typed or not yet flushed, so the number checked is the number
+   * saved.
    */
   function confirmVan() {
     const typed = van.value.trim();
@@ -789,14 +808,30 @@ function VanPanel({
     }
     van.replace(typed);
     onSave({ van: typed, vanConfirmed: typed });
+    setCleared(null);
     onConfirmed();
   }
 
-  /** ✕ — not his van. Blank, and the caret in the box for the right one. */
+  /**
+   * Clear — not his van. Blank, the caret in the box for the right one, and
+   * the button turns to Undo with what was there kept for it.
+   */
   function clearVan() {
+    setCleared({ van: van.value.trim() });
     van.replace("");
     onSave({ van: "", vanConfirmed: "" });
     number.current?.focus();
+  }
+
+  /**
+   * Undo — the van from before Clear comes back grey, not saved: he cleared
+   * it because he doubted it, so it waits for Save like the opener's number.
+   */
+  function undoClear() {
+    if (!cleared) return;
+    van.replace(cleared.van);
+    onSave({ van: cleared.van, vanConfirmed: "" });
+    setCleared(null);
   }
 
   const box = useRef<HTMLTextAreaElement>(null);
@@ -931,8 +966,8 @@ function VanPanel({
         </p>
       ) : (
         <>
-          {/* Two thirds wide, so it sits over Fuel and Key, with the tick and
-              the cross stacked in the third column over Charger. */}
+          {/* Two thirds wide, so it sits over Fuel and Key, with Save and
+              Clear stacked in the third column over Charger. */}
           <div className="mt-2 grid grid-cols-3 gap-2">
             <div className="col-span-2">
               <label htmlFor="van" className="sr-only">
@@ -965,7 +1000,9 @@ function VanPanel({
                 placeholder="Van number"
                 aria-invalid={nags > 0}
                 aria-describedby={nags > 0 ? "van-nag" : undefined}
-                className={`tnum h-full min-h-[116px] w-full rounded-xl border-2 bg-surface px-3 py-3.5 text-center font-mono text-[26px] font-bold tracking-wide text-ink outline-none transition-colors placeholder:text-[17px] placeholder:font-sans placeholder:font-medium placeholder:tracking-normal placeholder:text-ink-faint ${
+                className={`tnum h-full min-h-[116px] w-full rounded-xl border-2 bg-surface px-3 py-3.5 text-center font-mono text-[26px] font-bold tracking-wide outline-none ${
+                  grey ? "text-ink-faint" : "text-ink"
+                } transition-colors placeholder:text-[17px] placeholder:font-sans placeholder:font-medium placeholder:tracking-normal placeholder:text-ink-faint ${
                   nags > 0
                     ? "border-overdue bg-overdue-soft focus:border-overdue"
                     : confirmed
@@ -974,55 +1011,62 @@ function VanPanel({
                 }`}
               />
             </div>
-            <div className="grid grid-rows-2 gap-2">
+            {/* Save on top and bigger — it is the one he presses on nearly
+                every van. Clear under it, plain, and Undo in its place once
+                pressed. */}
+            <div className="grid grid-rows-[3fr_2fr] gap-2">
               <button
                 type="button"
                 onClick={confirmVan}
-                aria-pressed={confirmed}
+                aria-pressed={confirmed && !typing}
                 aria-label={
-                  confirmed
-                    ? `Van ${entry.van} confirmed`
-                    : "Confirm the van matches the DA's pouch"
+                  confirmed && !typing ? `Van ${entry.van} saved` : "Save the van"
                 }
-                className={`grid min-h-[54px] place-items-center rounded-xl border-2 transition-colors active:brightness-[0.97] ${
-                  confirmed
-                    ? "border-arrived bg-arrived text-ink-inverse"
-                    : nags > 0
-                      ? "border-overdue bg-surface text-overdue"
-                      : "border-arrived-line bg-arrived-soft text-arrived"
+                className={`flex min-h-[64px] items-center justify-center gap-1.5 rounded-xl border-2 text-[18px] font-bold transition-colors active:brightness-[0.97] ${
+                  nags > 0
+                    ? "border-overdue bg-overdue-soft text-overdue"
+                    : "border-arrived-line bg-arrived-soft text-arrived"
                 }`}
               >
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="3"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  className="size-7"
-                  aria-hidden="true"
-                >
-                  <path d="M5 12.5l4.5 4.5L19 7.5" />
-                </svg>
+                {confirmed && !typing ? (
+                  <>
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="3"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      className="size-5"
+                      aria-hidden="true"
+                    >
+                      <path d="M5 12.5l4.5 4.5L19 7.5" />
+                    </svg>
+                    Saved
+                  </>
+                ) : (
+                  "Save"
+                )}
               </button>
-              <button
-                type="button"
-                onClick={clearVan}
-                aria-label="Clear the van number"
-                className="grid min-h-[54px] place-items-center rounded-xl border-2 border-line-strong bg-surface text-ink-muted transition-colors hover:text-overdue active:brightness-[0.97]"
-              >
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="3"
-                  strokeLinecap="round"
-                  className="size-6"
-                  aria-hidden="true"
+              {cleared ? (
+                <button
+                  type="button"
+                  onClick={undoClear}
+                  aria-label={cleared.van ? `Undo: put ${cleared.van} back` : "Undo clear"}
+                  className="grid min-h-[44px] place-items-center rounded-xl border border-line-strong bg-surface text-[15px] font-semibold text-ink-muted transition-colors hover:text-ink active:brightness-[0.97]"
                 >
-                  <path d="M6 6l12 12M18 6L6 18" />
-                </svg>
-              </button>
+                  Undo
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={clearVan}
+                  aria-label="Clear the van number"
+                  className="grid min-h-[44px] place-items-center rounded-xl border border-line-strong bg-surface text-[15px] font-semibold text-ink-muted transition-colors hover:text-ink active:brightness-[0.97]"
+                >
+                  Clear
+                </button>
+              )}
             </div>
           </div>
           {nags > 0 ? (
@@ -1031,7 +1075,7 @@ function VanPanel({
               role="alert"
               className="mt-2 rounded-lg border border-overdue-line bg-overdue-soft px-3 py-2 text-[14px] font-semibold leading-snug text-overdue"
             >
-              Make sure the van matches the DA&rsquo;s pouch, click the check
+              Make sure the van matches the DA&rsquo;s pouch, then press Save
             </p>
           ) : null}
         </>
