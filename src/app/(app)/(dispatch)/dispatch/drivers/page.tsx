@@ -1,5 +1,6 @@
 "use client";
 
+import { SearchClear } from "@/components/ui/SearchClear";
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/Button";
@@ -125,12 +126,17 @@ export default function DriversPage() {
 
       <section className="overflow-hidden rounded-xl border border-line bg-surface">
         <div className="border-b border-line px-4 py-3">
-          <TextInput
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search"
-            aria-label="Search drivers"
-          />
+          <div className="relative">
+            <TextInput
+              type="search"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Search"
+              aria-label="Search drivers"
+              className="pr-11"
+            />
+            <SearchClear show={search !== ""} onClear={() => setSearch("")} />
+          </div>
         </div>
 
         {loading ? (

@@ -1,5 +1,6 @@
 "use client";
 
+import { SearchClear } from "@/components/ui/SearchClear";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { ErrorNote } from "@/components/ui/Field";
@@ -99,7 +100,7 @@ export function TimeEditBoard({
 
       {error ? <ErrorNote>{error}</ErrorNote> : null}
 
-      <div>
+      <div className="relative">
         <label htmlFor="hr-search" className="sr-only">
           Find a driver on tonight&rsquo;s roster
         </label>
@@ -111,8 +112,9 @@ export function TimeEditBoard({
           autoComplete="off"
           autoCorrect="off"
           spellCheck={false}
-          className="w-full rounded-xl border border-line-strong bg-surface px-4 py-3 text-[15px] font-medium text-ink outline-none transition-colors placeholder:font-normal placeholder:text-ink-faint focus:border-bud"
+          className="w-full rounded-xl border border-line-strong bg-surface py-3 pl-4 pr-11 text-[15px] font-medium text-ink outline-none transition-colors placeholder:font-normal placeholder:text-ink-faint focus:border-bud"
         />
+        <SearchClear show={query !== ""} onClear={() => setQuery("")} />
       </div>
 
       {everyone.length === 0 ? (

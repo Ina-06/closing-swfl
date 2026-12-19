@@ -1,5 +1,6 @@
 "use client";
 
+import { SearchClear } from "@/components/ui/SearchClear";
 import {
   useEffect,
   useMemo,
@@ -311,6 +312,7 @@ export function NoteSheet({
               {/* Not focused on open. The list is tonight's wave and the name he
                   wants is usually on the first screen of it — raising the
                   keyboard would push it off. */}
+              <div className="relative mt-4">
               <input
                 id="note-search"
                 value={query}
@@ -319,8 +321,10 @@ export function NoteSheet({
                 autoComplete="off"
                 autoCorrect="off"
                 spellCheck={false}
-                className="mt-4 w-full rounded-xl border border-line-strong bg-surface px-4 py-3 text-[17px] font-medium text-ink outline-none transition-colors placeholder:font-normal placeholder:text-ink-faint focus:border-brand"
+                className="w-full rounded-xl border border-line-strong bg-surface py-3 pl-4 pr-11 text-[17px] font-medium text-ink outline-none transition-colors placeholder:font-normal placeholder:text-ink-faint focus:border-brand"
               />
+              <SearchClear show={query !== ""} onClear={() => setQuery("")} />
+              </div>
             </div>
 
             <div className="mt-3 min-h-0 flex-1 overflow-y-auto">

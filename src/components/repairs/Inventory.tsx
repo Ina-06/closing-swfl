@@ -1,5 +1,6 @@
 "use client";
 
+import { SearchClear } from "@/components/ui/SearchClear";
 import { useMemo, useState } from "react";
 import {
   addItem,
@@ -127,8 +128,9 @@ export function Inventory({
             autoComplete="off"
             spellCheck={false}
             placeholder="Search items"
-            className="min-h-11 w-full rounded-xl border border-line-strong bg-surface px-3.5 text-[16px] text-ink outline-none transition-colors placeholder:text-ink-faint focus:border-caution sm:text-[14px]"
+            className="min-h-11 w-full rounded-xl border border-line-strong bg-surface pl-3.5 pr-11 text-[16px] text-ink outline-none transition-colors placeholder:text-ink-faint focus:border-caution sm:text-[14px]"
           />
+          <SearchClear show={query !== ""} onClear={() => setQuery("")} />
         </div>
         <button
           type="button"

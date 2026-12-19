@@ -1,5 +1,6 @@
 "use client";
 
+import { SearchClear } from "@/components/ui/SearchClear";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { OpenerAlertSheet } from "@/components/opener/OpenerAlertSheet";
@@ -339,8 +340,9 @@ export function OpenerBoard({
               onChange={(event) => setQuery(event.target.value)}
               placeholder="Name, van, wave or CX"
               aria-label="Search the launch list"
-              className="min-h-11 w-full rounded-xl border border-line-strong bg-surface py-2 pl-9 pr-3 text-[16px] text-ink outline-none transition-colors placeholder:text-ink-faint focus:border-brand"
+              className="min-h-11 w-full rounded-xl border border-line-strong bg-surface py-2 pl-9 pr-11 text-[16px] text-ink outline-none transition-colors placeholder:text-ink-faint focus:border-brand"
             />
+            <SearchClear show={query !== ""} onClear={() => setQuery("")} />
           </div>
           <Button
             variant="secondary"

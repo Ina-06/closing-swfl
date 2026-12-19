@@ -1,5 +1,6 @@
 "use client";
 
+import { SearchClear } from "@/components/ui/SearchClear";
 import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { ErrorNote, Label, SoftWarning, TextArea, TextInput } from "@/components/ui/Field";
@@ -569,16 +570,19 @@ export function RosterSetup({
         {/* Find and line up names to reconcile against the opening. Only the
             view: nothing about the roster that gets saved changes. */}
         <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
-          <input
-            type="search"
-            value={reviewQuery}
-            onChange={(event) => setReviewQuery(event.target.value)}
-            placeholder="Find a name, van or wave"
-            aria-label="Search the roster"
-            autoComplete="off"
-            spellCheck={false}
-            className="min-h-10 min-w-0 flex-1 basis-56 rounded-lg border border-line-strong bg-surface px-3 py-2 text-[16px] text-ink outline-none transition-colors placeholder:text-ink-faint focus:border-brand sm:max-w-sm sm:text-[14px]"
-          />
+          <div className="relative min-w-0 flex-1 basis-56 sm:max-w-sm">
+            <input
+              type="search"
+              value={reviewQuery}
+              onChange={(event) => setReviewQuery(event.target.value)}
+              placeholder="Find a name, van or wave"
+              aria-label="Search the roster"
+              autoComplete="off"
+              spellCheck={false}
+              className="min-h-10 w-full rounded-lg border border-line-strong bg-surface py-2 pl-3 pr-11 text-[16px] text-ink outline-none transition-colors placeholder:text-ink-faint focus:border-brand sm:text-[14px]"
+            />
+            <SearchClear show={reviewQuery !== ""} onClear={() => setReviewQuery("")} />
+          </div>
           <div
             role="radiogroup"
             aria-label="Sort the roster by"

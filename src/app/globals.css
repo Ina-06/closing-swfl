@@ -150,6 +150,13 @@
     -webkit-font-smoothing: antialiased;
   }
 
+  /* The browser's own little × on a search box: every search bar has a
+     bigger one of ours instead — see SearchClear. */
+  input[type="search"]::-webkit-search-cancel-button {
+    -webkit-appearance: none;
+    appearance: none;
+  }
+
   /* Every number in this app lines up: ETAs, van numbers, counts, clock-outs. */
   .tnum {
     font-variant-numeric: tabular-nums;

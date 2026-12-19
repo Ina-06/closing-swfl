@@ -1,5 +1,6 @@
 "use client";
 
+import { SearchClear } from "@/components/ui/SearchClear";
 import Link from "next/link";
 import { useMemo, useState, useSyncExternalStore } from "react";
 import { AddDriverSheet } from "@/components/closer/AddDriverSheet";
@@ -710,8 +711,9 @@ export function CloserBoard({
               aria-label="Search drivers"
               autoComplete="off"
               spellCheck={false}
-              className="min-h-11 w-full rounded-xl border border-line-strong bg-surface py-2 pl-9 pr-3 text-[16px] text-ink outline-none transition-colors placeholder:text-ink-faint focus:border-brand"
+              className="min-h-11 w-full rounded-xl border border-line-strong bg-surface py-2 pl-9 pr-11 text-[16px] text-ink outline-none transition-colors placeholder:text-ink-faint focus:border-brand"
             />
+            <SearchClear show={query !== ""} onClear={() => setQuery("")} />
           </div>
 
           {nothingMatches ? (

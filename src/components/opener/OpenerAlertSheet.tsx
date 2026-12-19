@@ -1,5 +1,6 @@
 "use client";
 
+import { SearchClear } from "@/components/ui/SearchClear";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/Button";
@@ -194,6 +195,7 @@ export function OpenerAlertSheet({
             </form>
           ) : (
             <>
+              <div className="relative mt-4 shrink-0">
               <input
                 ref={search}
                 type="search"
@@ -204,8 +206,10 @@ export function OpenerAlertSheet({
                 }}
                 placeholder="Find a driver"
                 aria-label="Find a driver"
-                className="mt-4 min-h-11 w-full shrink-0 rounded-xl border border-line-strong bg-surface px-3.5 text-[16px] text-ink outline-none transition-colors placeholder:text-ink-faint focus:border-brand"
+                className="min-h-11 w-full rounded-xl border border-line-strong bg-surface pl-3.5 pr-11 text-[16px] text-ink outline-none transition-colors placeholder:text-ink-faint focus:border-brand"
               />
+              <SearchClear show={query !== ""} onClear={() => setQuery("")} />
+              </div>
               <ul className="mt-3 min-h-0 flex-1 divide-y divide-line overflow-y-auto rounded-xl border border-line">
                 {matches.length === 0 ? (
                   <li className="px-4 py-4 text-[14px] text-ink-muted">Nobody matches.</li>

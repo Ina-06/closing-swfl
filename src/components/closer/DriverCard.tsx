@@ -128,18 +128,19 @@ export function WaitingCard({
           : "border-line bg-surface"
       }`}
     >
-      <span className="flex items-center gap-3.5">
-        {/* The ETA is what he is scanning for, so it leads. */}
-        <span className="w-[68px] shrink-0">
+      <span className="flex items-center gap-2.5">
+        {/* The ETA is what he is scanning for, so it leads. Room for a time
+            like 10:45 when there is one; only the dash's width when not. */}
+        <span className={`${entry.eta || overdue ? "w-[58px]" : "w-[42px]"} shrink-0`}>
           <span
-            className={`tnum block font-mono text-[19px] font-bold leading-none tracking-tight ${
+            className={`tnum block font-mono text-[18px] font-bold leading-none tracking-tight ${
               overdue ? "text-overdue" : "text-ink"
             }`}
           >
             {entry.eta || "—"}
           </span>
           {overdue ? (
-            <span className="mt-1 block text-[11px] font-semibold leading-none text-overdue">
+            <span className="mt-1 block text-[11px] font-semibold leading-tight text-overdue">
               {lateLabel(late)}
             </span>
           ) : null}
@@ -148,7 +149,7 @@ export function WaitingCard({
         <span className="min-w-0 flex-1">
           <span className="flex min-w-0 items-center gap-1.5">
             <WaveBubble wave={wave} />
-            <span className="truncate text-[16px] font-semibold leading-tight">
+            <span className="min-w-0 hyphens-auto break-words text-[16px] font-semibold max-[380px]:text-[15px] leading-tight">
               {entry.fullName}
             </span>
           </span>
@@ -216,9 +217,11 @@ export function RosterCard({
       onClick={onOpen}
       className="block w-full rounded-xl border border-dashed border-line-strong bg-surface/60 px-3.5 py-3 text-left transition-colors active:brightness-[0.97]"
     >
-      <span className="flex items-center gap-3.5">
-        <span className="w-[68px] shrink-0">
-          <span className="block font-mono text-[19px] font-bold leading-none tracking-tight text-ink-faint">
+      {/* Narrower than the ETA column on a returning card: there is no time
+          to fit here, only "No ETA", and every pixel goes to the name. */}
+      <span className="flex items-center gap-2.5">
+        <span className="w-[42px] shrink-0">
+          <span className="block font-mono text-[18px] font-bold leading-none tracking-tight text-ink-faint">
             —
           </span>
           <span className="mt-1 block text-[10px] font-semibold uppercase leading-none tracking-wider text-ink-faint">
@@ -229,7 +232,7 @@ export function RosterCard({
         <span className="min-w-0 flex-1">
           <span className="flex min-w-0 items-center gap-1.5">
             <WaveBubble wave={row.wave} />
-            <span className="truncate text-[16px] font-semibold leading-tight text-ink-muted">
+            <span className="min-w-0 hyphens-auto break-words text-[16px] font-semibold max-[380px]:text-[15px] leading-tight text-ink-muted">
               {row.fullName}
             </span>
           </span>
@@ -281,9 +284,9 @@ export function YardCard({
       onClick={onOpen}
       className="block w-full rounded-xl border border-arrived-line bg-arrived-soft px-3.5 py-3 text-left transition-colors active:brightness-[0.97]"
     >
-      <span className="flex items-center gap-3">
-        <span className="w-[68px] shrink-0">
-          <span className="block text-[11px] font-bold uppercase tracking-wider leading-none text-arrived">
+      <span className="flex items-center gap-2.5">
+        <span className="w-[58px] shrink-0">
+          <span className="block text-[11px] font-bold uppercase tracking-wider leading-tight text-arrived">
             In the yard
           </span>
         </span>
@@ -291,7 +294,7 @@ export function YardCard({
         <span className="min-w-0 flex-1">
           <span className="flex min-w-0 items-center gap-1.5">
             <WaveBubble wave={wave} />
-            <span className="truncate text-[16px] font-semibold leading-tight">
+            <span className="min-w-0 hyphens-auto break-words text-[16px] font-semibold max-[380px]:text-[15px] leading-tight">
               {entry.fullName}
             </span>
           </span>
@@ -338,8 +341,8 @@ export function DoneCard({
       onClick={onOpen}
       className="block w-full rounded-xl border border-line bg-sunken/70 px-3.5 py-3 text-left transition-colors active:brightness-[0.97]"
     >
-      <span className="flex items-center gap-3">
-        <span className="w-[68px] shrink-0">
+      <span className="flex items-center gap-2.5">
+        <span className="w-[66px] shrink-0">
           <span className="tnum block font-mono text-[15px] font-bold leading-none text-arrived">
             {stamped ? stationTimeLabel(stamped.toDate()) : entry.clockOutManual || "—"}
           </span>
@@ -352,7 +355,7 @@ export function DoneCard({
 
         <span className="flex min-w-0 flex-1 items-center gap-1.5">
           <WaveBubble wave={wave} />
-          <span className="truncate text-[15px] font-medium text-ink-muted">
+          <span className="min-w-0 hyphens-auto break-words text-[15px] font-medium max-[380px]:text-[14px] leading-tight text-ink-muted">
             {entry.fullName}
           </span>
         </span>
@@ -363,8 +366,12 @@ export function DoneCard({
             only thing on this row that somebody has to do something about
             tomorrow. */}
         {entry.van ? (
-          <span className="tnum shrink-0 rounded-md border border-line-strong bg-surface px-2 py-1 font-mono text-[14px] font-bold leading-none text-ink">
-            {entry.van}
+          <span
+            title={entry.van}
+            aria-label={`Van ${entry.van}`}
+            className="tnum shrink-0 rounded-md border border-line-strong bg-surface px-2 py-1 font-mono text-[14px] font-bold leading-none text-ink"
+          >
+            {vanShort(entry.van)}
             {entry.vanIssues.trim() ? (
               <span aria-hidden="true"> 🛠️</span>
             ) : null}
@@ -393,7 +400,7 @@ export function DoneCard({
           The metric that sits beside the arrow inside the sheet still does not
           come out: it needs its own scale of five colours to mean anything, and
           this row has room for a signal, not a legend. */}
-      <Signals entry={entry} wave={wave} className="mt-1.5 pl-[80px]" />
+      <Signals entry={entry} wave={wave} className="mt-1.5 pl-[76px]" />
 
       {/* Deliberately still here after he has gone home. A time edit is a
           record rather than a reminder, and this list is what the closer reads back
@@ -615,12 +622,27 @@ function Chevron() {
   );
 }
 
+/**
+ * The van as the closer's cards show it: the number alone — RT.92 (XL) is 92,
+ * BR.03 is 03. The letters and the size are what the side of the van says
+ * anyway, and dropping them gives the name the room. The van box in the sheet,
+ * dispatch, the opener and the PDF keep the whole thing.
+ */
+export function vanShort(van: string): string {
+  const digits = van.replace(/\([^)]*\)?/g, " ").match(/[0-9]+/g);
+  return digits ? digits[digits.length - 1] : van.trim();
+}
+
 /** The van number, as a small tag on the right of a card. Nothing when blank. */
 function VanTag({ van }: { van: string }) {
   if (!van) return null;
   return (
-    <span className="tnum shrink-0 rounded-md border border-line-strong bg-surface px-2 py-1 font-mono text-[14px] font-bold leading-none text-ink">
-      {van}
+    <span
+      title={van}
+      aria-label={`Van ${van}`}
+      className="tnum shrink-0 rounded-md border border-line-strong bg-surface px-2 py-1 font-mono text-[14px] font-bold leading-none text-ink"
+    >
+      {vanShort(van)}
     </span>
   );
 }

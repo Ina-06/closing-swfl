@@ -1,5 +1,6 @@
 "use client";
 
+import { SearchClear } from "@/components/ui/SearchClear";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { addVan, editVan, removeVan, setVanActive, type VanFields } from "@/lib/db/vans";
 import { removeVanQr, uploadVanQr } from "@/lib/db/vanQr";
@@ -303,8 +304,9 @@ export function VansDatabase({
             autoComplete="off"
             spellCheck={false}
             placeholder="Search van, vendor, VIN or QR"
-            className="min-h-12 w-full rounded-xl border border-line-strong bg-surface pl-10 pr-3.5 text-[16px] text-ink outline-none transition-colors placeholder:text-ink-faint focus:border-caution sm:min-h-11 sm:text-[14px]"
+            className="min-h-12 w-full rounded-xl border border-line-strong bg-surface pl-10 pr-11 text-[16px] text-ink outline-none transition-colors placeholder:text-ink-faint focus:border-caution sm:min-h-11 sm:text-[14px]"
           />
+          <SearchClear show={query !== ""} onClear={() => setQuery("")} />
         </div>
         <p className="tnum shrink-0 px-0.5 font-mono text-[13px] font-semibold text-ink-muted sm:px-0">
           {loading ? "" : `${inService.length} ${inService.length === 1 ? "van" : "vans"}`}

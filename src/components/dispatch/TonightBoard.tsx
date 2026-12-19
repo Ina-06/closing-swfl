@@ -1,5 +1,6 @@
 "use client";
 
+import { SearchClear } from "@/components/ui/SearchClear";
 import { useMemo, useState } from "react";
 import { BroadcastNote } from "@/components/BroadcastNote";
 import { Button } from "@/components/ui/Button";
@@ -156,8 +157,9 @@ export function TonightBoard({
               aria-label="Search tonight's drivers"
               autoComplete="off"
               spellCheck={false}
-              className="min-h-10 w-full rounded-lg border border-line-strong bg-surface py-2 pl-9 pr-3 text-[16px] text-ink outline-none transition-colors placeholder:text-ink-faint focus:border-brand sm:text-[14px]"
+              className="min-h-10 w-full rounded-lg border border-line-strong bg-surface py-2 pl-9 pr-11 text-[16px] text-ink outline-none transition-colors placeholder:text-ink-faint focus:border-brand sm:text-[14px]"
             />
+            <SearchClear show={query !== ""} onClear={() => setQuery("")} />
           </div>
           <div
             role="radiogroup"
