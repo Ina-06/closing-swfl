@@ -10,20 +10,6 @@
 import { STATION_TIMEZONE } from "@/lib/constants";
 
 /**
- * A bare hour above this one is the evening.
- *
- * "5" typed into the ETA box is five in the afternoon; "3" is three in the
- * morning, at the far end of a close that has run long. Four is the hinge.
- *
- * It used to be NIGHT_ROLLOVER_HOUR, which read as the same idea and is not.
- * That one says when a night's sheet stops being tonight's. It went to seven
- * for a while and is back at four, and this one never moved with it — when it
- * did, every ETA of "5" and "6" in the station started meaning breakfast. Two
- * numbers, two jobs, and they are only equal by coincidence.
- */
-const EVENING_AFTER_HOUR = 4;
-
-/**
  * Minutes since noon — the timeline a close actually runs on.
  *
  * A night crosses midnight, so raw clock hours sort wrongly: 12:10am has to
@@ -40,10 +26,11 @@ const ETA_PATTERN = /^(\d{1,2})\s*[:.]?\s*(\d{2})?\s*(?:([ap])\.?\s*m?\.?)?$/i;
 /**
  * Where an ETA sits on tonight's timeline, or null if it cannot be read.
  *
- * Bare hours are resolved the way the yard means them, not the way a clock
- * would: 5 through 11 are evening, 12 is after midnight rather than noon, and
- * 1 through 4 are the small hours. Anything with am/pm attached is taken at its
- * word.
+ * A bare time is the afternoon or evening: "3:45" is 3:45 PM and "12:10" is
+ * ten past noon. Drivers come back from early afternoon on, and reading
+ * "3:45" as the small hours meant a driver due at 3:45 PM was never late. The
+ * morning has to be said: "1:12 am". A 24-hour time ("21:30", "0:40") is
+ * taken as written.
  */
 export function etaMinutes(raw: string): number | null {
   const match = ETA_PATTERN.exec(raw.trim().toLowerCase());
@@ -58,9 +45,7 @@ export function etaMinutes(raw: string): number | null {
   if (meridiem) {
     hours = hours % 12;
     if (meridiem === "p") hours += 12;
-  } else if (hours === 12) {
-    hours = 0;
-  } else if (hours > EVENING_AFTER_HOUR && hours < 12) {
+  } else if (hours >= 1 && hours < 12) {
     hours += 12;
   }
 

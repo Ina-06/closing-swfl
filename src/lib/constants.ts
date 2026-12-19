@@ -149,9 +149,6 @@ export function stationDateKey(at: Date = new Date()): string {
  * Cycle 0 launches at six, and the opener list it is launched off belongs to
  * the new day, the same day dispatch and the close will run on that evening.
  * The 4 AM auto-close (see /api/cron/autoclose) ends the old night first.
- *
- * Equal to EVENING_AFTER_HOUR in eta.ts only by coincidence. That one decides
- * whether a typed ETA means morning or evening; the two are separate jobs.
  */
 export const NIGHT_ROLLOVER_HOUR = 4;
 
