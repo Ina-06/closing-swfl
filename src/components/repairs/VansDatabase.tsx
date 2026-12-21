@@ -3,7 +3,19 @@
 import { SearchClear } from "@/components/ui/SearchClear";
 import { Segmented, type SegmentTone } from "@/components/ui/Segmented";
 import { useCallback, useMemo, useState } from "react";
-import { addVan, editVan, removeVan, vanStatusOf, type VanFields, type VanStatus } from "@/lib/db/vans";
+import {
+  addVan,
+  editVan,
+  matchesStatus,
+  removeVan,
+  setVanNote,
+  statusCounts,
+  vanStatusOf,
+  type StatusFilter,
+  type VanFields,
+  type VanStatus,
+} from "@/lib/db/vans";
+import { NoteButton, NoteEditor, NoteLine, PmBadge } from "@/components/repairs/VanNote";
 import { removeVanQr, uploadVanQr } from "@/lib/db/vanQr";
 import { removeAllRegistrations } from "@/lib/db/vanRegistration";
 import { RegIcon, RegistrationModal } from "@/components/repairs/VanRegistration";
@@ -53,6 +65,9 @@ import type { VanRecord } from "@/lib/types";
 const EMPTY: VanFields = {
   van: "",
   vendor: "",
+  make: "",
+  model: "",
+  plate: "",
   vin: "",
   vendorNumber: "",
   registrationExpires: "",
@@ -62,8 +77,18 @@ const EMPTY: VanFields = {
  * One grid for the heading, the rows and the form, so the columns line up.
  * The Repairs login gets one more column at the end, for the With us switch.
  */
-const COLUMNS = "md:grid md:grid-cols-[110px_minmax(0,1fr)_minmax(0,1.5fr)_minmax(0,0.9fr)_160px_56px_56px_132px] md:items-center md:gap-3";
-const COLUMNS_MANAGED = "md:grid md:grid-cols-[110px_minmax(0,1fr)_minmax(0,1.5fr)_minmax(0,0.9fr)_160px_56px_56px_88px_96px] md:items-center md:gap-3";
+const COLUMNS = "md:grid md:grid-cols-[92px_minmax(0,1fr)_minmax(0,0.8fr)_minmax(0,0.9fr)_92px_minmax(0,2fr)_minmax(0,0.9fr)_130px_40px_40px_128px] md:items-center md:gap-2.5";
+const COLUMNS_MANAGED = "md:grid md:grid-cols-[92px_minmax(0,1fr)_minmax(0,0.8fr)_minmax(0,0.9fr)_92px_minmax(0,2fr)_minmax(0,0.9fr)_130px_40px_40px_124px_92px] md:items-center md:gap-2.5";
+/**
+ * Eleven columns need room: under this the laptop table scrolls sideways
+ * inside its card rather than crushing the VIN into three lines.
+ */
+const TABLE_MIN = "md:min-w-[1160px]";
+/**
+ * From xl up the database steps out past the page's 64rem column, to 80rem at
+ * most, so all eleven columns fit without scrolling on a laptop screen.
+ */
+const WIDE = "xl:-mx-[calc((min(100vw-1rem,80rem)-64rem)/2)]";
 
 const FIELDS: {
   key: keyof VanFields;
@@ -76,6 +101,9 @@ const FIELDS: {
 }[] = [
   { key: "van", label: "Van #", placeholder: "Van#", mono: true },
   { key: "vendor", label: "Vendor", placeholder: "Vendor" },
+  { key: "make", label: "Make", placeholder: "Make" },
+  { key: "model", label: "Model", placeholder: "Model" },
+  { key: "plate", label: "Plate", placeholder: "Plate", mono: true },
   { key: "vin", label: "VIN #", placeholder: "VIN#", mono: true },
   { key: "vendorNumber", label: "Vendor #", placeholder: "Vendor#", mono: true },
   {
@@ -92,6 +120,7 @@ export function VansDatabase({
   loading,
   canManage,
   canManageQr,
+  canNote,
   uid,
   onError,
 }: {
@@ -99,6 +128,8 @@ export function VansDatabase({
   loading: boolean;
   /** May add, change and remove. The Repairs login only. */
   canManage: boolean;
+  /** May add and clear a van's PM / recall note: the Fleet login and the closer. */
+  canNote: boolean;
   /**
    * May put up, replace and take down a van's QR code: the Repairs login and
    * the dispatcher. The dispatcher's Edit opens the QR alone — the rest of the
@@ -125,12 +156,14 @@ export function VansDatabase({
   const [filter, setFilter] = useState<"missing" | "expiring" | null>(null);
   /** All, Yes (with us, fine), Issue (with us, not to hand out) or No (returned). */
   const [status, setStatus] = useState<StatusFilter>("all");
+  /** The van whose note is open for writing. */
+  const [notingId, setNotingId] = useState<string | null>(null);
+  const counts = useMemo(() => statusCounts(vans), [vans]);
   /** Vans whose QR is uploading or being removed right now. */
   const [qrBusy, setQrBusy] = useState<ReadonlySet<string>>(new Set());
   /** The vans still with us. A returned van's QR and registration no longer matter. */
   const inService = useMemo(() => vans.filter((van) => van.active), [vans]);
   const returnedCount = vans.length - inService.length;
-  const issueCount = useMemo(() => inService.filter((van) => van.issue).length, [inService]);
   const missingQr = useMemo(() => inService.filter((van) => !van.qrPath).length, [inService]);
   const columns = canManage ? COLUMNS_MANAGED : COLUMNS;
   /** Today at the station, for how close each registration is. */
@@ -175,13 +208,13 @@ export function VansDatabase({
               .filter((van) => expiring.has(van.id))
               .sort((a, b) => a.registrationExpires.localeCompare(b.registrationExpires))
           : vans;
-    const inStatus = status === "all" ? pool : pool.filter((van) => vanStatusOf(van) === status);
+    const inStatus = pool.filter((van) => matchesStatus(van, status));
     const found =
       words.length === 0
         ? inStatus
         : inStatus.filter((van) => {
             const haystack =
-              `${van.van} ${van.key} ${van.vendor} ${van.vin} ${van.vendorNumber} ${registrationLabel(van.registrationExpires)} ${van.qrText ?? ""} ${van.issue} ${van.active ? "" : "returned"}`.toLowerCase();
+              `${van.van} ${van.key} ${van.vendor} ${van.make} ${van.model} ${van.plate} ${van.vin} ${van.vendorNumber} ${van.note} ${registrationLabel(van.registrationExpires)} ${van.qrText ?? ""} ${van.issue} ${van.active ? "" : "returned"}`.toLowerCase();
             return words.every((word) => haystack.includes(word));
           });
     return {
@@ -242,7 +275,7 @@ export function VansDatabase({
   }
 
   return (
-    <section aria-label="Vans database" className="space-y-4">
+    <section aria-label="Vans database" className={`space-y-4 ${WIDE}`}>
       {canManage ? (
         <div className="rounded-xl border border-line bg-surface p-3">
           <div className="mb-2.5 flex items-center justify-between gap-3">
@@ -302,7 +335,7 @@ export function VansDatabase({
             enterKeyHint="search"
             autoComplete="off"
             spellCheck={false}
-            placeholder="Search van, vendor, VIN or QR"
+            placeholder="Search van, plate, VIN or QR"
             className="min-h-12 w-full rounded-xl border border-line-strong bg-surface pl-10 pr-11 text-[16px] text-ink outline-none transition-colors placeholder:text-ink-faint focus:border-caution sm:min-h-11 sm:text-[14px]"
           />
           <SearchClear show={query !== ""} onClear={() => setQuery("")} />
@@ -322,12 +355,7 @@ export function VansDatabase({
         <div className="-mt-1 flex flex-wrap items-center gap-2">
           <StatusFilterGroup
             value={status}
-            counts={{
-              all: vans.length,
-              yes: inService.length - issueCount,
-              issue: issueCount,
-              no: returnedCount,
-            }}
+            counts={counts}
             onChange={setStatus}
           />
           {inService.length > 0 ? (
@@ -400,6 +428,8 @@ export function VansDatabase({
                 : "No returned vans."
               : status === "issue" && !filter
                 ? "No van has an issue right now."
+              : status === "pm" && !filter
+                ? "No van has a PM / recall note."
               : filter === "missing"
                 ? "Every van with us has a registration on file."
                 : filter === "expiring"
@@ -408,12 +438,19 @@ export function VansDatabase({
         </p>
       ) : (
         <div className="overflow-hidden rounded-xl border border-line bg-surface">
+         <div className="md:overflow-x-auto">
+         <div className={TABLE_MIN}>
           {/* Column headings — laptop only; a phone card labels each value. */}
           <div
-            className={`hidden border-b border-line bg-sunken/50 px-3 py-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-ink-faint ${columns}`}
+            className={`hidden border-b border-line bg-sunken px-3 py-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-ink-faint ${columns}`}
           >
-            {FIELDS.map((field) => (
-              <span key={field.key}>{field.heading ?? field.label}</span>
+            {FIELDS.map((field, index) => (
+              <span
+                key={field.key}
+                className={index === 0 ? "md:sticky md:left-0 md:z-[1] md:-ml-3 md:-mr-2.5 md:bg-sunken md:pl-3 md:pr-2.5" : undefined}
+              >
+                {field.heading ?? field.label}
+              </span>
             ))}
             <span className="text-center">QR</span>
             <span className="text-center">Reg</span>
@@ -466,9 +503,11 @@ export function VansDatabase({
                     />
                   </div>
                 ) : (
+                  <>
                   <VanRow
                     van={van}
                     today={today}
+                    onNote={canNote ? () => setNotingId((was) => (was === van.id ? null : van.id)) : undefined}
                     columns={columns}
                     showStatus={canManage}
                     qrBusy={qrBusy.has(van.id)}
@@ -484,10 +523,27 @@ export function VansDatabase({
                         : undefined
                     }
                   />
+                  {notingId === van.id && canNote ? (
+                    <div className="px-3 pb-3">
+                      <NoteEditor
+                        idPrefix={`van-${van.id}`}
+                        van={van.van}
+                        note={van.note}
+                        onCancel={() => setNotingId(null)}
+                        onSave={(note) => {
+                          setNotingId(null);
+                          run(`${van.van}'s note`, setVanNote(van.id, note, uid));
+                        }}
+                      />
+                    </div>
+                  ) : null}
+                  </>
                 )}
               </li>
             ))}
           </ul>
+         </div>
+         </div>
         </div>
       )}
 
@@ -508,9 +564,12 @@ function VanRow({
   canManageReg,
   onAddQr,
   onEdit,
+  onNote,
   showStatus,
 }: {
   van: VanRecord;
+  /** Opens the note under the row; absent for whoever cannot write one. */
+  onNote?: () => void;
   today: string;
   /** The grid this row sits on — one column wider for the Repairs login. */
   columns: string;
@@ -531,11 +590,15 @@ function VanRow({
   const faded = van.active ? "" : "opacity-50";
   return (
     <div className={`relative px-3 py-3 ${van.active ? "" : "bg-sunken/40"} ${columns}`}>
-      <p className={`tnum pr-16 font-mono text-[16px] font-bold text-ink md:pr-0 md:text-[15px] ${faded}`}>
+      {/* Pinned on the left while the table scrolls sideways below xl. */}
+      <p className={`tnum pr-16 font-mono text-[16px] font-bold text-ink md:sticky md:left-0 md:z-[1] md:-ml-3 md:-mr-2.5 md:self-stretch md:bg-surface md:pl-3 md:pr-2.5 md:text-[15px] md:flex md:items-center ${faded}`}>
         {van.van}
       </p>
       <dl className={`mt-1.5 grid grid-cols-[72px_minmax(0,1fr)] items-center gap-x-3 gap-y-1.5 text-[13px] md:contents ${faded}`}>
         <Value label="Vendor" value={van.vendor} />
+        <Value label="Make" value={van.make} />
+        <Value label="Model" value={van.model} />
+        <Value label="Plate" value={van.plate} mono />
         <Value label="VIN #" value={van.vin} mono />
         <Value label="Vendor #" value={van.vendorNumber} mono />
         <dt className="text-ink-faint md:sr-only">Registration</dt>
@@ -611,16 +674,19 @@ function VanRow({
           )}
         </dd>
       </dl>
-      {onEdit ? (
-        <div className="absolute right-2 top-2 md:static md:flex md:justify-end">
-          <button
-            type="button"
-            onClick={onEdit}
-            aria-label={`Edit ${van.van}`}
-            className="min-h-9 rounded-lg border border-line px-3 text-[12px] font-semibold text-ink-muted transition-colors hover:bg-sunken active:bg-sunken"
-          >
-            Edit
-          </button>
+      {onEdit || onNote ? (
+        <div className="absolute right-2 top-2 flex flex-col items-end gap-1 md:static md:flex-row md:items-center md:justify-end">
+          {onEdit ? (
+            <button
+              type="button"
+              onClick={onEdit}
+              aria-label={`Edit ${van.van}`}
+              className="min-h-9 rounded-lg border border-line px-3 text-[12px] font-semibold text-ink-muted transition-colors hover:bg-sunken active:bg-sunken"
+            >
+              Edit
+            </button>
+          ) : null}
+          {onNote ? <NoteButton van={van.van} note={van.note} onClick={onNote} /> : null}
         </div>
       ) : showStatus ? (
         <span aria-hidden="true" className="hidden md:block" />
@@ -628,7 +694,10 @@ function VanRow({
       {showStatus ? (
         <div className="mt-2 flex items-center justify-between gap-3 md:mt-0 md:justify-end">
           <span className="text-[13px] text-ink-faint md:sr-only">With us</span>
-          <StatusChip van={van} />
+          <span className="flex flex-col items-end gap-1">
+            <StatusChip van={van} />
+            {van.note ? <PmBadge /> : null}
+          </span>
         </div>
       ) : null}
       {showStatus && van.issue ? (
@@ -637,13 +706,14 @@ function VanRow({
           <span className="min-w-0 break-words text-ink">{van.issue}</span>
         </p>
       ) : null}
+      {van.note ? <NoteLine note={van.note} className="mt-2 md:col-span-full md:mt-0" /> : null}
     </div>
   );
 }
 
-export type StatusFilter = "all" | "yes" | "issue" | "no";
+export type { StatusFilter };
 
-/** All / Yes / Issue / No over "With us". One is always on. */
+/** All / Yes / Yes & issue / Issue / No / PM/Recall. One is always on. */
 export function StatusFilterGroup({
   value,
   counts,
@@ -656,18 +726,22 @@ export function StatusFilterGroup({
   const options: { value: StatusFilter; label: string; hint: string }[] = [
     { value: "all", label: "All", hint: "All vans" },
     { value: "yes", label: "Yes", hint: "Vans with us and fine" },
+    { value: "yesIssue", label: "Yes & issue", hint: "Every van with us, fine or with an issue" },
     { value: "issue", label: "Issue", hint: "Vans with us with an issue" },
     { value: "no", label: "No", hint: "Returned vans" },
+    { value: "pm", label: "PM/Recall", hint: "Vans with a PM or recall note" },
   ];
   return (
-    <div className="flex items-center gap-2">
-      <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-ink-faint">
+    <div className="flex min-w-0 max-w-full items-center gap-2">
+      <span className="shrink-0 text-[11px] font-semibold uppercase tracking-[0.08em] text-ink-faint">
         With us
       </span>
       <Segmented
         ariaLabel="Filter by with us"
         tone="ink"
         size="sm"
+        scroll
+        className="min-w-0"
         value={value}
         onChange={onChange}
         options={options.map((option) => ({
@@ -904,6 +978,9 @@ function VanForm({
   const [fields, setFields] = useState<VanFields>({
     van: initial.van,
     vendor: initial.vendor,
+    make: initial.make,
+    model: initial.model,
+    plate: initial.plate,
     vin: initial.vin,
     vendorNumber: initial.vendorNumber,
     registrationExpires: initial.registrationExpires,
@@ -941,7 +1018,8 @@ function VanForm({
         if (event.key === "Escape" && onCancel) onCancel();
       }}
     >
-      <div className={`grid grid-cols-2 gap-2 ${COLUMNS_MANAGED}`}>
+      <div className="md:overflow-x-auto">
+      <div className={`grid grid-cols-2 gap-2 ${COLUMNS_MANAGED} ${TABLE_MIN}`}>
         {FIELDS.map((field) => (
           <div
             key={field.key}
@@ -994,6 +1072,7 @@ function VanForm({
             {submitLabel}
           </button>
         </div>
+      </div>
       </div>
 
       {initialStatus ? (

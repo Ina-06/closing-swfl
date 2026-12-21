@@ -429,6 +429,7 @@ service cloud.firestore {
       function vanFields() {
         return [
           'van', 'vendor', 'vin', 'vendorNumber', 'registrationExpires', 'key',
+          'plate', 'make', 'model', 'note',
           'active', 'issue', 'createdAt', 'updatedAt', 'updatedBy'
         ];
       }
@@ -452,17 +453,42 @@ service cloud.firestore {
                || request.resource.data.registrationExpires.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
       }
 
+      // `note` is a PM / recall note ("" for none): the van stays usable, its
+      // status untouched. The closer may write it and nothing else.
+      function noteOk() {
+        return !('note' in request.resource.data)
+               || (request.resource.data.note is string
+                   && request.resource.data.note.size() <= 300);
+      }
+
+      // Plate, make and model: short strings when present.
+      function detailsOk() {
+        return (!('plate' in request.resource.data)
+                || (request.resource.data.plate is string && request.resource.data.plate.size() <= 20))
+               && (!('make' in request.resource.data)
+                   || (request.resource.data.make is string && request.resource.data.make.size() <= 60))
+               && (!('model' in request.resource.data)
+                   || (request.resource.data.model is string && request.resource.data.model.size() <= 60));
+      }
+
       allow read: if isRepairs() || isCloser() || isDispatcher();
       allow create: if isRepairs()
                     && request.resource.data.keys().hasOnly(vanFields())
+                    && noteOk()
+                    && detailsOk()
                     && request.resource.data.van is string
                     && request.resource.data.van.size() > 0
                     && registrationOk()
                     && activeOk();
-      allow update: if isRepairs()
-                    && changedKeys().hasOnly(vanFields())
-                    && registrationOk()
-                    && activeOk();
+      allow update: if (isRepairs()
+                        && changedKeys().hasOnly(vanFields())
+                        && registrationOk()
+                        && activeOk()
+                        && noteOk()
+                        && detailsOk())
+                    || (isPermanentCloser()
+                        && changedKeys().hasOnly(['note', 'updatedAt', 'updatedBy'])
+                        && noteOk());
       allow delete: if isRepairs();
     }
 

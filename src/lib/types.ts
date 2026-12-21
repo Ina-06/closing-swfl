@@ -124,7 +124,15 @@ export type Opening = {
   cycleTimes: string;
   /** Only the waves filled in, in launch order. */
   waveTimes: WaveTime[];
+  /** The old free-text spare vans line. No longer shown — see extraVansAdded. */
   extraVans: string;
+  /**
+   * Extra vans are worked out live: every Yes van not given to anyone on the
+   * list. These are the opener's own changes on top — vans he put on by hand
+   * (as written) and vans he took off (by vanKey).
+   */
+  extraVansAdded: string[];
+  extraVansRemoved: string[];
 };
 
 export type SessionStatus = "open" | "allReturning" | "closed";
@@ -393,6 +401,17 @@ export type VanRecord = {
   vendor: string;
   vin: string;
   vendorNumber: string;
+  /** Licence plate, upper case. "" for not typed yet. */
+  plate: string;
+  make: string;
+  model: string;
+  /**
+   * A PM / recall note: the van is still usable (its status is untouched) but
+   * something is due on it. Any van with a note is listed under PM/Recall, and
+   * the opener is warned when he hands it out. "" for none. Written by the
+   * Fleet login and the closer.
+   */
+  note: string;
   /**
    * The day the registration expires, `YYYY-MM-DD`, or "" for not typed yet.
    * The daily registration job emails the office and the vendor 7, 5, 3 and

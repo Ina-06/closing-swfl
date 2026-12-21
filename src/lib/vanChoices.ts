@@ -10,7 +10,14 @@ import { vanKey } from "@/lib/vans";
  */
 
 /** What the picker needs of a van in the database. */
-export type PickableVan = { van: string; key: string; active: boolean; issue: string };
+export type PickableVan = {
+  van: string;
+  key: string;
+  active: boolean;
+  issue: string;
+  /** A PM / recall note: the van still goes out, but the opener is warned. */
+  note: string;
+};
 
 /** Who already has each van, by vanKey: another driver's name. */
 export type VanOwners = ReadonlyMap<string, string>;
@@ -63,4 +70,47 @@ export function vanProblem(
   if (!record.active) return "returned (No)";
   if (record.issue) return `issue: ${record.issue}`;
   return null;
+}
+
+/** One van on the opening's Extra vans line. */
+export type ExtraVan = {
+  van: string;
+  key: string;
+  /** Its PM / recall note, or "" — shown as a warning beside it. */
+  note: string;
+  /** Put on by hand rather than worked out. */
+  added: boolean;
+};
+
+/**
+ * The opening's spare vans, worked out live: every Yes van in the database
+ * that nobody on the list has, launched or not — plus the opener's own
+ * changes. A van he took off stays off; a van he put on stays on until it is
+ * given to somebody, when it drops off like any other.
+ */
+export function extraVans(
+  vans: readonly PickableVan[],
+  rows: readonly { van: string }[],
+  added: readonly string[],
+  removed: readonly string[],
+): ExtraVan[] {
+  const taken = new Set(rows.map((row) => vanKey(row.van)).filter(Boolean));
+  const off = new Set(removed);
+  const byKey = new Map<string, PickableVan>();
+  for (const van of vans) if (van.key && !byKey.has(van.key)) byKey.set(van.key, van);
+
+  const list = new Map<string, ExtraVan>();
+  for (const van of byKey.values()) {
+    if (!van.active || van.issue || taken.has(van.key) || off.has(van.key)) continue;
+    list.set(van.key, { van: van.van, key: van.key, note: van.note, added: false });
+  }
+  for (const written of added) {
+    const key = vanKey(written);
+    if (!key || taken.has(key) || list.has(key)) continue;
+    const record = byKey.get(key);
+    list.set(key, { van: record?.van ?? written.trim(), key, note: record?.note ?? "", added: true });
+  }
+  return [...list.values()].sort((a, b) =>
+    a.van.localeCompare(b.van, undefined, { numeric: true, sensitivity: "base" }),
+  );
 }

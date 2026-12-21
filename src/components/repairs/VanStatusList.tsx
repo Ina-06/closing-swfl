@@ -1,7 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { setVanStatus } from "@/lib/db/vans";
+import { matchesStatus, setVanNote, setVanStatus, statusCounts, vanStatusOf } from "@/lib/db/vans";
+import { NoteButton, NoteEditor, NoteLine, PmBadge } from "@/components/repairs/VanNote";
 import { vanNumber } from "@/lib/vans";
 import { compareVans } from "@/lib/waves";
 import { SearchClear } from "@/components/ui/SearchClear";
@@ -19,25 +20,28 @@ import type { VanRecord } from "@/lib/types";
  *
  * The vans database with everything but the answer taken away, for walking
  * the lot and checking vans off one after another: the van, its status, and
- * Edit. Only the Fleet login edits; the closer and the dispatcher crossing
- * over read it.
+ * Edit. Only the Fleet login edits the status. The Fleet login and the closer
+ * add a PM / recall note (+ Note); the dispatcher crossing over reads it.
  */
 export function VanStatusList({
   vans,
   loading,
   canEdit,
+  canNote,
   uid,
   onError,
 }: {
   vans: VanRecord[];
   loading: boolean;
   canEdit: boolean;
+  canNote: boolean;
   uid: string;
   onError: (message: string | null) => void;
 }) {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<StatusFilter>("all");
   const [editing, setEditing] = useState<string | null>(null);
+  const [noting, setNoting] = useState<string | null>(null);
 
   const sorted = useMemo(
     () => [...vans].sort((a, b) => compareVans(a.van, b.van)),
@@ -48,19 +52,14 @@ export function VanStatusList({
     const words = query.toLowerCase().split(/\s+/).filter(Boolean);
     if (words.length === 0) return sorted;
     return sorted.filter((van) => {
-      const haystack = `${van.van} ${van.key} ${vanNumber(van.key)} ${van.issue}`.toLowerCase();
+      const haystack = `${van.van} ${van.key} ${vanNumber(van.key)} ${van.issue} ${van.note} ${van.plate}`.toLowerCase();
       return words.every((word) => haystack.includes(word));
     });
   }, [sorted, query]);
 
-  const counts = useMemo(() => {
-    const tally: Record<StatusFilter, number> = { all: searched.length, yes: 0, issue: 0, no: 0 };
-    for (const van of searched) tally[statusOf(van)] += 1;
-    return tally;
-  }, [searched]);
+  const counts = useMemo(() => statusCounts(searched), [searched]);
 
-  const shown =
-    filter === "all" ? searched : searched.filter((van) => statusOf(van) === filter);
+  const shown = searched.filter((van) => matchesStatus(van, filter));
 
   if (loading) {
     return (
@@ -75,7 +74,7 @@ export function VanStatusList({
   return (
     <div className="space-y-3">
       <div className="flex flex-col gap-2.5 md:flex-row md:items-center md:justify-between">
-        <div className="relative md:w-80">
+        <div className="relative md:w-72 md:shrink-0">
           <svg
             viewBox="0 0 24 24"
             fill="none"
@@ -123,9 +122,30 @@ export function VanStatusList({
               key={van.id}
               van={van}
               canEdit={canEdit}
+              canNote={canNote}
               editing={editing === van.id}
-              onEdit={() => setEditing(van.id)}
+              noting={noting === van.id}
+              onEdit={() => {
+                setNoting(null);
+                setEditing(van.id);
+              }}
+              onNote={() => {
+                setEditing(null);
+                setNoting((was) => (was === van.id ? null : van.id));
+              }}
               onClose={() => setEditing(null)}
+              onCloseNote={() => setNoting(null)}
+              onSaveNote={(note) => {
+                setNoting(null);
+                onError(null);
+                setVanNote(van.id, note, uid).catch((err: unknown) =>
+                  onError(
+                    err instanceof Error
+                      ? `${van.van}'s note: ${err.message}`
+                      : `${van.van}'s note did not save.`,
+                  ),
+                );
+              }}
               onSave={(choice, issue) => {
                 setEditing(null);
                 onError(null);
@@ -149,27 +169,32 @@ export function VanStatusList({
   );
 }
 
-function statusOf(van: VanRecord): Exclude<StatusFilter, "all"> {
-  if (!van.active) return "no";
-  return van.issue ? "issue" : "yes";
-}
-
 function StatusRow({
   van,
   canEdit,
+  canNote,
   editing,
+  noting,
   onEdit,
+  onNote,
   onClose,
+  onCloseNote,
   onSave,
+  onSaveNote,
 }: {
   van: VanRecord;
   canEdit: boolean;
+  canNote: boolean;
   editing: boolean;
+  noting: boolean;
   onEdit: () => void;
+  onNote: () => void;
   onClose: () => void;
+  onCloseNote: () => void;
   onSave: (choice: StatusChoice, issue: string) => void;
+  onSaveNote: (note: string) => void;
 }) {
-  const status = statusOf(van);
+  const status = vanStatusOf(van);
 
   return (
     <li className={editing ? "bg-caution-soft/35" : ""}>
@@ -179,23 +204,41 @@ function StatusRow({
             {van.van}
           </span>
           <StatusChip van={van} />
+          {van.note ? <PmBadge /> : null}
           {status === "issue" ? (
             <span className="min-w-0 basis-full break-words text-[13px] leading-snug text-ink-muted md:basis-auto md:flex-1">
               {van.issue}
             </span>
           ) : null}
         </div>
-        {canEdit && !editing ? (
-          <button
-            type="button"
-            onClick={onEdit}
-            aria-label={`Edit the status of ${van.van}`}
-            className="min-h-10 shrink-0 rounded-lg border border-line-strong bg-surface px-3.5 text-[13px] font-semibold text-ink transition-colors hover:border-ink-faint hover:bg-sunken"
-          >
-            Edit
-          </button>
+        {(canEdit && !editing) || canNote ? (
+          <div className="flex shrink-0 flex-col items-end gap-1">
+            {canEdit && !editing ? (
+              <button
+                type="button"
+                onClick={onEdit}
+                aria-label={`Edit the status of ${van.van}`}
+                className="min-h-10 shrink-0 rounded-lg border border-line-strong bg-surface px-3.5 text-[13px] font-semibold text-ink transition-colors hover:border-ink-faint hover:bg-sunken"
+              >
+                Edit
+              </button>
+            ) : null}
+            {canNote ? <NoteButton van={van.van} note={van.note} onClick={onNote} /> : null}
+          </div>
         ) : null}
       </div>
+      {van.note && !noting ? <NoteLine note={van.note} className="mx-4 -mt-1 mb-3" /> : null}
+      {noting ? (
+        <div className="px-4 pb-4">
+          <NoteEditor
+            idPrefix={`status-${van.id}`}
+            van={van.van}
+            note={van.note}
+            onCancel={onCloseNote}
+            onSave={onSaveNote}
+          />
+        </div>
+      ) : null}
       {editing ? (
         <StatusEditor van={van} status={status} onCancel={onClose} onSave={onSave} />
       ) : null}
