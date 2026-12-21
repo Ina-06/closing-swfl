@@ -41,6 +41,10 @@ function toVan(data: DocumentData, id: string): VanRecord {
     vendor: string(data.vendor),
     vin: string(data.vin),
     vendorNumber: string(data.vendorNumber),
+    plate: string(data.plate),
+    make: string(data.make),
+    model: string(data.model),
+    note: string(data.note).trim(),
     registrationExpires: isRegistrationDate(string(data.registrationExpires))
       ? string(data.registrationExpires)
       : "",
@@ -143,7 +147,7 @@ export function useVans() {
 /** What a van is written as: the five fields, trimmed. */
 export type VanFields = Pick<
   VanRecord,
-  "van" | "vendor" | "vin" | "vendorNumber" | "registrationExpires"
+  "van" | "vendor" | "make" | "model" | "plate" | "vin" | "vendorNumber" | "registrationExpires"
 >;
 
 function clean(fields: VanFields) {
@@ -157,6 +161,10 @@ function clean(fields: VanFields) {
   return {
     van,
     vendor: tidy(fields.vendor),
+    make: tidy(fields.make),
+    model: tidy(fields.model),
+    // A plate is read out in capitals, one space at most between its parts.
+    plate: tidy(fields.plate).toUpperCase(),
     // A VIN has no spaces in it and is always read out in capitals.
     vin: fields.vin.replace(/\s+/g, "").toUpperCase(),
     vendorNumber: tidy(fields.vendorNumber),
@@ -184,6 +192,41 @@ export type VanStatus = { active: boolean; issue: string };
 export function vanStatusOf(van: Pick<VanRecord, "active" | "issue">): "yes" | "issue" | "no" {
   if (!van.active) return "no";
   return van.issue ? "issue" : "yes";
+}
+
+/**
+ * The filters over a van list. Yes & issue is every van still with us; PM/Recall
+ * is every van with a note, whatever its status.
+ */
+export type StatusFilter = "all" | "yes" | "yesIssue" | "issue" | "no" | "pm";
+
+export function matchesStatus(
+  van: Pick<VanRecord, "active" | "issue" | "note">,
+  filter: StatusFilter,
+): boolean {
+  switch (filter) {
+    case "all":
+      return true;
+    case "yesIssue":
+      return van.active;
+    case "pm":
+      return van.note !== "";
+    default:
+      return vanStatusOf(van) === filter;
+  }
+}
+
+export const STATUS_FILTERS: readonly StatusFilter[] = ["all", "yes", "yesIssue", "issue", "no", "pm"];
+
+/** How many vans each filter would show. */
+export function statusCounts(
+  vans: readonly Pick<VanRecord, "active" | "issue" | "note">[],
+): Record<StatusFilter, number> {
+  const counts = { all: 0, yes: 0, yesIssue: 0, issue: 0, no: 0, pm: 0 } as Record<StatusFilter, number>;
+  for (const van of vans) {
+    for (const filter of STATUS_FILTERS) if (matchesStatus(van, filter)) counts[filter] += 1;
+  }
+  return counts;
 }
 
 /** A van the opener may hand out: with us and nothing wrong with it. */
@@ -216,6 +259,18 @@ export async function setVanStatus(id: string, status: VanStatus, updatedBy: str
   await updateDoc(doc(vansCollection(), id), {
     active: status.active,
     issue,
+    updatedAt: serverTimestamp(),
+    updatedBy,
+  });
+}
+
+/**
+ * The van's PM / recall note, alone — the one thing the closer may write to a
+ * van. "" clears it, which takes the van out of PM/Recall.
+ */
+export async function setVanNote(id: string, note: string, updatedBy: string) {
+  await updateDoc(doc(vansCollection(), id), {
+    note: note.trim().replace(/\s+/g, " ").slice(0, 300),
     updatedAt: serverTimestamp(),
     updatedBy,
   });

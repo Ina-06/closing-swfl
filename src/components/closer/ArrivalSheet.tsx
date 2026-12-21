@@ -48,7 +48,8 @@ import {
   stationNowMinutes,
 } from "@/lib/eta";
 import { withNotes, type VanFlags } from "@/lib/vanIssues";
-import type { Entry } from "@/lib/types";
+import type { Entry, VanRecord } from "@/lib/types";
+import { VanDetailsSheet } from "@/components/closer/VanDetailsSheet";
 import { lockScroll } from "@/lib/scrollLock";
 
 /**
@@ -70,8 +71,11 @@ export function ArrivalSheet({
   now,
   uid,
   openOnVan = false,
+  lookupVan,
   onClose,
 }: {
+  /** The van's record in the vans database, for Details — null when it is not there. */
+  lookupVan: (written: string) => VanRecord | null;
   nightKey: string;
   /** Read live from the snapshot, so a correction on the laptop lands here. */
   entry: Entry;
@@ -172,7 +176,8 @@ export function ArrivalSheet({
     }
 
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") closer.current();
+      // Taken already by a sheet over this one — the van's Details.
+      if (event.key === "Escape" && !event.defaultPrevented) closer.current();
     };
     window.addEventListener("keydown", onKeyDown);
 
@@ -456,6 +461,7 @@ export function ArrivalSheet({
           {/* Straight under what dispatch knows: one form, no Arrived step. */}
           <VanPanel
               entry={entry}
+              lookupVan={lookupVan}
               onSave={writeYard}
               /* Only for a row just made from the roster or Add driver.
                  Opening an existing driver must not throw a keyboard over the
@@ -706,12 +712,14 @@ function ArrowRight() {
  */
 function VanPanel({
   entry,
+  lookupVan,
   onSave,
   focusVan,
   nags,
   onConfirmed,
 }: {
   entry: Entry;
+  lookupVan: (written: string) => VanRecord | null;
   onSave: (fields: YardFields) => void;
   /** Put the caret in the van number as this panel appears. See `arrive`. */
   focusVan: boolean;
@@ -735,6 +743,8 @@ function VanPanel({
    * What the box held before Clear, for Undo. Null when the button says Clear.
    */
   const [cleared, setCleared] = useState<{ van: string } | null>(null);
+  /** The van's Details sheet is open. */
+  const [details, setDetails] = useState(false);
   const issues = useSavedField(entry.vanIssues, (value) =>
     onSave({ vanIssues: value.trim() }),
   );
@@ -956,7 +966,37 @@ function VanPanel({
 
   return (
     <section ref={panel} className="mt-6">
-      <SectionTitle>The van</SectionTitle>
+      {/* Details only once the van is his — saved, black — so what it opens is
+          the van in the pouch, not the opener's guess. */}
+      {/* The title and Details share one row, so pressing Save never moves
+          the box under his thumb: Details sits centred over the van box (the
+          first two of the three columns below), "The van" at the left. */}
+      <div className="grid min-h-8 grid-cols-3 gap-2">
+        <div className="relative col-span-2 flex min-h-8 items-end">
+          <SectionTitle>The van</SectionTitle>
+          {!entry.isTrainer && confirmed && !typing ? (
+            <button
+              type="button"
+              onClick={() => setDetails(true)}
+              aria-label={`Details for van ${entry.van.trim()}`}
+              className="absolute bottom-0 left-1/2 inline-flex min-h-8 -translate-x-1/2 items-center gap-1.5 whitespace-nowrap rounded-lg border border-line-strong bg-surface px-2.5 text-[12px] font-semibold text-ink-muted transition-colors hover:bg-sunken hover:text-ink active:bg-sunken"
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="size-3.5" aria-hidden="true">
+                <circle cx="12" cy="12" r="9" />
+                <path d="M12 11v5.5M12 7.6v.1" />
+              </svg>
+              Details
+            </button>
+          ) : null}
+        </div>
+      </div>
+      {details ? (
+        <VanDetailsSheet
+          written={entry.van.trim()}
+          van={lookupVan(entry.van)}
+          onClose={() => setDetails(false)}
+        />
+      ) : null}
 
       {/* A trainer rides in his trainee's van: there is no van of his own
           to write down, so there is no box for one. */}

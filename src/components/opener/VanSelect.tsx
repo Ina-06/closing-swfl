@@ -11,6 +11,9 @@ import { vanKey } from "@/lib/vans";
  * when it is not one of those — pasted off the sheet, or since marked with an
  * issue. It is then flagged ⚠ with why, so nothing is lost without a word.
  *
+ * A van with a PM / recall note still goes out — it is Yes — but it says so in
+ * the list, and once picked its note shows underneath in soft yellow.
+ *
  * `vans` null means the database could not be read: a plain text box then,
  * the way the van was typed before, rather than a dropdown with nothing in it.
  */
@@ -59,18 +62,22 @@ export function VanSelect({
   // An empty database is one still loading: nothing to hold the van against yet.
   const problem = vans.length > 0 ? vanProblem(current, vans, owners) : null;
   const options = freeVans(vans, owners, vanKey(current));
+  /** The picked van's PM / recall note — a warning, never a problem. */
+  const currentKey = vanKey(current);
+  const note =
+    !problem && currentKey ? (vans.find((van) => van.key === currentKey)?.note ?? "") : "";
 
   const optionList = (
     <>
       <option value="">No van</option>
       {current ? (
         <option value={current}>
-          {problem ? `⚠ ${current} — ${problem}` : current}
+          {problem ? `⚠ ${current} — ${problem}` : note ? `${current} · ⚠ PM/Recall` : current}
         </option>
       ) : null}
       {options.map((van) => (
         <option key={van.key} value={van.van}>
-          {van.van}
+          {van.note ? `${van.van} · ⚠ PM/Recall` : van.van}
         </option>
       ))}
     </>
@@ -112,6 +119,14 @@ export function VanSelect({
             ⚠ {current}: {problem}. Pick another van.
           </span>
         ) : null}
+        {note ? (
+          <span
+            role="status"
+            className="mt-1.5 block rounded-lg border border-warn-line bg-warn-soft px-2.5 py-1.5 text-[13px] font-semibold leading-snug text-warn"
+          >
+            ⚠ {current}: <span className="font-medium text-ink">{note}</span>
+          </span>
+        ) : null}
       </span>
     );
   }
@@ -125,7 +140,9 @@ export function VanSelect({
         className={`group relative flex min-h-9 items-center rounded-lg border pl-2 pr-6 transition-colors focus-within:border-brand focus-within:ring-2 focus-within:ring-brand/30 ${
           problem
             ? "border-overdue-line bg-overdue-soft text-overdue"
-            : current
+            : note
+              ? "border-warn-line bg-warn-soft text-ink hover:border-warn"
+              : current
               ? "border-line-strong bg-sunken text-ink hover:border-ink-faint"
               : "border-dashed border-line-strong bg-surface text-ink-faint hover:border-ink-faint"
         }`}
@@ -135,7 +152,7 @@ export function VanSelect({
             current ? "font-mono text-[14px] font-bold sm:text-[15px]" : "text-[12px] font-semibold"
           }`}
         >
-          {problem ? "⚠ " : ""}
+          {problem ? "⚠ " : note ? <span className="text-warn">⚠ </span> : null}
           {current || "Pick van"}
         </span>
         {caret}
@@ -145,7 +162,7 @@ export function VanSelect({
           onChange={(event) => onChange(event.target.value)}
           aria-label={label}
           aria-invalid={problem ? true : undefined}
-          title={problem ? `${current}: ${problem}` : "Pick the van"}
+          title={problem ? `${current}: ${problem}` : note ? `${current} — PM/Recall: ${note}` : "Pick the van"}
           className="absolute -inset-px cursor-pointer opacity-0"
         >
           {optionList}
@@ -153,6 +170,10 @@ export function VanSelect({
       </span>
       {problem ? (
         <span className="text-[11px] font-semibold leading-tight text-overdue">{problem}</span>
+      ) : note ? (
+        <span role="status" className="rounded-md bg-warn-soft px-1.5 py-0.5 text-[11px] font-semibold leading-tight text-warn">
+          {note}
+        </span>
       ) : null}
     </span>
   );

@@ -45,6 +45,8 @@ import {
   returnsByDriver,
 } from "@/lib/totals";
 import type { Entry, RosterEntry, Session } from "@/lib/types";
+import { useVans } from "@/lib/db/vans";
+import { findVan } from "@/lib/vans";
 
 /**
  * The closer's screen for the night.
@@ -70,8 +72,8 @@ type Delivering =
   | { kind: "roster"; key: string; fullName: string; roster: RosterEntry };
 
 const SORTS: { key: SortKey; label: string }[] = [
-  { key: "wave", label: "Wave" },
   { key: "eta", label: "ETA" },
+  { key: "wave", label: "Wave" },
   { key: "name", label: "Name" },
   { key: "arrival", label: "Arrival" },
 ];
@@ -151,7 +153,9 @@ export function CloserBoard({
     uid,
     enabled: auth.status === "signedIn" && auth.role === "closer",
   });
-  const [sort, setSort] = useState<SortKey>("wave");
+  const [sort, setSort] = useState<SortKey>("eta");
+  /** The vans database, for the Details sheet on a saved van. */
+  const vansDb = useVans();
   /**
    * Narrows what is on screen, never what is counted. End Day, the totals and
    * the headline figures all read the full lists; a search is only a way of
@@ -983,6 +987,7 @@ export function CloserBoard({
           now={now}
           uid={uid}
           openOnVan={openOnVan}
+          lookupVan={(written) => findVan(written, vansDb.byKey, vansDb.byNumber)}
           onClose={() => {
             setOpenId(null);
             setOpenOnVan(false);

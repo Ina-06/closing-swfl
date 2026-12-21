@@ -61,7 +61,18 @@ function waveTimesOf(raw: unknown): WaveTime[] {
   });
 }
 
-const BLANK_OPENING: Opening = { cycleTimes: "", waveTimes: [], extraVans: "" };
+const BLANK_OPENING: Opening = {
+  cycleTimes: "",
+  waveTimes: [],
+  extraVans: "",
+  extraVansAdded: [],
+  extraVansRemoved: [],
+};
+
+function strings(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.filter((item: unknown): item is string => typeof item === "string" && item !== "");
+}
 
 function toRow(data: DocumentData, id: string): OpenerRow {
   const fullName = str(data.fullName);
@@ -127,6 +138,8 @@ export function useOpening(nightKey: string | null) {
             cycleTimes: str(data.cycleTimes),
             waveTimes: waveTimesOf(data.waveTimes),
             extraVans: str(data.extraVans),
+            extraVansAdded: strings(data.extraVansAdded),
+            extraVansRemoved: strings(data.extraVansRemoved),
           },
         });
       },
@@ -304,6 +317,8 @@ export async function saveOpening(
         }))
         .filter((line) => line.routes || line.time),
       extraVans: opening.extraVans.trim(),
+      extraVansAdded: [...new Set(opening.extraVansAdded.map((van) => van.trim()).filter(Boolean))],
+      extraVansRemoved: [...new Set(opening.extraVansRemoved.filter(Boolean))],
       updatedAt: serverTimestamp(),
       updatedBy,
     },

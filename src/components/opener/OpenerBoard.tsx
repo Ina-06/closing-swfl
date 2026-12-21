@@ -28,8 +28,9 @@ import { useEntries } from "@/lib/db/entries";
 import { useOpenerVanSync } from "@/lib/db/openerVans";
 import { useTonightSession } from "@/lib/db/sessions";
 import { useVans } from "@/lib/db/vans";
-import { vanOwners, type PickableVan, type VanOwners } from "@/lib/vanChoices";
+import { extraVans, vanOwners, type ExtraVan, type PickableVan, type VanOwners } from "@/lib/vanChoices";
 import { nameKey } from "@/lib/names";
+import { vanKey } from "@/lib/vans";
 import {
   compareVans,
   normalizeWave,
@@ -131,6 +132,11 @@ export function OpenerBoard({
    */
   const vansDb = useVans();
   const pickable: PickableVan[] | null = vansDb.error ? null : vansDb.vans;
+  /** A van's PM / recall note, for the warning on the phone's read-only row. */
+  const vanNoteOf = (van: string) => {
+    const key = vanKey(van);
+    return key ? (vansDb.byKey.get(key)?.note ?? "") : "";
+  };
 
   const [sort, setSort] = useState<SortKey>("wave");
   const [query, setQuery] = useState("");
@@ -309,11 +315,14 @@ export function OpenerBoard({
         key={nightKey}
         cycleTimes={opening?.cycleTimes ?? ""}
         waveTimes={opening?.waveTimes ?? []}
-        extraVans={opening?.extraVans ?? ""}
+        added={opening?.extraVansAdded ?? []}
+        removed={opening?.extraVansRemoved ?? []}
+        vans={pickable}
+        rows={rows}
         ready={opening !== null}
         editable={laptop}
         onSave={(next) =>
-          saveOpening(nightKey, next, uid).catch((err) =>
+          saveOpening(nightKey, { ...next, extraVans: opening?.extraVans ?? "" }, uid).catch((err) =>
             fail(err, "Could not save the note."),
           )
         }
@@ -448,6 +457,7 @@ export function OpenerBoard({
                   <OpenerItem
                     key={row.id}
                     row={row}
+                    vanNote={vanNoteOf(row.van)}
                     leaving={lingering.has(row.id)}
                     onTick={() => tick(row, true)}
                     onOpen={() => setEditing(row)}
@@ -565,12 +575,15 @@ export function OpenerBoard({
 /** One driver still to launch: tick on the left, the row itself opens him. */
 function OpenerItem({
   row,
+  vanNote,
   leaving,
   onTick,
   onOpen,
   onDelete,
 }: {
   row: OpenerRow;
+  /** The van's PM / recall note, or "" — a soft yellow warning under the name. */
+  vanNote: string;
   leaving: boolean;
   onTick: () => void;
   onOpen: () => void;
@@ -618,8 +631,25 @@ function OpenerItem({
             {row.fullName}
           </span>
           <Notes notes={row.notes} />
+          {vanNote && row.wave !== TRAINER_WAVE ? (
+            <span
+              role="status"
+              className="mt-1 inline-flex max-w-full items-start gap-1 rounded-md border border-warn-line bg-warn-soft px-1.5 py-0.5 text-[12px] font-semibold leading-snug text-warn"
+            >
+              <span aria-hidden="true">⚠</span>
+              <span className="min-w-0 break-words">
+                <span className="sr-only">{row.van} PM/Recall: </span>
+                {vanNote}
+              </span>
+            </span>
+          ) : null}
         </span>
-        <VanTags van={row.van} route={row.route} trainer={row.wave === TRAINER_WAVE} />
+        <VanTags
+          van={row.van}
+          route={row.route}
+          trainer={row.wave === TRAINER_WAVE}
+          warn={vanNote !== "" && row.wave !== TRAINER_WAVE}
+        />
       </button>
       {onDelete ? <DeleteRow name={row.fullName} onDelete={onDelete} /> : null}
     </li>
@@ -983,9 +1013,12 @@ function VanTags({
   route,
   trainer = false,
   muted = false,
+  warn = false,
 }: {
   van: string;
   route: string;
+  /** The van has a PM / recall note: tinted soft yellow with a ⚠. */
+  warn?: boolean;
   /** A trainer has no van of his own, so no "No van" either. */
   trainer?: boolean;
   muted?: boolean;
@@ -994,10 +1027,15 @@ function VanTags({
     <span className="flex shrink-0 flex-col items-end gap-1 sm:flex-row sm:items-center sm:gap-1.5">
       {van ? (
         <span
-          className={`tnum rounded-lg border border-line-strong px-2 py-1 font-mono text-[14px] font-bold leading-none sm:text-[15px] ${
-            muted ? "bg-surface/70 text-ink-faint" : "bg-sunken text-ink"
+          className={`tnum rounded-lg border px-2 py-1 font-mono text-[14px] font-bold leading-none sm:text-[15px] ${
+            muted
+              ? "border-line-strong bg-surface/70 text-ink-faint"
+              : warn
+                ? "border-warn-line bg-warn-soft text-ink"
+                : "border-line-strong bg-sunken text-ink"
           }`}
         >
+          {warn ? <span className="mr-1 text-warn" aria-hidden="true">⚠</span> : null}
           {van}
         </span>
       ) : trainer ? null : (
@@ -1056,11 +1094,18 @@ function draftWaves(saved: WaveTime[]): WaveTime[] {
  * The cycle times are a form: a routes box and a start box per wave. A wave
  * left empty is not running today and never shows. On the list each wave is
  * its own line — the bubble, the routes in brackets, @ the start.
+ *
+ * The extra vans are not typed. Once names are on the list they are every Yes
+ * van nobody has, kept up to date as vans are handed out (see extraVans). The
+ * opener can still take one off or put one on by hand in Edit.
  */
 function OpeningNote({
   cycleTimes,
   waveTimes,
-  extraVans,
+  added,
+  removed,
+  vans,
+  rows,
   ready,
   editable,
   onSave,
@@ -1068,29 +1113,65 @@ function OpeningNote({
   /** The old free-text line, for a night saved before the form. */
   cycleTimes: string;
   waveTimes: WaveTime[];
-  extraVans: string;
+  /** The opener's own changes to the worked-out extra vans. */
+  added: string[];
+  removed: string[];
+  /** The vans database; null when it could not be read. */
+  vans: readonly PickableVan[] | null;
+  /** The saved list — only names already added count, never the paste box. */
+  rows: readonly OpenerRow[];
   ready: boolean;
   /** Laptop only. Elsewhere it shows when filled in and is gone when not. */
   editable: boolean;
   onSave: (next: {
     cycleTimes: string;
     waveTimes: WaveTime[];
-    extraVans: string;
+    extraVansAdded: string[];
+    extraVansRemoved: string[];
   }) => void;
 }) {
   const [editing, setEditing] = useState(false);
   const [draftWaveTimes, setDraftWaveTimes] = useState<WaveTime[]>([]);
-  const [draftVans, setDraftVans] = useState("");
+  const [draftAdded, setDraftAdded] = useState<string[]>([]);
+  const [draftRemoved, setDraftRemoved] = useState<string[]>([]);
 
   if (!ready) return null;
   const hasTimes = waveTimes.length > 0 || cycleTimes !== "";
-  if (!editable && !hasTimes && !extraVans) return null;
+  /** Extra vans are worked out only once there is a list to work them out from. */
+  const extrasLive = rows.length > 0 && vans !== null && vans.length > 0;
+  const extras = extrasLive ? extraVans(vans, rows, added, removed) : [];
+  if (!editable && !hasTimes && !extrasLive) return null;
 
   if (editing) {
     const setLine = (wave: string, patch: Partial<WaveTime>) =>
       setDraftWaveTimes((lines) =>
         lines.map((line) => (line.wave === wave ? { ...line, ...patch } : line)),
       );
+    const draftExtras = vans ? extraVans(vans, rows, draftAdded, draftRemoved) : [];
+    const listed = new Set(draftExtras.map((van) => van.key));
+    const taken = new Set(rows.map((row) => vanKey(row.van)).filter(Boolean));
+    const addable = (vans ?? []).filter(
+      (van, index, all) =>
+        van.key &&
+        !listed.has(van.key) &&
+        !taken.has(van.key) &&
+        all.findIndex((other) => other.key === van.key) === index,
+    );
+
+    const takeOff = (van: ExtraVan) => {
+      if (van.added) setDraftAdded((was) => was.filter((written) => vanKey(written) !== van.key));
+      else setDraftRemoved((was) => [...was, van.key]);
+    };
+    const putOn = (written: string) => {
+      const key = vanKey(written);
+      if (!key) return;
+      const wasRemoved = draftRemoved.includes(key);
+      setDraftRemoved((was) => was.filter((other) => other !== key));
+      // A Yes van he had taken off comes back on its own; anything else is his.
+      const record = vans?.find((van) => van.key === key);
+      if (wasRemoved && record && record.active && !record.issue) return;
+      setDraftAdded((was) => [...was, written]);
+    };
 
     return (
       <form
@@ -1101,7 +1182,8 @@ function OpeningNote({
             // The form replaces the old free-text line for good.
             cycleTimes: "",
             waveTimes: draftWaveTimes,
-            extraVans: draftVans,
+            extraVansAdded: draftAdded,
+            extraVansRemoved: draftRemoved,
           });
           setEditing(false);
         }}
@@ -1167,13 +1249,95 @@ function OpeningNote({
             </p>
           ) : null}
         </fieldset>
-        <NoteField
-          id="extra-vans"
-          label="Extra vans available"
-          value={draftVans}
-          onChange={setDraftVans}
-          placeholder="RT.91, RS.07"
-        />
+
+        <fieldset>
+          <legend className="text-[11px] font-semibold uppercase tracking-[0.1em] text-ink-muted">
+            Extra vans
+            <span className="ml-2 font-medium normal-case tracking-normal text-ink-faint">
+              {rows.length > 0
+                ? "Every Yes van nobody has — fills itself in"
+                : "Fills itself in once names are on the list"}
+            </span>
+          </legend>
+          {vans === null ? (
+            <p className="mt-2 text-[13px] text-ink-muted">
+              The vans database could not be read, so the extra vans cannot be worked out.
+            </p>
+          ) : (
+            <>
+              {rows.length > 0 ? (
+                draftExtras.length > 0 ? (
+                  <ul aria-label="Extra vans" className="mt-2 flex flex-wrap gap-1.5">
+                    {draftExtras.map((van) => (
+                      <li key={van.key}>
+                        <span
+                          className={`tnum inline-flex min-h-10 items-center gap-1 rounded-lg border pl-2.5 font-mono text-[14px] font-bold ${
+                            van.note
+                              ? "border-warn-line bg-warn-soft text-ink"
+                              : "border-line-strong bg-surface text-ink"
+                          }`}
+                          title={van.note ? `PM/Recall: ${van.note}` : undefined}
+                        >
+                          {van.note ? <span className="text-warn" aria-hidden="true">⚠</span> : null}
+                          {van.van}
+                          <button
+                            type="button"
+                            onClick={() => takeOff(van)}
+                            aria-label={`Take ${van.van} off the extra vans`}
+                            className="grid min-h-10 w-9 place-items-center rounded-r-lg text-ink-faint transition-colors hover:bg-sunken hover:text-ink"
+                          >
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" className="size-3.5" aria-hidden="true">
+                              <path d="M6 6l12 12M18 6L6 18" />
+                            </svg>
+                          </button>
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="mt-2 text-[13px] text-ink-muted">Every Yes van is given out.</p>
+                )
+              ) : null}
+              <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                <span className="relative">
+                  <select
+                    value=""
+                    onChange={(event) => {
+                      if (event.target.value) putOn(event.target.value);
+                    }}
+                    aria-label="Add an extra van"
+                    className="min-h-10 cursor-pointer appearance-none rounded-lg border border-dashed border-line-strong bg-surface pl-3 pr-8 text-[13px] font-semibold text-ink-muted outline-none transition-colors hover:border-ink-faint focus:border-brand"
+                  >
+                    <option value="">+ Add van</option>
+                    {addable.map((van) => (
+                      <option key={van.key} value={van.van}>
+                        {van.van}
+                        {!van.active ? " · returned (No)" : van.issue ? ` · issue: ${van.issue}` : ""}
+                        {van.note ? " · ⚠ PM/Recall" : ""}
+                      </option>
+                    ))}
+                  </select>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" className="pointer-events-none absolute right-2.5 top-1/2 size-3 -translate-y-1/2 text-ink-faint" aria-hidden="true">
+                    <path d="M6 9l6 6 6-6" />
+                  </svg>
+                </span>
+                {draftAdded.length > 0 || draftRemoved.length > 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDraftAdded([]);
+                      setDraftRemoved([]);
+                    }}
+                    className="min-h-10 rounded-lg px-2 text-[13px] font-semibold text-brand hover:underline"
+                  >
+                    Reset to automatic
+                  </button>
+                ) : null}
+              </div>
+            </>
+          )}
+        </fieldset>
+
         <div className="flex gap-2">
           <Button type="submit" variant="primary">
             Done
@@ -1188,11 +1352,12 @@ function OpeningNote({
 
   const startEditing = () => {
     setDraftWaveTimes(draftWaves(waveTimes));
-    setDraftVans(extraVans);
+    setDraftAdded(added);
+    setDraftRemoved(removed);
     setEditing(true);
   };
 
-  if (!hasTimes && !extraVans) {
+  if (!hasTimes && !extrasLive) {
     return (
       <button
         type="button"
@@ -1206,7 +1371,7 @@ function OpeningNote({
 
   return (
     <section className="flex items-start gap-3 rounded-xl border border-brand-line bg-brand-soft px-4 py-3">
-      <dl className="min-w-0 flex-1 space-y-2">
+      <dl className="min-w-0 flex-1 space-y-2.5">
         {hasTimes ? (
           <div>
             <dt className="text-[10px] font-semibold uppercase tracking-[0.12em] text-brand">
@@ -1239,13 +1404,34 @@ function OpeningNote({
             )}
           </div>
         ) : null}
-        {extraVans ? (
+        {extrasLive ? (
           <div>
             <dt className="text-[10px] font-semibold uppercase tracking-[0.12em] text-brand">
-              Extra vans
+              Extra vans{extras.length > 0 ? ` · ${extras.length}` : ""}
             </dt>
-            <dd className="tnum whitespace-pre-wrap text-[15px] font-semibold leading-snug text-ink">
-              {extraVans}
+            <dd className="mt-1">
+              {extras.length > 0 ? (
+                <ul aria-label="Extra vans" className="flex flex-wrap gap-1.5">
+                  {extras.map((van) => (
+                    <li
+                      key={van.key}
+                      title={van.note ? `PM/Recall: ${van.note}` : undefined}
+                      className={`tnum inline-flex min-h-8 items-center gap-1 rounded-md border px-2 font-mono text-[14px] font-bold leading-none ${
+                        van.note
+                          ? "border-warn-line bg-warn-soft text-ink"
+                          : "border-brand-line bg-surface text-ink"
+                      }`}
+                    >
+                      {van.note ? (
+                        <span className="text-warn" aria-label={`PM/Recall: ${van.note}`}>⚠</span>
+                      ) : null}
+                      {van.van}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <span className="text-[14px] font-semibold text-ink-muted">None — every Yes van is given out</span>
+              )}
             </dd>
           </div>
         ) : null}
@@ -1260,39 +1446,6 @@ function OpeningNote({
         </button>
       ) : null}
     </section>
-  );
-}
-
-function NoteField({
-  id,
-  label,
-  value,
-  onChange,
-  placeholder,
-}: {
-  id: string;
-  label: string;
-  value: string;
-  onChange: (next: string) => void;
-  placeholder: string;
-}) {
-  return (
-    <div>
-      <label
-        htmlFor={id}
-        className="block text-[11px] font-semibold uppercase tracking-[0.1em] text-ink-muted"
-      >
-        {label}
-      </label>
-      <input
-        id={id}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        placeholder={placeholder}
-        autoComplete="off"
-        className="mt-1 w-full rounded-lg border border-line-strong bg-surface px-3 py-2.5 text-[16px] text-ink outline-none transition-colors placeholder:text-ink-faint focus:border-brand"
-      />
-    </div>
   );
 }
 

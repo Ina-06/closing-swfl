@@ -228,6 +228,10 @@ export function RepairsBoard({ uid }: { uid: string }) {
   const canManageInventory =
     auth.status === "signedIn" &&
     (auth.role === "repairs" || auth.role === "closer");
+  /** A van's PM / recall note: the Fleet login and the closer — the rules agree. */
+  const canNote =
+    auth.status === "signedIn" &&
+    (auth.role === "repairs" || auth.role === "closer");
   /** The dispatcher crossed over sees the inventory and changes nothing. */
   const inventoryReadOnly =
     auth.status === "signedIn" && auth.role === "dispatcher";
@@ -391,6 +395,7 @@ export function RepairsBoard({ uid }: { uid: string }) {
             vans={vanDb.vans}
             loading={vanDb.loading}
             canManage={canManage}
+            canNote={canNote}
             canManageQr={canManageQr}
             uid={uid}
             onError={setFailure}
@@ -411,6 +416,7 @@ export function RepairsBoard({ uid }: { uid: string }) {
             vans={vanDb.vans}
             loading={vanDb.loading}
             canEdit={canManage}
+            canNote={canNote}
             uid={uid}
             onError={setFailure}
           />
