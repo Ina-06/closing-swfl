@@ -5,13 +5,13 @@ import {
   collection,
   deleteDoc,
   doc,
-  onSnapshot,
   serverTimestamp,
   setDoc,
   updateDoc,
   writeBatch,
   type DocumentData,
 } from "firebase/firestore";
+import { listen } from "@/lib/db/listen";
 import { getDb } from "@/lib/firebase/client";
 import { stationNightKey } from "@/lib/constants";
 import { nameKey } from "@/lib/names";
@@ -128,7 +128,7 @@ export function useOpening(nightKey: string | null) {
 
   useEffect(() => {
     if (!nightKey) return;
-    return onSnapshot(
+    return listen(
       doc(getDb(), COLLECTION, nightKey),
       (snapshot) => {
         const data = snapshot.data() ?? {};
@@ -159,7 +159,7 @@ export function useOpenerRows(nightKey: string | null) {
 
   useEffect(() => {
     if (!nightKey) return;
-    return onSnapshot(
+    return listen(
       rowsCollection(nightKey),
       (snapshot) => {
         setState({

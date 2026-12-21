@@ -7,10 +7,10 @@ import {
   deleteDoc,
   doc,
   increment,
-  onSnapshot,
   serverTimestamp,
   updateDoc,
 } from "firebase/firestore";
+import { listen } from "@/lib/db/listen";
 import type { DocumentData } from "firebase/firestore";
 import { getDb } from "@/lib/firebase/client";
 import type { InventoryItem } from "@/lib/types";
@@ -66,7 +66,7 @@ export function useInventory() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    return onSnapshot(
+    return listen(
       inventoryCollection(),
       (snapshot) => {
         setItems(

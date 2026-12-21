@@ -8,13 +8,13 @@ import {
   doc,
   getDocs,
   limit,
-  onSnapshot,
   orderBy,
   query,
   serverTimestamp,
   updateDoc,
   writeBatch,
 } from "firebase/firestore";
+import { listen } from "@/lib/db/listen";
 import { getDb } from "@/lib/firebase/client";
 import {
   matchKeyFor,
@@ -67,7 +67,7 @@ export function useRepairs() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    return onSnapshot(
+    return listen(
       query(repairsCollection(), orderBy("createdAt", "desc"), limit(MAX_TASKS)),
       (snapshot) => {
         setTasks(

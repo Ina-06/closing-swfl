@@ -8,7 +8,6 @@ import {
   doc,
   getDocs,
   limit,
-  onSnapshot,
   orderBy,
   query,
   serverTimestamp,
@@ -16,6 +15,7 @@ import {
   updateDoc,
   where,
 } from "firebase/firestore";
+import { listen } from "@/lib/db/listen";
 import { getDb } from "@/lib/firebase/client";
 import { nameKey } from "@/lib/names";
 import { SCORECARDS, type Scorecard } from "@/lib/constants";
@@ -41,7 +41,7 @@ export function useDrivers() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    return onSnapshot(
+    return listen(
       driversQuery(),
       (snapshot) => {
         setDrivers(
@@ -159,7 +159,7 @@ export function useScorecardWeek() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    return onSnapshot(
+    return listen(
       weekRef(),
       (snapshot) => {
         const value = snapshot.data()?.week;

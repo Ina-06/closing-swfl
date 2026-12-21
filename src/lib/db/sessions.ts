@@ -7,7 +7,6 @@ import {
   doc,
   getDocFromServer,
   limit,
-  onSnapshot,
   orderBy,
   query,
   serverTimestamp,
@@ -16,6 +15,7 @@ import {
   updateDoc,
   writeBatch,
 } from "firebase/firestore";
+import { listen } from "@/lib/db/listen";
 import type { DocumentData } from "firebase/firestore";
 import { getDb } from "@/lib/firebase/client";
 import { endFleetRound, startFleetRound } from "@/lib/db/fleet";
@@ -155,7 +155,7 @@ export function useTonightSession() {
   useEffect(() => {
     if (!nightKey) return;
 
-    return onSnapshot(
+    return listen(
       doc(getDb(), COLLECTION, nightKey),
       (document) => {
         setSnapshot({
@@ -411,7 +411,7 @@ export function useSessions(max = 60) {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    return onSnapshot(
+    return listen(
       query(collection(getDb(), COLLECTION), orderBy("date", "desc"), limit(max)),
       (snapshot) => {
         setSessions(

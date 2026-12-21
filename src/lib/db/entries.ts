@@ -6,12 +6,12 @@ import {
   collection,
   deleteDoc,
   doc,
-  onSnapshot,
   orderBy,
   query,
   serverTimestamp,
   updateDoc,
 } from "firebase/firestore";
+import { listen } from "@/lib/db/listen";
 import type { DocumentData } from "firebase/firestore";
 import { getDb } from "@/lib/firebase/client";
 import { setQueued } from "@/lib/sync";
@@ -120,7 +120,7 @@ export function useEntries(nightKey: string | null) {
   useEffect(() => {
     if (!nightKey) return;
 
-    return onSnapshot(
+    return listen(
       query(entriesCollection(nightKey), orderBy("seq")),
       // Metadata changes carry hasPendingWrites, which is the only way to know
       // a tap has not reached the server yet. Without this the callback fires

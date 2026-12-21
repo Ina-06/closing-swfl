@@ -7,13 +7,13 @@ import {
   deleteDoc,
   doc,
   getDoc,
-  onSnapshot,
   query,
   serverTimestamp,
   setDoc,
   updateDoc,
   where,
 } from "firebase/firestore";
+import { listen } from "@/lib/db/listen";
 import type { DocumentData } from "firebase/firestore";
 import { getDb } from "@/lib/firebase/client";
 import {
@@ -88,7 +88,7 @@ export function useFleet(round: string | null) {
 
   useEffect(() => {
     if (round === null) return;
-    return onSnapshot(
+    return listen(
       query(fleetCollection(), where("round", "==", round)),
       (snapshot) => {
         setState({
@@ -122,7 +122,7 @@ export function useFleetRound() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    return onSnapshot(
+    return listen(
       roundDoc(),
       (snapshot) => {
         const value = snapshot.data()?.round;

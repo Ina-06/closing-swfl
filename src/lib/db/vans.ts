@@ -6,10 +6,10 @@ import {
   collection,
   deleteDoc,
   doc,
-  onSnapshot,
   serverTimestamp,
   updateDoc,
 } from "firebase/firestore";
+import { listen } from "@/lib/db/listen";
 import type { DocumentData } from "firebase/firestore";
 import { getDb } from "@/lib/firebase/client";
 import { vanKey, vanNumber } from "@/lib/vans";
@@ -101,7 +101,7 @@ export function useVans() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    return onSnapshot(
+    return listen(
       vansCollection(),
       (snapshot) => {
         setVans(

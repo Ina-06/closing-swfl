@@ -8,11 +8,11 @@ import {
   collection,
   deleteDoc,
   doc,
-  onSnapshot,
   serverTimestamp,
   setDoc,
   updateDoc,
 } from "firebase/firestore";
+import { listen } from "@/lib/db/listen";
 import { getDb } from "@/lib/firebase/client";
 import { vendorKey } from "@/lib/registration";
 
@@ -49,7 +49,7 @@ export function useVendorContacts() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    return onSnapshot(
+    return listen(
       collection(getDb(), VENDORS),
       (snapshot) => {
         setVendors(
@@ -78,7 +78,7 @@ export function useRegistrationTeam() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    return onSnapshot(
+    return listen(
       doc(getDb(), SETTINGS, REGISTRATION),
       (snapshot) => {
         setTeam(strings(snapshot.data()?.team));
