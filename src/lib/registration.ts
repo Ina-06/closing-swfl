@@ -6,8 +6,11 @@
  * — "today" comes from stationDateKey, never the device clock's own zone.
  */
 
-/** The days before expiry a reminder goes out on, latest first. */
-export const REMINDER_DAYS = [7, 5, 3, 1] as const;
+/**
+ * The days before expiry a reminder goes out on, latest first: 4, 3, 2 and 1
+ * weeks, then 5, 3, 2 and 1 days.
+ */
+export const REMINDER_DAYS = [28, 21, 14, 7, 5, 3, 2, 1] as const;
 
 /** A registration date as stored: `YYYY-MM-DD`, or "" for none typed yet. */
 export function isRegistrationDate(value: string): boolean {
@@ -30,20 +33,24 @@ export function daysUntil(expires: string, today: string): number {
 /**
  * Which reminder is due today, given the ones already sent, or null.
  *
- * Normally that is exactly 7, then 5, then 3, then 1. But a run can be missed,
- * and a van can be typed in with four days already left — so the due reminder
- * is the smallest step not yet sent that today has reached. With four days
- * left and nothing sent, that is 5: one email saying "4 days", not two in a
- * row. Sending it marks every step down to today as done — see markSent.
+ * Normally that is each of REMINDER_DAYS on its own day. But a run can be
+ * missed, and a van can be typed in with four days already left — so the step
+ * that counts is the smallest one today has reached. With four days left that
+ * is 5: due if it was never sent, one email saying "4 days". Sending it marks
+ * every step down to today as done — see markSent.
+ *
+ * Only that one step is looked at. An earlier one missing from `sent` is never
+ * made up for: its moment has passed, and vans part-way through when the
+ * 28-21-14 steps were added have only [7] or [7, 5] recorded.
  *
  * Nothing on or after the expiry day: the last reminder is the day before.
  */
 export function dueReminder(daysLeft: number, sent: readonly number[]): number | null {
   if (daysLeft < 1) return null;
-  const reached = REMINDER_DAYS.filter(
-    (step) => step >= daysLeft && !sent.includes(step),
-  );
-  return reached.length > 0 ? Math.min(...reached) : null;
+  const reached = REMINDER_DAYS.filter((step) => step >= daysLeft);
+  if (reached.length === 0) return null;
+  const step = Math.min(...reached);
+  return sent.includes(step) ? null : step;
 }
 
 /** The steps a reminder sent with `daysLeft` to go covers, merged with `sent`. */

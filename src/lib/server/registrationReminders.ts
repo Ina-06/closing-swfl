@@ -13,8 +13,9 @@ import {
 import { emailList, escapeHtml, sendEmail } from "@/lib/server/email";
 
 /**
- * The daily registration reminders: 7, 5, 3 and 1 day before a van's
- * registration expires, one email to the office and one to that van's vendor.
+ * The daily registration reminders: 4, 3, 2 and 1 weeks, then 5, 3, 2 and 1
+ * days before a van's registration expires (REMINDER_DAYS), one email to the
+ * office and one to that van's vendor. Saving the renewed date stops them.
  *
  * Who gets them is typed in the app by the Repairs login — Vans database →
  * Registration emails — so no address sits in the repo:
@@ -28,7 +29,7 @@ import { emailList, escapeHtml, sendEmail } from "@/lib/server/email";
  * per expiry date, with the office's and the vendor's steps apart — a vendor
  * send that failed is retried tomorrow without emailing the office twice.
  * Changing a van's registration date starts a new document, so the renewed
- * registration gets its own 7-5-3-1 next year. Clients never read or write
+ * registration gets its own reminders next year. Clients never read or write
  * the collection; firestore.rules denies it by the catch-all.
  */
 

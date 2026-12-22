@@ -238,7 +238,7 @@ export function RegistrationModal({
                 </p>
               )}
               <p className="mt-1.5 text-[12px] text-ink-faint">
-                Drives the reminder emails. Drivers see amber inside {EXPIRING_DAYS} days and an EXPIRED banner after.
+                Reminder emails stop once the renewed date is saved here — uploading the new file alone does not stop them. Drivers see amber inside {EXPIRING_DAYS} days and an EXPIRED banner after.
               </p>
             </section>
 

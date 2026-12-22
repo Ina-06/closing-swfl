@@ -160,7 +160,7 @@ function TeamList({
     <div>
       <h3 className={HEADING}>SWFL team</h3>
       <p className="mt-0.5 text-[12px] text-ink-faint">
-        Every reminder for every van — 7, 5, 3 and 1 day before it expires.
+        Every reminder for every van — 4, 3, 2 and 1 weeks, then 5, 3, 2 and 1 days before it expires.
       </p>
 
       {team.length > 0 ? (
