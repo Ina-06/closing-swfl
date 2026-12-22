@@ -713,7 +713,7 @@ function VanRow({
 
 export type { StatusFilter };
 
-/** All / Yes / Yes & issue / Issue / No / PM/Recall. One is always on. */
+/** All / Yes & issue / Yes / Issue / No / PM/Recall. One is always on. */
 export function StatusFilterGroup({
   value,
   counts,
@@ -725,8 +725,8 @@ export function StatusFilterGroup({
 }) {
   const options: { value: StatusFilter; label: string; hint: string }[] = [
     { value: "all", label: "All", hint: "All vans" },
-    { value: "yes", label: "Yes", hint: "Vans with us and fine" },
     { value: "yesIssue", label: "Yes & issue", hint: "Every van with us, fine or with an issue" },
+    { value: "yes", label: "Yes", hint: "Vans with us and fine" },
     { value: "issue", label: "Issue", hint: "Vans with us with an issue" },
     { value: "no", label: "No", hint: "Returned vans" },
     { value: "pm", label: "PM/Recall", hint: "Vans with a PM or recall note" },

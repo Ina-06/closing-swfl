@@ -490,11 +490,10 @@ export function CloserBoard({
           ) : null}
         </div>
 
-        {/* Wraps rather than squeezing. Three buttons and two figures do not
-            fit across a 390px phone, and the two halves are different kinds of
-            thing anyway — what the night has added up to, and what he can do
-            about it — so a narrow screen puts them on a line each. */}
-        <div className="mt-2 flex flex-wrap items-center gap-2">
+        {/* Wraps rather than squeezing. That is two lines: what the
+            night has added up to, then the spares with the three buttons
+            beside them. */}
+        <div className="mt-2 flex flex-wrap items-center gap-1.5">
           {/* The night's two figures. They are not about any one driver, which
               is why they are up here and not on a card: at End Day somebody
               always asks how many returns and how many infractions, and until
@@ -596,11 +595,14 @@ export function CloserBoard({
                 />
               ) : null}
             </div>
+          </div>
 
+          {/* The spares and the buttons stay together, so the buttons are never
+              left on a line of their own under the pill. */}
+          <div className="flex grow flex-wrap items-center gap-1 sm:gap-1.5">
             {/* The spares — what is left to reach for on a van switch or an
                 emergency. A list he can tick rather than a count to read, so
-                it opens even when every line is used. Hangs leftwards: it is
-                the last pill across now. */}
+                it opens even when every line is used. */}
             <div className="relative">
               {/* Vans and fuel cards counted apart — "2 V + 1 F" — because
                   a spare card is no help when what broke is a van. */}
@@ -629,47 +631,47 @@ export function CloserBoard({
                 />
               ) : null}
             </div>
-          </div>
 
-          {/* All three live in the sticky header rather than under the list. A
-              van turns up unannounced, something worth writing down about a
-              driver occurs to him, the gate code turns out to have changed —
-              all at moments when there are still twenty names between the closer and
-              the bottom of the screen. */}
-          <div className="ml-auto flex shrink-0 items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => setNoting("driver")}
-              className="flex min-h-11 items-center gap-1 rounded-full border border-line-strong bg-surface px-3 text-[13px] font-bold text-ink active:brightness-[0.97]"
-            >
-              <span aria-hidden="true" className="text-[16px] leading-none">
-                +
-              </span>
-              Note
-            </button>
-            {/* Blue, like the strip it writes, so the two are obviously the
-                same thing seen from either end. */}
-            <button
-              type="button"
-              onClick={() => setNoting("everyone")}
-              aria-label="Add a note for everyone tonight"
-              className="flex min-h-11 items-center gap-1 rounded-full border border-brand-line bg-surface px-3 text-[13px] font-bold text-brand active:brightness-[0.97]"
-            >
-              <span aria-hidden="true" className="text-[16px] leading-none">
-                +
-              </span>
-              Note all
-            </button>
-            <button
-              type="button"
-              onClick={() => setAdding(true)}
-              className="flex min-h-11 items-center gap-1 rounded-full border border-brand-line bg-brand-soft px-3 text-[13px] font-bold text-brand active:brightness-[0.97]"
-            >
-              <span aria-hidden="true" className="text-[16px] leading-none">
-                +
-              </span>
-              Driver
-            </button>
+            {/* All three live in the sticky header rather than under the list. A
+                van turns up unannounced, something worth writing down about a
+                driver occurs to him, the gate code turns out to have changed —
+                all at moments when there are still twenty names between the closer and
+                the bottom of the screen. */}
+            <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-1.5">
+              <button
+                type="button"
+                onClick={() => setNoting("driver")}
+                className="flex min-h-11 items-center gap-0.5 whitespace-nowrap rounded-full border border-line-strong bg-surface px-2 text-[12px] font-bold sm:gap-1 sm:px-3 sm:text-[13px] text-ink active:brightness-[0.97]"
+              >
+                <span aria-hidden="true" className="text-[14px] leading-none max-[374px]:hidden sm:text-[16px]">
+                  +
+                </span>
+                Note
+              </button>
+              {/* Blue, like the strip it writes, so the two are obviously the
+                  same thing seen from either end. */}
+              <button
+                type="button"
+                onClick={() => setNoting("everyone")}
+                aria-label="Add a note for everyone tonight"
+                className="flex min-h-11 items-center gap-0.5 whitespace-nowrap rounded-full border border-brand-line bg-surface px-2 text-[12px] font-bold sm:gap-1 sm:px-3 sm:text-[13px] text-brand active:brightness-[0.97]"
+              >
+                <span aria-hidden="true" className="text-[14px] leading-none max-[374px]:hidden sm:text-[16px]">
+                  +
+                </span>
+                Note all
+              </button>
+              <button
+                type="button"
+                onClick={() => setAdding(true)}
+                className="flex min-h-11 items-center gap-0.5 whitespace-nowrap rounded-full border border-brand-line bg-brand-soft px-2 text-[12px] font-bold sm:gap-1 sm:px-3 sm:text-[13px] text-brand active:brightness-[0.97]"
+              >
+                <span aria-hidden="true" className="text-[14px] leading-none max-[374px]:hidden sm:text-[16px]">
+                  +
+                </span>
+                Driver
+              </button>
+            </div>
           </div>
         </div>
 

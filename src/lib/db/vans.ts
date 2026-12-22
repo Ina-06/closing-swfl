@@ -216,7 +216,7 @@ export function matchesStatus(
   }
 }
 
-export const STATUS_FILTERS: readonly StatusFilter[] = ["all", "yes", "yesIssue", "issue", "no", "pm"];
+export const STATUS_FILTERS: readonly StatusFilter[] = ["all", "yesIssue", "yes", "issue", "no", "pm"];
 
 /** How many vans each filter would show. */
 export function statusCounts(
