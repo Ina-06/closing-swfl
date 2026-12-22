@@ -14,6 +14,7 @@ import type { DocumentData } from "firebase/firestore";
 import { getDb } from "@/lib/firebase/client";
 import { vanKey, vanNumber } from "@/lib/vans";
 import { isRegistrationDate } from "@/lib/registration";
+import { VAN_SPEC_MAX, vanSpecs, type VanSpecKey } from "@/lib/vanSpecs";
 import type { RegistrationDoc, VanRecord } from "@/lib/types";
 
 /**
@@ -44,6 +45,7 @@ function toVan(data: DocumentData, id: string): VanRecord {
     plate: string(data.plate),
     make: string(data.make),
     model: string(data.model),
+    ...vanSpecs((key) => string(data[key]).trim()),
     note: string(data.note).trim(),
     registrationExpires: isRegistrationDate(string(data.registrationExpires))
       ? string(data.registrationExpires)
@@ -144,10 +146,11 @@ export function useVans() {
   return { vans: vans ?? [], byKey, byNumber, loading: vans === null, error };
 }
 
-/** What a van is written as: the five fields, trimmed. */
+/** What a van is written as: its columns and its details, trimmed. */
 export type VanFields = Pick<
   VanRecord,
-  "van" | "vendor" | "make" | "model" | "plate" | "vin" | "vendorNumber" | "registrationExpires"
+  | "van" | "vendor" | "make" | "model" | "plate" | "vin" | "vendorNumber" | "registrationExpires"
+  | VanSpecKey
 >;
 
 function clean(fields: VanFields) {
@@ -168,6 +171,7 @@ function clean(fields: VanFields) {
     // A VIN has no spaces in it and is always read out in capitals.
     vin: fields.vin.replace(/\s+/g, "").toUpperCase(),
     vendorNumber: tidy(fields.vendorNumber),
+    ...vanSpecs((key) => tidy(fields[key]).slice(0, VAN_SPEC_MAX)),
     registrationExpires,
     key: vanKey(van),
   };

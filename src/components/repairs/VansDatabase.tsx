@@ -40,6 +40,7 @@ import {
   registrationLabel,
   registrationState,
 } from "@/lib/registration";
+import { VAN_SPECS, VAN_SPEC_MAX, specText, vanSpecs } from "@/lib/vanSpecs";
 import type { VanRecord } from "@/lib/types";
 
 /**
@@ -53,7 +54,9 @@ import type { VanRecord } from "@/lib/types";
  * shows on every card at once.
  *
  * A table on a laptop, because columns are what a table is for. Cards on a
- * phone, because five columns at 390px is a table nobody can read.
+ * phone, because five columns at 390px is a table nobody can read. The ten
+ * details of lib/vanSpecs.ts would not fit as columns anywhere, so tapping the
+ * van number folds them out under its row.
  *
  * Each van is Yes (with us), "Yes, (issue)" (with us, but something is wrong
  * with it, so the opener cannot hand it out) or No (returned). The Repairs
@@ -71,6 +74,7 @@ const EMPTY: VanFields = {
   vin: "",
   vendorNumber: "",
   registrationExpires: "",
+  ...vanSpecs(() => ""),
 };
 
 /**
@@ -588,11 +592,36 @@ function VanRow({
 }) {
   /** Greyed, so the eye skips it; the chip and Edit stay full strength. */
   const faded = van.active ? "" : "opacity-50";
+  /** The ten details, folded away until the van number is tapped. */
+  const [open, setOpen] = useState(false);
+  const specsId = `van-specs-${van.id}`;
   return (
     <div className={`relative px-3 py-3 ${van.active ? "" : "bg-sunken/40"} ${columns}`}>
       {/* Pinned on the left while the table scrolls sideways below xl. */}
       <p className={`tnum pr-16 font-mono text-[16px] font-bold text-ink md:sticky md:left-0 md:z-[1] md:-ml-3 md:-mr-2.5 md:self-stretch md:bg-surface md:pl-3 md:pr-2.5 md:text-[15px] md:flex md:items-center ${faded}`}>
-        {van.van}
+        <button
+          type="button"
+          onClick={() => setOpen((was) => !was)}
+          aria-expanded={open}
+          aria-controls={specsId}
+          aria-label={`${van.van}: ${open ? "hide" : "show"} details`}
+          title={open ? "Hide details" : "Show details"}
+          className="-mx-1.5 -my-1.5 inline-flex min-h-11 max-w-full items-center gap-1 rounded-lg px-1.5 text-left transition-colors hover:bg-sunken"
+        >
+          <span className="min-w-0 break-words">{van.van}</span>
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="3"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            className={`size-3 shrink-0 text-ink-faint transition-transform ${open ? "rotate-90" : ""}`}
+          >
+            <path d="M9 5l7 7-7 7" />
+          </svg>
+        </button>
       </p>
       <dl className={`mt-1.5 grid grid-cols-[72px_minmax(0,1fr)] items-center gap-x-3 gap-y-1.5 text-[13px] md:contents ${faded}`}>
         <Value label="Vendor" value={van.vendor} />
@@ -707,6 +736,21 @@ function VanRow({
         </p>
       ) : null}
       {van.note ? <NoteLine note={van.note} className="mt-2 md:col-span-full md:mt-0" /> : null}
+      {open ? (
+        <dl
+          id={specsId}
+          className={`mt-2.5 grid grid-cols-2 gap-x-4 gap-y-2.5 rounded-lg border border-line bg-sunken/40 p-3 md:col-span-full md:mt-0 md:grid-cols-5 ${faded}`}
+        >
+          {VAN_SPECS.map((spec) => (
+            <div key={spec.key} className="min-w-0">
+              <dt className="text-[11px] font-semibold text-ink-faint">{spec.label}</dt>
+              <dd className={`mt-0.5 break-words text-[14px] ${van[spec.key] ? "text-ink" : "text-ink-faint"}`}>
+                {specText(spec.key, van[spec.key]) || "—"}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      ) : null}
     </div>
   );
 }
@@ -943,7 +987,7 @@ function Registration({ expires, today }: { expires: string; today: string }) {
 }
 
 /**
- * The five fields, for adding a van or changing one.
+ * A van's columns and its details, for adding one or changing one.
  *
  * Laid on the same grid as the rows on a laptop, so a van being edited stays
  * in its columns. On a phone it is two by two with the buttons underneath.
@@ -984,6 +1028,7 @@ function VanForm({
     vin: initial.vin,
     vendorNumber: initial.vendorNumber,
     registrationExpires: initial.registrationExpires,
+    ...vanSpecs((key) => initial[key]),
   });
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [qrDraft, setQrDraft] = useState<QrDraft>(KEEP_QR);
@@ -1074,6 +1119,40 @@ function VanForm({
         </div>
       </div>
       </div>
+
+      {/* Open when changing a van, folded when adding one: the number and the
+          VIN are what a new van needs, and these can follow. */}
+      <details open={initialStatus !== undefined} className="mt-2.5">
+        <summary className="w-fit cursor-pointer py-2.5 text-[12px] font-semibold text-ink-muted hover:text-ink">
+          More details
+          <span className="ml-1 font-normal text-ink-faint">· size, color, EZ Pass…</span>
+        </summary>
+        <div className="mt-1.5 grid grid-cols-2 items-end gap-2 md:grid-cols-5">
+          {VAN_SPECS.map((spec) => (
+            <div key={spec.key} className="min-w-0">
+              <label
+                htmlFor={`${idPrefix}-${spec.key}`}
+                className="mb-1 block text-[11px] font-semibold text-ink-faint"
+              >
+                {spec.label}
+              </label>
+              <input
+                id={`${idPrefix}-${spec.key}`}
+                type="text"
+                inputMode={"numeric" in spec ? "numeric" : undefined}
+                maxLength={VAN_SPEC_MAX}
+                value={fields[spec.key]}
+                onChange={(event) =>
+                  setFields((was) => ({ ...was, [spec.key]: event.target.value }))
+                }
+                autoComplete="off"
+                spellCheck={false}
+                className="min-h-11 w-full min-w-0 rounded-lg border border-line-strong bg-surface px-3 text-[16px] text-ink outline-none transition-colors focus:border-caution md:text-[14px]"
+              />
+            </div>
+          ))}
+        </div>
+      </details>
 
       {initialStatus ? (
         <div className="mt-2.5 flex md:justify-end">

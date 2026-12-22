@@ -451,6 +451,8 @@ service cloud.firestore {
         return [
           'van', 'vendor', 'vin', 'vendorNumber', 'registrationExpires', 'key',
           'plate', 'make', 'model', 'note',
+          'size', 'type', 'type2', 'year', 'color', 'fuelType', 'telematics',
+          'ezPass', 'odometerReceived', 'snowTires',
           'active', 'issue', 'createdAt', 'updatedAt', 'updatedBy'
         ];
       }
@@ -492,9 +494,23 @@ service cloud.firestore {
                    || (request.resource.data.model is string && request.resource.data.model.size() <= 60));
       }
 
+      // The ten details of lib/vanSpecs.ts: short text when present.
+      function specOk(key) {
+        return !(key in request.resource.data)
+               || (request.resource.data[key] is string
+                   && request.resource.data[key].size() <= 60);
+      }
+      function specsOk() {
+        return specOk('size') && specOk('type') && specOk('type2')
+               && specOk('year') && specOk('color') && specOk('fuelType')
+               && specOk('telematics') && specOk('ezPass')
+               && specOk('odometerReceived') && specOk('snowTires');
+      }
+
       allow read: if isRepairs() || isCloser() || isOpener() || isDispatcher();
       allow create: if isRepairs()
                     && request.resource.data.keys().hasOnly(vanFields())
+                    && specsOk()
                     && noteOk()
                     && detailsOk()
                     && request.resource.data.van is string
@@ -506,7 +522,8 @@ service cloud.firestore {
                         && registrationOk()
                         && activeOk()
                         && noteOk()
-                        && detailsOk())
+                        && detailsOk()
+                        && specsOk())
                     || (isPermanentCloser()
                         && changedKeys().hasOnly(['note', 'updatedAt', 'updatedBy'])
                         && noteOk());

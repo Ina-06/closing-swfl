@@ -1,6 +1,7 @@
 import type { Timestamp } from "firebase/firestore";
 import type { ReturnsReason } from "@/lib/returns";
 import type { CheckField, Metric, Scorecard } from "@/lib/constants";
+import type { VanSpecs } from "@/lib/vanSpecs";
 
 /**
  * A person on the roster. The full name is canonical and is copied onto the
@@ -394,7 +395,8 @@ export type InventoryItem = {
   updatedBy: string;
 };
 
-export type VanRecord = {
+/** The ten details in lib/vanSpecs.ts are on here too, "" for not typed yet. */
+export type VanRecord = VanSpecs & {
   id: string;
   /** "BR.03", as written. */
   van: string;

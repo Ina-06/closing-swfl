@@ -10,12 +10,13 @@ import { activeRegistration } from "@/lib/regDocs";
 import { stationDateKey } from "@/lib/constants";
 import { daysLeftPhrase, daysUntil, registrationLabel, registrationState } from "@/lib/registration";
 import { lockScroll } from "@/lib/scrollLock";
+import { VAN_SPECS, specText } from "@/lib/vanSpecs";
 import type { VanRecord } from "@/lib/types";
 
 /**
  * Everything the vans database knows about the van the closer has just saved:
  * its status and any PM / recall note, make, model, plate, VIN, vendor, the
- * registration date, and the QR and registration document to open.
+ * details of lib/vanSpecs.ts (size, color, EZ Pass…), the registration date, and the QR and registration document to open.
  *
  * Opened from Details above the van box. Read-only — the closer changes a
  * van's note from Fleet, not from here.
@@ -145,6 +146,9 @@ export function VanDetailsSheet({
                       <RegistrationDate expires={van.registrationExpires} today={today} />
                     </dd>
                   </div>
+                  {VAN_SPECS.map((spec) => (
+                    <Detail key={spec.key} label={spec.label} value={specText(spec.key, van[spec.key])} />
+                  ))}
                 </dl>
 
                 <div className="mt-4 grid grid-cols-2 gap-2">
@@ -198,7 +202,7 @@ function Detail({
     <div className={`min-w-0 ${wide ? "col-span-2" : ""}`}>
       <dt className="text-[11px] font-semibold uppercase tracking-[0.08em] text-ink-faint">{label}</dt>
       <dd
-        className={`mt-0.5 break-all text-[15px] ${value ? "text-ink" : "text-ink-faint"} ${
+        className={`mt-0.5 ${mono ? "break-all" : "break-words"} text-[15px] ${value ? "text-ink" : "text-ink-faint"} ${
           mono ? "tnum font-mono font-semibold" : ""
         }`}
       >
