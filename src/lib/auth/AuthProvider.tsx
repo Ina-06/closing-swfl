@@ -14,6 +14,7 @@ import {
   signOut as firebaseSignOut,
 } from "firebase/auth";
 import { firebaseConfigured, getClientAuth } from "@/lib/firebase/client";
+import { onRefusal } from "@/lib/refusals";
 import { codeAccessOf, ROLES, type CodeAccess, type Role } from "@/lib/constants";
 
 type AuthState =
@@ -104,24 +105,32 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   /**
    * A phone on a code is signed out when the code ends. The rules cut it off
-   * the moment dispatch revokes; this is what makes the screen say so.
+   * the moment dispatch revokes; this is what makes the screen say so. Asked
+   * as soon as the database refuses anything, and on a timer besides.
    */
   const codeUid = state.status === "signedIn" && state.codeAccess ? state.uid : null;
   useEffect(() => {
     if (!codeUid) return;
     let live = true;
+    let asking = false;
     const check = async () => {
-      if (document.visibilityState === "hidden") return;
-      if ((await codeStillLive()) || !live) return;
+      // Every list on the screen is refused at once; one question covers them.
+      if (asking || document.visibilityState === "hidden") return;
+      asking = true;
+      const good = await codeStillLive();
+      asking = false;
+      if (good || !live) return;
       setCodeEnded(true);
       await firebaseSignOut(getClientAuth());
     };
     void check();
     const timer = window.setInterval(check, CODE_CHECK_MS);
     document.addEventListener("visibilitychange", check);
+    const stopRefusals = onRefusal(() => void check());
     return () => {
       live = false;
       window.clearInterval(timer);
+      stopRefusals();
       document.removeEventListener("visibilitychange", check);
     };
   }, [codeUid]);
@@ -177,7 +186,7 @@ export function runsOpening(auth: AuthState): boolean {
 }
 
 /** How often a phone on a code asks whether the code is still good. */
-const CODE_CHECK_MS = 60_000;
+const CODE_CHECK_MS = 20_000;
 
 /** False only when the server says so. No signal is not an answer. */
 async function codeStillLive(): Promise<boolean> {

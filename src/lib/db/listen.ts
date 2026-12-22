@@ -11,6 +11,7 @@ import {
   type Unsubscribe,
 } from "firebase/firestore";
 import { getClientAuth } from "@/lib/firebase/client";
+import { reportRefusal } from "@/lib/refusals";
 
 /**
  * onSnapshot that waits out a sign-in still settling, instead of giving up.
@@ -29,6 +30,9 @@ import { getClientAuth } from "@/lib/firebase/client";
  * permissions problem, such as rules not published. Even then it tries again
  * by itself when the phone comes back to the app, so a refresh is never the
  * only way out.
+ *
+ * Every refusal is also reported (lib/refusals): on a dispatcher's code it may
+ * mean the code has ended, and then the phone is signed out, not retried.
  */
 
 /** Waits between tries: about ten seconds in all before the screen is told. */
@@ -103,6 +107,7 @@ export function listen<R extends Target<unknown>>(
       (error) => {
         current = null;
         if (stopped) return;
+        if (isAuthRefusal(error)) reportRefusal();
         if (isAuthRefusal(error) && attempt < RETRY_DELAYS_MS.length) {
           const delay = RETRY_DELAYS_MS[attempt];
           attempt += 1;
