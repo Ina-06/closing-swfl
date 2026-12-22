@@ -28,7 +28,7 @@ import { useAuth } from "@/lib/auth/AuthProvider";
  * is: a stand-in covering the close does the close, every entry and every
  * clock-out and End Day itself. But this board is the station's rather than
  * the night's — a job opened in August is ticked off in September — and a code
- * that stops working in twelve hours has nothing to do on it.
+ * that stops working in a day has nothing to do on it.
  *
  * Hidden rather than shown and refused. A button that leads to "wrong screen
  * for this key" is worse than no button, and the same goes for a board full of

@@ -28,7 +28,8 @@ service cloud.firestore {
       return request.auth != null ? request.auth.token.get('role', '') : '';
     }
 
-    // A one-time code is a closer with a clock on it and a kill switch.
+    // A dispatcher's code is an opener, a closer or both, with a clock on it
+    // and a kill switch.
     //
     // Both are checked here rather than in the app, so neither depends on a
     // phone behaving. `keyExp` is stamped into the token when the code is
@@ -46,6 +47,14 @@ service cloud.firestore {
                   .data.get('revokedAt', null) == null;
     }
 
+    // Which screens the code was issued for: 'opener', 'closer' or 'both'.
+    // Codes from before there was a choice carry no claim, and were closers.
+    function codeOpens(door) {
+      return role() == 'onetime'
+             && request.auth.token.get('keyFor', 'closer') in [door, 'both']
+             && onetimeLive();
+    }
+
     // Ordered so the two permanent roles never touch the lookup above. A
     // mistake in it can cost a stand-in their session; it must never be able
     // to cost the closer his.
@@ -61,7 +70,13 @@ service cloud.firestore {
     }
 
     function isCloser() {
-      return role() == 'closer' || (role() == 'onetime' && onetimeLive());
+      return role() == 'closer' || codeOpens('closer');
+    }
+
+    // Whoever is running the morning: the closer's key, which the Opener door
+    // signs in with, or a code issued for opening.
+    function isOpener() {
+      return role() == 'closer' || codeOpens('opener');
     }
 
     // The closer's own phone, and not a borrowed one.
@@ -70,7 +85,7 @@ service cloud.firestore {
     // covering the close does the close: the entries, the vans, the
     // clock-outs, End Day. This is the one thing that is the station's rather
     // than the night's — the repairs board outlives every session on it — and
-    // a code that stops working in twelve hours should not be able to tick off
+    // a code that stops working in a day should not be able to tick off
     // or remove a job that will still be there next month.
     //
     // Kept narrow on purpose, and only used where the app matches it: the
@@ -266,8 +281,15 @@ service cloud.firestore {
         // drivers collection — HR reads this sheet and writes nothing on it.
         allow create: if isDispatcher() || isCloser();
 
+        // The opener's one write here is the van, carried across when it is
+        // changed on the launch list. An opening code gets that and no more.
+        function openerFields() {
+          return changedKeys().hasOnly(['van', 'updatedAt', 'updatedBy']);
+        }
+
         allow update: if (isDispatcher() && dispatcherFields())
-                      || (isCloser() && closerFields());
+                      || (isCloser() && closerFields())
+                      || (isOpener() && openerFields());
 
         // Only for an entry typed by mistake, and only from the dispatcher's
         // table. The closer has no delete path anywhere.
@@ -279,15 +301,14 @@ service cloud.firestore {
     // launching, ticked off as they go. Keyed by night, so it is blank again
     // at the 4 AM rollover with nothing deleted.
     //
-    // The opener signs in with the closer role, on the closer's own key — so
-    // it is the permanent closer and the dispatcher, who pulls this list
-    // into the roster. Not a one-time stand-in: a code borrowed to cover the
-    // close has no business with the morning.
+    // The opener — on the closer's own key, or a code issued for opening —
+    // and the dispatcher, who pulls this list into the roster. A code issued
+    // only for the close has no business with the morning.
     match /openings/{day} {
-      allow read, write: if isPermanentCloser() || isDispatcher();
+      allow read, write: if isOpener() || isDispatcher();
 
       match /rows/{rowId} {
-        allow read, write: if isPermanentCloser() || isDispatcher();
+        allow read, write: if isOpener() || isDispatcher();
       }
     }
 
@@ -365,7 +386,7 @@ service cloud.firestore {
       // keeps it in the archive.
       //
       // The closer by name rather than isCloser(), so a one-time stand-in is
-      // not on this line. A borrowed code lasts twelve hours; the job it would
+      // not on this line. A borrowed code lasts a day; the job it would
       // be removing is on a list that outlives the night it came off, and
       // there is nobody to ask about it afterwards. The portal turns a
       // stand-in away at the door, so nothing on their screen offers this.
@@ -471,7 +492,7 @@ service cloud.firestore {
                    || (request.resource.data.model is string && request.resource.data.model.size() <= 60));
       }
 
-      allow read: if isRepairs() || isCloser() || isDispatcher();
+      allow read: if isRepairs() || isCloser() || isOpener() || isDispatcher();
       allow create: if isRepairs()
                     && request.resource.data.keys().hasOnly(vanFields())
                     && noteOk()
@@ -587,7 +608,7 @@ service cloud.firestore {
       allow delete: if ownsInventory();
     }
 
-    // One-time closer codes. Written and verified only by the Admin SDK, which
+    // Opener and closer codes. Written and verified only by the Admin SDK, which
     // bypasses these rules — so no client gets near the hashes, including the
     // dispatcher's. Their screen goes through /api/keys instead.
     match /accessKeys/{keyId} {

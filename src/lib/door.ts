@@ -1,5 +1,5 @@
 import { HOME_FOR_ROLE } from "@/lib/auth/AuthProvider";
-import type { Role } from "@/lib/constants";
+import type { CodeAccess, Role } from "@/lib/constants";
 
 /**
  * Which screen a closer-role phone opens on: the opener's list or the close.
@@ -33,8 +33,16 @@ export function setOpenerDoor(open: boolean) {
   }
 }
 
-/** Where a signed-in role lands, with the opener's door taken into account. */
-export function homeFor(role: Role): string {
+/**
+ * Where a signed-in role lands, with the opener's door taken into account.
+ *
+ * A code goes where it was issued for. One for both goes to the main menu,
+ * which asks: opening or closing.
+ */
+export function homeFor(role: Role, codeAccess: CodeAccess | null = null): string {
+  if (role === "onetime") {
+    return codeAccess === "both" ? "/" : codeAccess === "opener" ? "/opener" : "/closer";
+  }
   if (role === "closer" && openerDoorOpen()) return "/opener";
   return HOME_FOR_ROLE[role];
 }

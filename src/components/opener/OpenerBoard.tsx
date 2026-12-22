@@ -23,7 +23,7 @@ import {
   useOpening,
 } from "@/lib/db/openings";
 import { setOpenerDoor } from "@/lib/door";
-import { useAuth } from "@/lib/auth/AuthProvider";
+import { runsOpening, useAuth } from "@/lib/auth/AuthProvider";
 import { useEntries } from "@/lib/db/entries";
 import { useOpenerVanSync } from "@/lib/db/openerVans";
 import { useTonightSession } from "@/lib/db/sessions";
@@ -107,13 +107,15 @@ export function OpenerBoard({
   const { rows, loading, error: readError } = useOpenerRows(nightKey);
   /**
    * A van changed here reaches the closer's sheet from here, at once, rather
-   * than waiting for the closer's phone to open — on the closer's key only,
-   * the one the sheet lets write a van. See lib/db/openerVans.
+   * than waiting for the closer's phone to open — on the closer's key or an
+   * opening code, the two the sheet lets write a van. See lib/db/openerVans.
    */
   const auth = useAuth();
   const router = useRouter();
   const [leaving, setLeaving] = useState(false);
-  const canSyncVans = auth.status === "signedIn" && auth.role === "closer";
+  const canSyncVans = runsOpening(auth);
+  /** What Done with opening leads to: see the button at the bottom. */
+  const codeAccess = auth.status === "signedIn" ? auth.codeAccess : null;
   const { entries } = useEntries(canSyncVans ? nightKey : null);
   const { session } = useTonightSession();
   useOpenerVanSync({
@@ -505,6 +507,12 @@ export function OpenerBoard({
           disabled={leaving}
           onClick={async () => {
             setLeaving(true);
+            // A code for both goes on to the close, still signed in. A code
+            // for opening only has no close to go to: it signs out below.
+            if (codeAccess === "both") {
+              router.push("/closer");
+              return;
+            }
             setOpenerDoor(false);
             try {
               await auth.signOut();
@@ -529,7 +537,12 @@ export function OpenerBoard({
           </svg>
         </button>
         <p className="mt-2 text-center text-[12px] text-ink-faint">
-          Back to the main menu to pick where next. The list stays here until 4 AM.
+          {codeAccess === "both"
+            ? "Goes to Closing."
+            : codeAccess === "opener"
+              ? "Back to the main menu."
+              : "Back to the main menu to pick where next."}{" "}
+          The list stays here until 4 AM.
         </p>
       </div>
 

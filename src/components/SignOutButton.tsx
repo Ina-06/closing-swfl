@@ -9,20 +9,23 @@ import { useAuth } from "@/lib/auth/AuthProvider";
  * It signs this session out — each screen is its own sign-in — but the key
  * stays in the box on the menu for the rest of the shift (lib/savedKey), so
  * crossing from the opener to the closer is one tap, not a retyped key.
+ * A code for both opening and closing stays signed in: its main menu is that
+ * choice, and signing out is offered there.
  * Small and out of the way, still: nobody should hit it by accident at 10pm
  * with half the wave out.
  */
 export function SignOutButton({ className = "" }: { className?: string }) {
-  const { signOut, status } = useAuth();
+  const auth = useAuth();
   const router = useRouter();
 
-  if (status !== "signedIn") return null;
+  if (auth.status !== "signedIn") return null;
+  const picksAgain = auth.codeAccess === "both";
 
   return (
     <button
       type="button"
       onClick={async () => {
-        await signOut();
+        if (!picksAgain) await auth.signOut();
         router.replace("/");
       }}
       title="Back to the main menu"

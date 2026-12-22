@@ -1,9 +1,10 @@
 import { Timestamp } from "firebase-admin/firestore";
 import { getAdminAuth, getAdminDb } from "@/lib/firebase/admin";
+import { CODE_ACCESS, codeAccessOf, type CodeAccess } from "@/lib/constants";
 import { KEY_TTL_MS, MAX_LIVE_KEYS, hashCode, newCode } from "@/lib/keys";
 
 /**
- * Issuing and listing one-time closer codes.
+ * Issuing and listing opener and closer codes.
  *
  * The dispatcher's only. The codes live in a collection that firestore.rules
  * closes to every client, so this route and the login route are the only two
@@ -20,6 +21,8 @@ export type KeyRow = {
   usedAt: number | null;
   revokedAt: number | null;
   note: string;
+  /** Which screens it opens. */
+  access: CodeAccess;
 };
 
 function fail(message: string, status: number) {
@@ -50,6 +53,7 @@ function toRow(id: string, data: FirebaseFirestore.DocumentData): KeyRow {
     usedAt: millis(data.usedAt),
     revokedAt: millis(data.revokedAt),
     note: typeof data.note === "string" ? data.note : "",
+    access: codeAccessOf(data.access),
   };
 }
 
@@ -74,24 +78,27 @@ export async function POST(request: Request) {
   const caller = await requireDispatcher(request);
   if (!caller) return fail("Only the dispatcher can issue a code.", 403);
 
-  let body: { note?: unknown };
+  let body: { note?: unknown; access?: unknown };
   try {
     body = await request.json();
   } catch {
     body = {};
   }
   const note = typeof body.note === "string" ? body.note.trim().slice(0, 60) : "";
+  // Asked for by name. A request that does not say is refused, not guessed at.
+  if (!CODE_ACCESS.includes(body.access as CodeAccess)) {
+    return fail("Pick opening, closing or both.", 400);
+  }
+  const access = body.access as CodeAccess;
 
   const keys = getAdminDb().collection("accessKeys");
   const now = Date.now();
 
   // Every login attempt hashes the input against each live code, so this cap
-  // is what keeps that loop short as well as keeping the night tidy.
+  // is what keeps that loop short as well as keeping the day tidy. A used
+  // code counts: it still works until it expires or is revoked.
   const live = await keys.where("expiresAt", ">", Timestamp.now()).get();
-  const usable = live.docs.filter((document) => {
-    const data = document.data();
-    return !data.usedAt && !data.revokedAt;
-  });
+  const usable = live.docs.filter((document) => !document.data().revokedAt);
 
   if (usable.length >= MAX_LIVE_KEYS) {
     return fail(
@@ -107,6 +114,7 @@ export async function POST(request: Request) {
     salt,
     hash,
     note,
+    access,
     createdAt: Timestamp.fromMillis(now),
     createdBy: caller.uid,
     expiresAt: Timestamp.fromMillis(now + KEY_TTL_MS),
@@ -120,6 +128,7 @@ export async function POST(request: Request) {
   return Response.json({
     code,
     id: created.id,
+    access,
     expiresAt: now + KEY_TTL_MS,
   });
 }

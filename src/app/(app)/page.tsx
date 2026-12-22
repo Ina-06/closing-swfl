@@ -75,7 +75,7 @@ export default function LoginPage() {
   const key = typed ?? savedKey ?? "";
   /** The key is the one kept from earlier in the shift — see lib/savedKey. */
   const remembered = typed === null && savedKey !== null;
-  /** The station key and a one-time code are different things, so different fields. */
+  /** The station key and a dispatcher's code are different things, so different fields. */
   const [mode, setMode] = useState<"station" | "onetime">("station");
   const [code, setCode] = useState("");
   const [pending, setPending] = useState<Door | null>(null);
@@ -83,11 +83,13 @@ export default function LoginPage() {
   const lastRole = useLastRole();
   const fieldRef = useRef<HTMLInputElement>(null);
 
-  // Already signed in — hand them straight to their screen.
-  const signedInRole = auth.status === "signedIn" ? auth.role : null;
+  // Already signed in — hand them straight to their screen. A code issued for
+  // both opening and closing has two, so it stays here and is asked which.
+  const home = auth.status === "signedIn" ? homeFor(auth.role, auth.codeAccess) : null;
+  const choosing = home === "/";
   useEffect(() => {
-    if (signedInRole) router.replace(homeFor(signedInRole));
-  }, [signedInRole, router]);
+    if (home && home !== "/") router.replace(home);
+  }, [home, router]);
 
   async function submit(door: Door) {
     if (pending) return;
@@ -113,8 +115,9 @@ export default function LoginPage() {
       if (role !== "onetime") {
         window.localStorage.setItem(LAST_ROLE_KEY, door);
         saveKey(secret);
+        router.replace(homeFor(role));
       }
-      router.replace(homeFor(role));
+      // A code's screen is in its token, so the effect above takes it there.
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not sign in.");
       setPending(null);
@@ -132,14 +135,40 @@ export default function LoginPage() {
 
       <main className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center px-5 py-10 pb-safe">
         <h1 className="text-[26px] font-bold leading-tight tracking-tight">
-          Tonight&rsquo;s closing sheet
+          {choosing
+            ? "Opening or closing?"
+            : mode === "onetime"
+              ? "Enter your code"
+              : <>Tonight&rsquo;s closing sheet</>}
         </h1>
-        <p className="mt-2 text-[14px] leading-relaxed text-ink-muted">
-          Enter the station key, then pick the screen you need. The MT team
-          enters its own code and picks MT.
-        </p>
+        {choosing ? null : (
+          <p className="mt-2 text-[14px] leading-relaxed text-ink-muted">
+            {mode === "onetime"
+              ? "The six digits from dispatch."
+              : "Enter the station key, then pick the screen you need. The MT team enters its own code and picks MT."}
+          </p>
+        )}
 
-        {auth.status === "unconfigured" ? (
+        {auth.codeEnded && !choosing ? (
+          <p
+            role="alert"
+            className="mt-4 rounded-md border border-warn-line bg-warn-soft px-3 py-2 text-[13px] font-medium text-warn"
+          >
+            Your code has ended. Ask dispatch for a new one.
+          </p>
+        ) : null}
+
+        {choosing ? (
+          <OpenOrClose
+            onPick={(href) => router.push(href)}
+            onSignOut={() => {
+              setMode("station");
+              setCode("");
+              setPending(null);
+              void auth.signOut();
+            }}
+          />
+        ) : auth.status === "unconfigured" ? (
           <SetupNotice />
         ) : mode === "onetime" ? (
           <OneTimeForm
@@ -320,10 +349,10 @@ export default function LoginPage() {
               <div className="flex items-center justify-between gap-3">
                 <div>
                   <p className="text-[13px] font-semibold text-ink-muted">
-                    One-time closer
+                    Have a code?
                   </p>
                   <p className="mt-0.5 text-[12px] text-ink-faint">
-                    For a stand-in covering the close.
+                    From dispatch, for opening or closing.
                   </p>
                 </div>
                 <button
@@ -341,6 +370,58 @@ export default function LoginPage() {
           </form>
         )}
       </main>
+    </div>
+  );
+}
+
+/**
+ * A code issued for both: which one is it right now?
+ *
+ * Asked every time this screen opens rather than remembered, because the same
+ * phone opens in the morning and closes that night on the one code.
+ */
+function OpenOrClose({
+  onPick,
+  onSignOut,
+}: {
+  onPick: (href: "/opener" | "/closer") => void;
+  onSignOut: () => void;
+}) {
+  return (
+    <div className="mt-6">
+      <div className="grid gap-3">
+        <RoleButton
+          accent="brand"
+          label="Opening"
+          hint="Morning: launch the drivers"
+          pending={false}
+          disabled={false}
+          onClick={() => onPick("/opener")}
+          icon={
+            <>
+              <circle cx="12" cy="12" r="4" />
+              <path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6L7 7M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4" />
+            </>
+          }
+        />
+        <RoleButton
+          accent="arrived"
+          label="Closing"
+          hint="Night: check the vans back in"
+          pending={false}
+          disabled={false}
+          onClick={() => onPick("/closer")}
+          icon={<path d="M20 14.5A8.5 8.5 0 019.5 4a8.5 8.5 0 1010.5 10.5z" />}
+        />
+      </div>
+
+      <button
+        type="button"
+        onClick={onSignOut}
+        className="mt-4 min-h-11 w-full text-[13px] font-semibold text-ink-muted"
+      >
+        Sign out
+      </button>
     </div>
   );
 }
@@ -379,7 +460,7 @@ function OneTimeForm({
         htmlFor="one-time-code"
         className="block text-[12px] font-semibold uppercase tracking-[0.1em] text-ink-faint"
       >
-        One-time code
+        Code
       </label>
       <input
         id="one-time-code"
@@ -404,7 +485,7 @@ function OneTimeForm({
         </p>
       ) : (
         <p className="mt-2.5 text-[12px] leading-relaxed text-ink-faint">
-          Works once, and stops working twelve hours after it was issued.
+          Works for 24 hours, unless dispatch cancels it sooner.
         </p>
       )}
 
@@ -416,7 +497,7 @@ function OneTimeForm({
         {pending ? (
           <span className="size-4 animate-spin rounded-full border-2 border-current/30 border-t-current" />
         ) : null}
-        Open the closer screen
+        Continue
       </button>
 
       <button
@@ -442,7 +523,7 @@ function RoleButton({
 }: {
   label: string;
   hint: string;
-  device: string;
+  device?: string;
   accent: "brand" | "arrived" | "bud" | "caution";
   icon: React.ReactNode;
   pending: boolean;
@@ -489,11 +570,11 @@ function RoleButton({
 
       {pending ? (
         <span className="size-4 shrink-0 animate-spin rounded-full border-2 border-line border-t-current" />
-      ) : (
+      ) : device ? (
         <span className="rounded-full bg-sunken px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-ink-faint">
           {device}
         </span>
-      )}
+      ) : null}
     </button>
   );
 }

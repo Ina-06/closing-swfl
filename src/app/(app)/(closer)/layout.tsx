@@ -49,8 +49,8 @@ export default function CloserLayout({
       </header>
 
       <main className="mx-auto max-w-lg px-4 py-6 pb-safe">
-        {/* One-time keys land here too — they are a closer with an expiry. */}
-        <RoleGate allow={["closer", "onetime"]}>{children}</RoleGate>
+        {/* Codes issued for closing land here too — a closer with an expiry. */}
+        <RoleGate allow={["closer"]} codes={["closer", "both"]}>{children}</RoleGate>
         <BuildTag />
       </main>
     </div>

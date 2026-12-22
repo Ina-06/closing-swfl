@@ -1,7 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { Timestamp } from "firebase-admin/firestore";
 import { getAdminAuth, getAdminDb } from "@/lib/firebase/admin";
-import { ROLES, type Role } from "@/lib/constants";
+import { codeAccessOf, ROLES, type Role } from "@/lib/constants";
 import { codeMatches, isCode } from "@/lib/keys";
 
 /**
@@ -104,21 +104,21 @@ async function noteOnetimeFailure() {
 }
 
 /**
- * Redeem a one-time closer code.
+ * Redeem an opener or closer code.
  *
  * We cannot look a code up — nothing here knows what any of them are, only
  * their hashes. So every live code is tried in turn. That sounds wasteful and
  * is actually the point: scrypt is slow, there are never more than a handful
  * live, and an attacker guessing digits pays that cost on every attempt.
  *
- * The token carries the key's id and its expiry as claims, and firestore.rules
- * checks both on every read and write. A stand-in's access ending is therefore
- * not something the app remembers to do — it is something the database
- * enforces whether the phone cooperates or not.
+ * The token carries the key's id, its expiry and which screens it opens as
+ * claims, and firestore.rules checks all three on every read and write. A
+ * stand-in's access ending is therefore not something the app remembers to do
+ * — it is something the database enforces whether the phone cooperates or not.
  */
 async function redeemOneTime(code: string) {
   if (!isCode(code)) {
-    return fail("A one-time code is six digits.", 400);
+    return fail("A code is six digits.", 400);
   }
 
   if (await onetimeLocked()) {
@@ -133,46 +133,35 @@ async function redeemOneTime(code: string) {
 
   for (const document of live.docs) {
     const data = document.data();
-    if (data.usedAt || data.revokedAt) continue;
+    if (data.revokedAt) continue;
     if (typeof data.salt !== "string" || typeof data.hash !== "string") continue;
     if (!(await codeMatches(code, data.salt, data.hash))) continue;
 
     const expiresAt: number = data.expiresAt.toMillis();
 
-    /**
-     * Single use, decided by the database rather than by us.
-     *
-     * Two people typing the same code at the same moment is not a scenario
-     * worth losing, so the claim is taken in a transaction and the loser is
-     * told the code is spent.
-     */
-    try {
-      await getAdminDb().runTransaction(async (transaction) => {
-        const fresh = await transaction.get(document.ref);
-        const state = fresh.data();
-        if (!state || state.usedAt || state.revokedAt) {
-          throw new Error("spent");
-        }
-        transaction.update(document.ref, {
-          usedAt: Timestamp.now(),
-          usedBy: `onetime-${document.id}`,
-        });
+    // When it was first used, for the dispatcher's list. The code stays good
+    // until it expires or is revoked, so signing out never strands anybody.
+    if (!data.usedAt) {
+      await document.ref.update({
+        usedAt: Timestamp.now(),
+        usedBy: `onetime-${document.id}`,
       });
-    } catch {
-      return fail("That code has already been used.");
     }
 
     const token = await getAdminAuth().createCustomToken(
       // Its own uid, so two stand-ins on two nights are never the same session.
       `onetime-${document.id}`,
-      { role: "onetime", keyId: document.id, keyExp: expiresAt },
+      {
+        role: "onetime",
+        keyId: document.id,
+        keyExp: expiresAt,
+        keyFor: codeAccessOf(data.access),
+      },
     );
 
     return Response.json({ token, role: "onetime", expiresAt });
   }
 
-  // Only a genuine miss is counted. A code that was right but already spent
-  // is someone confused, not someone guessing.
   await noteOnetimeFailure();
   return fail("That code is not right, or it has expired.");
 }

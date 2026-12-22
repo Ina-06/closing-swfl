@@ -14,7 +14,7 @@ import {
   signOut as firebaseSignOut,
 } from "firebase/auth";
 import { firebaseConfigured, getClientAuth } from "@/lib/firebase/client";
-import { ROLES, type Role } from "@/lib/constants";
+import { codeAccessOf, ROLES, type CodeAccess, type Role } from "@/lib/constants";
 
 type AuthState =
   /** Still resolving the stored session — show nothing rather than a flash of the login screen. */
@@ -26,11 +26,15 @@ type AuthState =
       status: "signedIn";
       role: Role;
       uid: string;
-      /** When a one-time code's session dies. Null for the permanent roles. */
+      /** When a code's session dies. Null for the permanent roles. */
       keyExpiresAt: number | null;
+      /** Which screens a code opens. Null for the permanent roles. */
+      codeAccess: CodeAccess | null;
     };
 
 type AuthContextValue = AuthState & {
+  /** This phone was just signed out because its code expired or was revoked. */
+  codeEnded: boolean;
   signIn: (key: string, role: Role) => Promise<void>;
   signOut: () => Promise<void>;
 };
@@ -45,6 +49,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<AuthState>(
     firebaseConfigured ? { status: "loading" } : { status: "unconfigured" },
   );
+
+  const [codeEnded, setCodeEnded] = useState(false);
 
   useEffect(() => {
     if (!firebaseConfigured) return;
@@ -73,13 +79,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         typeof claims.keyExp === "number" ? claims.keyExp : null;
 
       /**
-       * A spent one-time code.
+       * An expired code.
        *
        * firestore.rules already refuses this session, so the only thing left to
        * do is say so plainly rather than leave a stand-in staring at a screen
        * of permission errors.
        */
       if (claims.role === "onetime" && (keyExpiresAt ?? 0) <= Date.now()) {
+        setCodeEnded(true);
         await firebaseSignOut(getClientAuth());
         setState({ status: "signedOut" });
         return;
@@ -90,9 +97,34 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         role: claims.role,
         uid: user.uid,
         keyExpiresAt,
+        codeAccess: claims.role === "onetime" ? codeAccessOf(claims.keyFor) : null,
       });
     });
   }, []);
+
+  /**
+   * A phone on a code is signed out when the code ends. The rules cut it off
+   * the moment dispatch revokes; this is what makes the screen say so.
+   */
+  const codeUid = state.status === "signedIn" && state.codeAccess ? state.uid : null;
+  useEffect(() => {
+    if (!codeUid) return;
+    let live = true;
+    const check = async () => {
+      if (document.visibilityState === "hidden") return;
+      if ((await codeStillLive()) || !live) return;
+      setCodeEnded(true);
+      await firebaseSignOut(getClientAuth());
+    };
+    void check();
+    const timer = window.setInterval(check, CODE_CHECK_MS);
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      live = false;
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, [codeUid]);
 
   const signIn = useCallback(async (key: string, role: Role) => {
     const response = await fetch("/api/login", {
@@ -109,6 +141,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       throw new Error(payload.error ?? "Could not sign in.");
     }
 
+    setCodeEnded(false);
     // The listener above sets the state once Firebase accepts the token.
     await signInWithCustomToken(getClientAuth(), payload.token);
   }, []);
@@ -119,8 +152,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const value = useMemo<AuthContextValue>(
-    () => ({ ...state, signIn, signOut }),
-    [state, signIn, signOut],
+    () => ({ ...state, codeEnded, signIn, signOut }),
+    [state, codeEnded, signIn, signOut],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
@@ -134,7 +167,35 @@ export function useAuth(): AuthContextValue {
   return context;
 }
 
-/** Where each role lands after signing in. */
+/**
+ * Whether this session runs the morning list: the closer's key, or a code
+ * issued for opening. The same line firestore.rules draws with isOpener().
+ */
+export function runsOpening(auth: AuthState): boolean {
+  if (auth.status !== "signedIn") return false;
+  return auth.role === "closer" || auth.codeAccess === "opener" || auth.codeAccess === "both";
+}
+
+/** How often a phone on a code asks whether the code is still good. */
+const CODE_CHECK_MS = 60_000;
+
+/** False only when the server says so. No signal is not an answer. */
+async function codeStillLive(): Promise<boolean> {
+  try {
+    const user = getClientAuth().currentUser;
+    if (!user) return true;
+    const response = await fetch("/api/keys/status", {
+      headers: { Authorization: `Bearer ${await user.getIdToken()}` },
+    });
+    if (!response.ok) return true;
+    const payload: { live?: boolean } = await response.json();
+    return payload.live !== false;
+  } catch {
+    return true;
+  }
+}
+
+/** Where each role lands after signing in. A code goes by lib/door instead. */
 export const HOME_FOR_ROLE: Record<Role, string> = {
   dispatcher: "/dispatch",
   closer: "/closer",

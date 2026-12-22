@@ -2,7 +2,7 @@ import { randomBytes, randomInt, scrypt, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
 
 /**
- * One-time closer codes.
+ * Opener and closer codes, issued by the dispatcher.
  *
  * Six digits, because a stand-in is going to be read them over the phone and
  * type them on a keypad in a car park. Six digits is also only a million
@@ -13,7 +13,10 @@ import { promisify } from "node:util";
  *   - scrypt is deliberately slow, which caps how fast anyone can guess even
  *     with the route in front of them;
  *   - only a handful of codes are ever live at once, and each expires in
- *     twelve hours whether it is used or not.
+ *     twenty-four hours whether it is used or not.
+ *
+ * A code can be typed in again until it expires or is revoked: whoever opens
+ * in the morning may sign out, or change phones, before closing at night.
  *
  * Server-only. Nothing in this file may be imported from a client component.
  */
@@ -24,8 +27,8 @@ const scryptAsync = promisify(scrypt) as (
   keylen: number,
 ) => Promise<Buffer>;
 
-/** Twelve hours from issue, used or not. */
-export const KEY_TTL_MS = 12 * 60 * 60 * 1000;
+/** Twenty-four hours from issue, used or not. */
+export const KEY_TTL_MS = 24 * 60 * 60 * 1000;
 
 /**
  * How many codes may be live at once.

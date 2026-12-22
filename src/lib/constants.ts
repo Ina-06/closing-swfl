@@ -126,6 +126,18 @@ export type CheckField = (typeof CHECKS)[number]["field"];
 export const ROLES = ["dispatcher", "closer", "hr", "repairs", "mt", "onetime"] as const;
 export type Role = (typeof ROLES)[number];
 
+/**
+ * Which screens a dispatcher's code opens. Chosen when it is issued, stamped
+ * into the session's token as `keyFor`, and enforced by firestore.rules.
+ */
+export const CODE_ACCESS = ["opener", "closer", "both"] as const;
+export type CodeAccess = (typeof CODE_ACCESS)[number];
+
+/** Codes issued before there was a choice were all for the close. */
+export function codeAccessOf(value: unknown): CodeAccess {
+  return CODE_ACCESS.includes(value as CodeAccess) ? (value as CodeAccess) : "closer";
+}
+
 /** Today's date in the station timezone, as the `YYYY-MM-DD` session id. */
 export function stationDateKey(at: Date = new Date()): string {
   // en-CA formats as YYYY-MM-DD, which is exactly the session document id.
@@ -190,6 +202,15 @@ export function stationTimeLabel(at: Date): string {
     minute: "2-digit",
     hour12: true,
   }).format(at);
+}
+
+/** The same with the day in front — "Thu 5:10 PM" — for a time a day away. */
+export function stationDayTimeLabel(at: Date): string {
+  const day = new Intl.DateTimeFormat("en-US", {
+    timeZone: STATION_TIMEZONE,
+    weekday: "short",
+  }).format(at);
+  return `${day} ${stationTimeLabel(at)}`;
 }
 
 /** A stamped clock-out as a 24-hour `HH:mm`, for `<input type="time">`. */

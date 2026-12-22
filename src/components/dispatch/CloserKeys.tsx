@@ -5,8 +5,30 @@ import { Button } from "@/components/ui/Button";
 import { ErrorNote } from "@/components/ui/Field";
 import { postAuthed } from "@/lib/api";
 import { getClientAuth } from "@/lib/firebase/client";
-import { stationTimeLabel } from "@/lib/constants";
+import { Segmented, type SegmentOption } from "@/components/ui/Segmented";
+import { stationDayTimeLabel, type CodeAccess } from "@/lib/constants";
 import type { KeyRow } from "@/app/api/keys/route";
+
+const ACCESS_LABEL: Record<CodeAccess, string> = {
+  opener: "Opener",
+  closer: "Closer",
+  both: "Both",
+};
+
+const ACCESS_OPTIONS: SegmentOption<CodeAccess>[] = [
+  { key: "opener", label: "Opener" },
+  { key: "closer", label: "Closer" },
+  { key: "both", label: "Both" },
+];
+
+/** What the chosen kind of code does, said under the choice. */
+const ACCESS_HINT: Record<CodeAccess, string> = {
+  opener: "Goes straight to Opening.",
+  closer: "Goes straight to Closing.",
+  both: "Asks them: opening or closing.",
+};
+
+type Issued = { code: string; expiresAt: number; access: CodeAccess };
 
 /** Reads the list. Kept outside the component so it holds no state of its own. */
 async function fetchKeys(): Promise<{ keys: KeyRow[]; error: string | null }> {
@@ -27,7 +49,7 @@ async function fetchKeys(): Promise<{ keys: KeyRow[]; error: string | null }> {
 }
 
 /**
- * Issuing a code for whoever is covering the close tonight.
+ * Issuing a code for whoever is covering the opening, the close or both.
  *
  * The code is shown once, here, and then it is gone — nothing stores it and no
  * route can return it. That is deliberate and it is worth the inconvenience of
@@ -38,7 +60,7 @@ export function CloserKeys() {
    * The list, stamped with when it was read.
    *
    * That stamp is what decides whether a code reads as expired, rather than
-   * the clock at render time. Codes last twelve hours and the list is re-read
+   * the clock at render time. Codes last a day and the list is re-read
    * after every action, so a few minutes of drift changes nothing — and it
    * keeps this component a pure function of its state.
    */
@@ -46,9 +68,8 @@ export function CloserKeys() {
     null,
   );
   const [reload, setReload] = useState(0);
-  const [issued, setIssued] = useState<{ code: string; expiresAt: number } | null>(
-    null,
-  );
+  const [issued, setIssued] = useState<Issued | null>(null);
+  const [access, setAccess] = useState<CodeAccess>("closer");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -73,8 +94,8 @@ export function CloserKeys() {
     setBusy("issue");
     setError(null);
     try {
-      const response = await postAuthed("/api/keys", { note });
-      const payload: { code: string; expiresAt: number } = await response.json();
+      const response = await postAuthed("/api/keys", { note, access });
+      const payload: Issued = await response.json();
       setIssued(payload);
       setCopied(false);
       setNote("");
@@ -105,6 +126,7 @@ export function CloserKeys() {
         <IssuedCode
           code={issued.code}
           expiresAt={issued.expiresAt}
+          access={issued.access}
           copied={copied}
           onCopy={async () => {
             try {
@@ -119,7 +141,26 @@ export function CloserKeys() {
         />
       ) : (
         <section className="rounded-xl border border-line bg-surface px-5 py-4">
-          <div className="flex flex-wrap items-end justify-between gap-4">
+          <p
+            id="key-access"
+            className="text-[12px] font-semibold uppercase tracking-[0.1em] text-ink-faint"
+          >
+            What is it for
+          </p>
+          <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2">
+            <Segmented
+              ariaLabelledBy="key-access"
+              tone="brand"
+              value={access}
+              onChange={setAccess}
+              options={ACCESS_OPTIONS}
+            />
+            <p className="text-[13px] text-ink-muted" aria-live="polite">
+              {ACCESS_HINT[access]}
+            </p>
+          </div>
+
+          <div className="mt-5 flex flex-wrap items-end justify-between gap-4">
             <div className="min-w-[220px] flex-1">
               <label
                 htmlFor="key-note"
@@ -190,12 +231,14 @@ export function CloserKeys() {
 function IssuedCode({
   code,
   expiresAt,
+  access,
   copied,
   onCopy,
   onDone,
 }: {
   code: string;
   expiresAt: number;
+  access: CodeAccess;
   copied: boolean;
   onCopy: () => void;
   onDone: () => void;
@@ -203,7 +246,7 @@ function IssuedCode({
   return (
     <section className="rounded-xl border border-brand-line bg-brand-soft px-5 py-5 text-center">
       <p className="text-[12px] font-semibold uppercase tracking-[0.1em] text-brand">
-        Give this to them now
+        {access === "both" ? "Opener and closer" : ACCESS_LABEL[access]} code. Give it to them now
       </p>
 
       <p className="tnum mt-2 font-mono text-[44px] font-bold leading-none tracking-[0.15em] text-ink">
@@ -211,8 +254,7 @@ function IssuedCode({
       </p>
 
       <p className="mt-3 text-[13px] text-ink-muted">
-        Works once. Expires at {stationTimeLabel(new Date(expiresAt))}, twelve
-        hours from now.
+        Works for 24 hours, until {stationDayTimeLabel(new Date(expiresAt))}.
       </p>
       <p className="mt-1 text-[12px] font-semibold text-brand">
         You will not be able to see it again.
@@ -244,13 +286,13 @@ function KeyRowCard({
 }) {
   const state = row.revokedAt
     ? { label: "Revoked", tone: "border-line bg-sunken text-ink-faint" }
-    : row.usedAt
-      ? {
-          label: "In use",
-          tone: "border-arrived-line bg-arrived-soft text-arrived",
-        }
-      : row.expiresAt < now
-        ? { label: "Expired", tone: "border-line bg-sunken text-ink-faint" }
+    : row.expiresAt < now
+      ? { label: "Expired", tone: "border-line bg-sunken text-ink-faint" }
+      : row.usedAt
+        ? {
+            label: "In use",
+            tone: "border-arrived-line bg-arrived-soft text-arrived",
+          }
         : { label: "Waiting", tone: "border-brand-line bg-brand-soft text-brand" };
 
   // Revoking an expired or already-revoked code changes nothing, so the button
@@ -266,6 +308,9 @@ function KeyRowCard({
           >
             {state.label}
           </span>
+          <span className="rounded-full border border-line-strong px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-ink-muted">
+            {row.access === "both" ? "Opener + closer" : ACCESS_LABEL[row.access]}
+          </span>
           {row.note ? (
             <span className="text-[14px] font-semibold">{row.note}</span>
           ) : (
@@ -273,10 +318,10 @@ function KeyRowCard({
           )}
         </p>
         <p className="mt-1 text-[12px] text-ink-muted">
-          Issued {stationTimeLabel(new Date(row.createdAt))} · expires{" "}
-          {stationTimeLabel(new Date(row.expiresAt))}
+          Issued {stationDayTimeLabel(new Date(row.createdAt))} · expires{" "}
+          {stationDayTimeLabel(new Date(row.expiresAt))}
           {row.usedAt
-            ? ` · used ${stationTimeLabel(new Date(row.usedAt))}`
+            ? ` · used ${stationDayTimeLabel(new Date(row.usedAt))}`
             : ""}
         </p>
       </div>

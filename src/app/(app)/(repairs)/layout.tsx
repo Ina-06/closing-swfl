@@ -74,7 +74,7 @@ export default function RepairsLayout({
               A one-time stand-in is deliberately not. Everywhere else in the app
               a borrowed code is a closer, because a stand-in covering the close
               does the close; this board is the station's rather than the
-              night's, and a code that stops working in twelve hours has no
+              night's, and a code that stops working in a day has no
               business on a list that outlives every session on it. Turned away
               here rather than shown a board of controls that bounce — the rules
               draw the same line, with isPermanentCloser. */}

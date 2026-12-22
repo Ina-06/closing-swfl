@@ -25,7 +25,7 @@ import type { Entry, OpenerRow, RosterEntry } from "@/lib/types";
 
 /**
  * The van the opener has against this name, or the fallback when the list has
- * no such name (or cannot be read — a one-time stand-in closer cannot).
+ * no such name (or cannot be read — a code for closing only cannot).
  */
 export function openerVanFor(
   rows: OpenerRow[],

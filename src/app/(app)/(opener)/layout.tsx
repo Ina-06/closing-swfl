@@ -14,7 +14,7 @@ export const metadata = { title: "Opener — Closing SWFL" };
  *
  * Closer role, on the closer's key: the opener walks straight into the close
  * at the bottom of this screen. The dispatcher may look too — it is the list
- * the roster is pulled from. Not a one-time stand-in; see firestore.rules.
+ * the roster is pulled from. A code gets in if it was issued for opening.
  */
 export default function OpenerLayout({
   children,
@@ -43,7 +43,7 @@ export default function OpenerLayout({
       </header>
 
       <main className="mx-auto max-w-3xl px-4 py-6 pb-safe">
-        <RoleGate allow={["closer", "dispatcher"]}>{children}</RoleGate>
+        <RoleGate allow={["closer", "dispatcher"]} codes={["opener", "both"]}>{children}</RoleGate>
         <BuildTag />
       </main>
     </div>

@@ -3,8 +3,9 @@
 import { useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { HOME_FOR_ROLE, useAuth } from "@/lib/auth/AuthProvider";
-import type { Role } from "@/lib/constants";
+import { useAuth } from "@/lib/auth/AuthProvider";
+import { homeFor } from "@/lib/door";
+import type { CodeAccess, Role } from "@/lib/constants";
 
 /**
  * Wraps everything inside a route group so a signed-out or wrong-role visitor
@@ -16,9 +17,12 @@ import type { Role } from "@/lib/constants";
  */
 export function RoleGate({
   allow,
+  codes = [],
   children,
 }: {
   allow: readonly Role[];
+  /** Which of the dispatcher's codes open this screen, beside the roles. */
+  codes?: readonly CodeAccess[];
   children: React.ReactNode;
 }) {
   const auth = useAuth();
@@ -42,12 +46,22 @@ export function RoleGate({
     );
   }
 
-  if (!allow.includes(auth.role)) {
+  const allowed = auth.codeAccess
+    ? codes.includes(auth.codeAccess)
+    : allow.includes(auth.role);
+
+  if (!allowed) {
     return (
-      <Notice title="Wrong screen for this key">
-        You are signed in as <strong>{auth.role}</strong>.{" "}
+      <Notice title={`Wrong screen for this ${auth.codeAccess ? "code" : "key"}`}>
+        {auth.codeAccess ? (
+          <>Your code is for {auth.codeAccess === "opener" ? "opening" : "closing"}.</>
+        ) : (
+          <>
+            You are signed in as <strong>{auth.role}</strong>.
+          </>
+        )}{" "}
         <Link
-          href={HOME_FOR_ROLE[auth.role]}
+          href={homeFor(auth.role, auth.codeAccess)}
           className="font-semibold text-brand underline underline-offset-2"
         >
           Go to your screen

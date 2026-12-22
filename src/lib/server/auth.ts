@@ -1,4 +1,18 @@
-import { getAdminAuth } from "@/lib/firebase/admin";
+import type { DecodedIdToken } from "firebase-admin/auth";
+import { codeAccessOf } from "@/lib/constants";
+import { getAdminAuth, getAdminDb } from "@/lib/firebase/admin";
+
+/**
+ * Whether a code's session is still good: not expired, not revoked. The same
+ * checks firestore.rules makes — routes read with the service account, so the
+ * rules never see them.
+ */
+export async function codeLive(token: DecodedIdToken): Promise<boolean> {
+  if (typeof token.keyId !== "string" || !token.keyId) return false;
+  if (typeof token.keyExp !== "number" || token.keyExp <= Date.now()) return false;
+  const key = await getAdminDb().collection("accessKeys").doc(token.keyId).get();
+  return key.exists && !key.data()?.revokedAt;
+}
 
 /**
  * Who is asking, for the routes that hand out a night's sheet.
@@ -20,7 +34,11 @@ export async function requireStaff(request: Request) {
   try {
     const decoded = await getAdminAuth().verifyIdToken(token);
     const role = decoded.role;
-    return role === "dispatcher" || role === "closer" || role === "onetime"
+    if (role === "dispatcher" || role === "closer") return decoded;
+    // A code, if it was issued for the close.
+    return role === "onetime" &&
+      codeAccessOf(decoded.keyFor) !== "opener" &&
+      (await codeLive(decoded))
       ? decoded
       : null;
   } catch {

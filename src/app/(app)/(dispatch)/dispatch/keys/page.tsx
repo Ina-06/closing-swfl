@@ -1,16 +1,16 @@
 import { CloserKeys } from "@/components/dispatch/CloserKeys";
 
-export const metadata = { title: "Closer codes — Closing SWFL" };
+export const metadata = { title: "Codes — Closing SWFL" };
 
 export default function KeysPage() {
   return (
     <div className="mx-auto max-w-3xl space-y-5">
       <header>
-        <h1 className="text-[26px] font-bold tracking-tight">Closer codes</h1>
+        <h1 className="text-[26px] font-bold tracking-tight">Opener and closer codes</h1>
         <p className="mt-1 max-w-prose text-[14px] leading-relaxed text-ink-muted">
-          For a stand-in covering the close. A code opens the closer screen
-          once, expires twelve hours after you issue it, and can be cut off at
-          any point before that. It never gives access to this screen.
+          For someone covering the opening, the close or both. A code takes
+          them straight to their screen and works for 24 hours, or until you
+          revoke it. It never gives access to this screen.
         </p>
       </header>
 

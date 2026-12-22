@@ -32,7 +32,7 @@ import {
   openerVanForRoster,
   useOpenerVanSync,
 } from "@/lib/db/openerVans";
-import { useAuth } from "@/lib/auth/AuthProvider";
+import { runsOpening, useAuth } from "@/lib/auth/AuthProvider";
 import { etaMinutes, minutesLate, stationNowMinutes } from "@/lib/eta";
 import { pendingNote } from "@/lib/notes";
 import { timeEditFor } from "@/lib/timeEdits";
@@ -140,7 +140,7 @@ export function CloserBoard({
   /**
    * The opener's list, for the vans on it: a new row starts on the van the
    * opener launched him in, and the sheet follows when the opener changes it.
-   * A one-time stand-in cannot read the list, so his rows start on the van
+   * A code for closing only cannot read the list, so his rows start on the van
    * dispatch pulled with the roster instead.
    */
   const { rows: openerRows } = useOpenerRows(nightKey);
@@ -151,7 +151,7 @@ export function CloserBoard({
     entries,
     roster: session.roster,
     uid,
-    enabled: auth.status === "signedIn" && auth.role === "closer",
+    enabled: runsOpening(auth),
   });
   const [sort, setSort] = useState<SortKey>("eta");
   /** The vans database, for the Details sheet on a saved van. */
