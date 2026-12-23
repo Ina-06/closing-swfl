@@ -120,6 +120,8 @@ function PasskeySheet({ onClose }: { onClose: () => void }) {
           id="settings-passkey"
           ref={field}
           type="password"
+          // The passkey is digits: the number pad on a phone, still hidden as typed.
+          inputMode="numeric"
           value={passkey}
           onChange={(event) => {
             setPasskey(event.target.value);
