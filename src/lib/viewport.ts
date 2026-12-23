@@ -28,6 +28,20 @@ export type Viewport = {
   height: number | null;
 };
 
+/** Longer than any phone takes to slide its keyboard away. */
+const KEYBOARD_GOING_MS = 700;
+
+/** Something the keyboard comes up for. */
+function takesTyping(target: EventTarget | null): boolean {
+  return target instanceof HTMLElement && target.matches("input, textarea, [contenteditable]");
+}
+
+/**
+ * iOS reports the keyboard gone only when it has finished sliding away. A
+ * sheet that waits for that hangs in the air for half a second and then drops.
+ * Leaving the field is the first sign of it, so the sheet starts down on that,
+ * alongside the keyboard, and what iOS says is checked again afterwards.
+ */
 export function useViewport(): Viewport {
   const [viewport, setViewport] = useState<Viewport>({
     inset: 0,
@@ -37,6 +51,9 @@ export function useViewport(): Viewport {
   useEffect(() => {
     const view = window.visualViewport;
     if (!view) return;
+
+    let goingUntil = 0;
+    let recheck = 0;
 
     const read = () => {
       /**
@@ -48,6 +65,8 @@ export function useViewport(): Viewport {
        * sheet into the middle of the screen.
        */
       const inset = window.innerHeight - (view.height + view.offsetTop);
+      // Still the old measurement, from before the keyboard started down.
+      if (performance.now() < goingUntil && inset > 0) return;
       const next = {
         inset: Math.max(0, Math.round(inset)),
         height: Math.round(view.height),
@@ -70,13 +89,35 @@ export function useViewport(): Viewport {
       );
     };
 
+    const onFocusOut = (event: FocusEvent) => {
+      // On to the next field: the keyboard is staying.
+      if (!takesTyping(event.target) || takesTyping(event.relatedTarget)) return;
+      goingUntil = performance.now() + KEYBOARD_GOING_MS;
+      setViewport((current) =>
+        current.inset === 0 ? current : { inset: 0, height: window.innerHeight },
+      );
+      window.clearTimeout(recheck);
+      recheck = window.setTimeout(read, KEYBOARD_GOING_MS + 20);
+    };
+    const onFocusIn = (event: FocusEvent) => {
+      if (!takesTyping(event.target) || goingUntil === 0) return;
+      goingUntil = 0;
+      window.clearTimeout(recheck);
+      read();
+    };
+
     read();
+    document.addEventListener("focusout", onFocusOut);
+    document.addEventListener("focusin", onFocusIn);
     view.addEventListener("resize", read);
     // The keyboard coming up scrolls the visual viewport as well as resizing
     // it, and on iOS the two do not arrive together.
     view.addEventListener("scroll", read);
 
     return () => {
+      window.clearTimeout(recheck);
+      document.removeEventListener("focusout", onFocusOut);
+      document.removeEventListener("focusin", onFocusIn);
       view.removeEventListener("resize", read);
       view.removeEventListener("scroll", read);
     };

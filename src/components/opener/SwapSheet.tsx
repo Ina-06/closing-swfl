@@ -46,6 +46,7 @@ export function SwapSheet({
   const [error, setError] = useState<string | null>(null);
   const firstBox = useRef<HTMLInputElement>(null);
   const secondBox = useRef<HTMLInputElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
 
   const mounted = useSyncExternalStore(
     () => () => {},
@@ -75,6 +76,32 @@ export function SwapSheet({
           maxHeight:
             viewport.inset > 0 ? viewport.height - 8 : Math.round(viewport.height * 0.9),
         };
+
+  /**
+   * With the keyboard up there is room for one box and its names, so the one
+   * being typed in goes to the top of the sheet. Again as the sheet changes
+   * size, because it is still moving when the keyboard arrives.
+   */
+  const keyboardUp = viewport.inset > 0;
+  const shown = namesThatFit(viewport.height, keyboardUp);
+  useEffect(() => {
+    const sheet = panel.current;
+    if (!sheet || !keyboardUp) return;
+    const bringUp = () => {
+      const box = document.activeElement?.closest("[data-name-box]");
+      if (!box || !sheet.contains(box)) return;
+      sheet.scrollTop +=
+        box.getBoundingClientRect().top - sheet.getBoundingClientRect().top - 10;
+    };
+    bringUp();
+    const watch = new ResizeObserver(bringUp);
+    watch.observe(sheet);
+    sheet.addEventListener("focusin", bringUp);
+    return () => {
+      watch.disconnect();
+      sheet.removeEventListener("focusin", bringUp);
+    };
+  }, [keyboardUp, firstName, secondName]);
 
   const onList = useMemo<Choice[]>(
     () =>
@@ -139,6 +166,7 @@ export function SwapSheet({
         className="absolute inset-0 bg-ink/45"
       />
       <div
+        ref={panel}
         role="dialog"
         aria-modal="true"
         aria-label="Swap two drivers"
@@ -185,8 +213,12 @@ export function SwapSheet({
               label="Driver"
               value={firstName}
               onChange={setFirstName}
-              onPicked={() => secondBox.current?.focus()}
+              onDone={() => {
+                if (second) putKeyboardAway(firstBox.current);
+                else secondBox.current?.focus();
+              }}
               inputRef={firstBox}
+              shown={shown}
               pools={[onList]}
               resolved={first !== null}
             />
@@ -199,7 +231,9 @@ export function SwapSheet({
               label="Swap with"
               value={secondName}
               onChange={setSecondName}
+              onDone={() => putKeyboardAway(secondBox.current)}
               inputRef={secondBox}
+              shown={shown}
               pools={[onList.filter((choice) => choice.nameKey !== first?.nameKey), offList]}
               resolved={secondRow !== null || known !== null || usingTyped === secondKey}
               onUseTyped={() => setUsingTyped(secondKey)}
@@ -256,6 +290,15 @@ export function SwapSheet({
     </div>,
     document.body,
   );
+}
+
+/** On a phone or pad: a laptop keeps the caret, so Enter can go on to swap. */
+function onTouch(): boolean {
+  return window.matchMedia("(pointer: coarse)").matches;
+}
+
+function putKeyboardAway(box: HTMLInputElement | null) {
+  if (onTouch()) box?.blur();
 }
 
 /** Whether a box still has names to offer for what is typed. */
@@ -332,6 +375,15 @@ function Preview({ first, second }: { first: OpenerRow; second: SwapWith }) {
 
 const SHOWN = 5;
 
+/** How many names fit above the keyboard, under the box itself. */
+function namesThatFit(height: number | null, keyboardUp: boolean): number {
+  if (!keyboardUp || height === null) return SHOWN;
+  const box = 116;
+  // On the narrowest phones a long name takes two lines.
+  const row = window.innerWidth < 360 ? 58 : 49;
+  return Math.min(SHOWN, Math.max(3, Math.floor((height - box) / row)));
+}
+
 /**
  * A name box that finishes the name. The matches sit in the form under the
  * box rather than floating over it, so a phone keyboard cannot hide them.
@@ -341,8 +393,9 @@ function NameBox({
   label,
   value,
   onChange,
-  onPicked,
+  onDone,
   inputRef,
+  shown,
   pools,
   resolved,
   onUseTyped,
@@ -350,8 +403,11 @@ function NameBox({
   label: string;
   value: string;
   onChange: (next: string) => void;
-  onPicked?: () => void;
+  /** The name is settled: on to the next box, or the keyboard goes away. */
+  onDone: () => void;
   inputRef: React.RefObject<HTMLInputElement | null>;
+  /** The most names to offer at once. */
+  shown: number;
   /** Searched in order: a later pool's names go under an earlier one's. */
   pools: readonly (readonly Choice[])[];
   /** What is typed is already somebody's whole name. */
@@ -363,20 +419,24 @@ function NameBox({
   const [active, setActive] = useState(0);
 
   // Real matches from any pool come before near misses from any pool.
-  const found = pools.map((pool) => suggestNames(value, pool, SHOWN));
+  const found = pools.map((pool) => suggestNames(value, pool, shown));
   const exact = found.filter((result) => !result.guess).flatMap((result) => result.names);
   const guess = exact.length === 0;
-  const names = (guess ? found.flatMap((result) => result.names) : exact).slice(0, SHOWN);
+  const names = (guess ? found.flatMap((result) => result.names) : exact).slice(0, shown);
   const open = !resolved && names.length > 0;
   const highlighted = Math.min(active, names.length - 1);
 
   const pick = (choice: Choice) => {
     onChange(choice.fullName);
-    onPicked?.();
+    onDone();
+  };
+  const keepTyped = () => {
+    onUseTyped?.();
+    onDone();
   };
 
   return (
-    <div>
+    <div data-name-box>
       <label
         htmlFor={id}
         className="block text-[12px] font-semibold uppercase tracking-[0.1em] text-ink-faint"
@@ -397,7 +457,14 @@ function NameBox({
           setActive(0);
         }}
         onKeyDown={(event) => {
-          if (!open) return;
+          if (!open) {
+            // The phone's Done key finishes typing. Swapping is its own tap.
+            if (event.key === "Enter" && onTouch()) {
+              event.preventDefault();
+              onDone();
+            }
+            return;
+          }
           if (event.key === "ArrowDown") {
             event.preventDefault();
             setActive((highlighted + 1) % names.length);
@@ -411,6 +478,7 @@ function NameBox({
           }
         }}
         placeholder="Start typing a name"
+        enterKeyHint="done"
         autoComplete="off"
         autoCapitalize="words"
         spellCheck={false}
@@ -435,7 +503,7 @@ function NameBox({
               Yes
             </Button>
             {onUseTyped ? (
-              <Button type="button" size="lg" onClick={onUseTyped} className="flex-1">
+              <Button type="button" size="lg" onClick={keepTyped} className="flex-1">
                 Keep as typed
               </Button>
             ) : null}
@@ -467,7 +535,7 @@ function NameBox({
                   index === highlighted ? "bg-sunken/70" : ""
                 }`}
               >
-                <span className="min-w-0 flex-1 truncate text-[15px] font-semibold">
+                <span className="min-w-0 flex-1 break-words text-[15px] font-semibold leading-snug">
                   {choice.fullName}
                 </span>
                 <Whereabouts choice={choice} />
@@ -476,7 +544,7 @@ function NameBox({
           </ul>
           {/* A whole name that happens to start like somebody else's. */}
           {onUseTyped && nameKey(value).includes(" ") ? (
-            <Button type="button" size="lg" onClick={onUseTyped} className="mt-2 w-full">
+            <Button type="button" size="lg" onClick={keepTyped} className="mt-2 w-full">
               <span className="truncate">Use {cleanRosterLine(value)} instead</span>
             </Button>
           ) : null}
@@ -486,14 +554,17 @@ function NameBox({
   );
 }
 
-/** Which van and wave he has now, or that he is not on today's list. */
+/**
+ * Which van and wave he has now, or that he is not on today's list. No van on
+ * a phone: the name needs the room, and the van is in After the swap.
+ */
 function Whereabouts({ choice }: { choice: Choice }) {
   if (!choice.row) {
     return <span className="shrink-0 text-[12px] font-semibold text-warn">Not on the list</span>;
   }
   return (
     <span className="flex shrink-0 items-center gap-3">
-      <span className="tnum font-mono text-[13px] font-semibold text-ink-muted">
+      <span className="tnum font-mono text-[13px] font-semibold text-ink-muted max-sm:hidden">
         {choice.row.van}
       </span>
       <WaveBubble wave={choice.row.wave} />

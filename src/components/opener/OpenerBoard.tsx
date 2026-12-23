@@ -417,8 +417,8 @@ export function OpenerBoard({
           </Button>
         </div>
 
-        <div className="flex items-center gap-2">
-        <div className="flex min-w-0 flex-1 items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-1 items-center gap-1.5">
           <span className="mr-1 text-[11px] font-semibold uppercase tracking-[0.1em] text-ink-faint max-sm:sr-only">
             Sort
           </span>
