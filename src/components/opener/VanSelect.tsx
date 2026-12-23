@@ -11,7 +11,7 @@ import { vanKey } from "@/lib/vans";
  * when it is not one of those — pasted off the sheet, or since marked with an
  * issue. It is then flagged ⚠ with why, so nothing is lost without a word.
  *
- * A van with a PM / recall note still goes out — it is Yes — but it says so in
+ * A van with a recall note still goes out — it is Yes — but it says so in
  * the list, and once picked its note shows underneath in soft yellow.
  *
  * `vans` null means the database could not be read: a plain text box then,
@@ -62,7 +62,7 @@ export function VanSelect({
   // An empty database is one still loading: nothing to hold the van against yet.
   const problem = vans.length > 0 ? vanProblem(current, vans, owners) : null;
   const options = freeVans(vans, owners, vanKey(current));
-  /** The picked van's PM / recall note — a warning, never a problem. */
+  /** The picked van's recall note — a warning, never a problem. */
   const currentKey = vanKey(current);
   const note =
     !problem && currentKey ? (vans.find((van) => van.key === currentKey)?.note ?? "") : "";
@@ -72,12 +72,12 @@ export function VanSelect({
       <option value="">No van</option>
       {current ? (
         <option value={current}>
-          {problem ? `⚠ ${current} — ${problem}` : note ? `${current} · ⚠ PM/Recall` : current}
+          {problem ? `⚠ ${current} — ${problem}` : note ? `${current} · ⚠ Recall` : current}
         </option>
       ) : null}
       {options.map((van) => (
         <option key={van.key} value={van.van}>
-          {van.note ? `${van.van} · ⚠ PM/Recall` : van.van}
+          {van.note ? `${van.van} · ⚠ Recall` : van.van}
         </option>
       ))}
     </>
@@ -162,7 +162,7 @@ export function VanSelect({
           onChange={(event) => onChange(event.target.value)}
           aria-label={label}
           aria-invalid={problem ? true : undefined}
-          title={problem ? `${current}: ${problem}` : note ? `${current} — PM/Recall: ${note}` : "Pick the van"}
+          title={problem ? `${current}: ${problem}` : note ? `${current} — Recall: ${note}` : "Pick the van"}
           className="absolute -inset-px cursor-pointer opacity-0"
         >
           {optionList}

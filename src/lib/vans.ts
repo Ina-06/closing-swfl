@@ -44,6 +44,16 @@ export function vanNumber(key: string): string {
 }
 
 /**
+ * Just the number painted on the van, for reading: "RT.112 (XL)" is 112,
+ * "BR.03" is 03 — zeros stay, because they are on the van. A van with no
+ * number in it is shown as written.
+ */
+export function vanDigits(van: string): string {
+  const number = vanNumber(van.replace(/\([^)]*\)?/g, " "));
+  return number || van.trim();
+}
+
+/**
  * The database's van for a job, or null.
  *
  * The exact van first: BR.03 on the job is BR.03 in the database. Failing

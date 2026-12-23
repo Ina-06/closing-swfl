@@ -3,14 +3,14 @@
 import { useState } from "react";
 
 /**
- * A van's PM / recall note — "usable, but the oil change is due", "recall
- * letter came in". The van keeps its status; the note puts it under PM/Recall
+ * A van's recall note — "usable, but the recall letter came in". The van keeps
+ * its status; the note puts it under Recall
  * as well, and warns the opener when he hands it out.
  *
  * One note a van. The Fleet login and the closer add, change and clear it.
  */
 
-/** "+ Note", or "Note" once there is one. Smaller than Edit, still a thumb's width. */
+/** "+ Recall", or "Recall" once there is one. Smaller than Edit, still a thumb's width. */
 export function NoteButton({
   van,
   note,
@@ -24,14 +24,14 @@ export function NoteButton({
     <button
       type="button"
       onClick={onClick}
-      aria-label={note ? `Change the note on ${van}` : `Add a note to ${van}`}
+      aria-label={note ? `Change the recall on ${van}` : `Add a recall to ${van}`}
       className={`min-h-8 shrink-0 rounded-md border px-2.5 text-[12px] font-semibold transition-colors ${
         note
           ? "border-warn-line bg-warn-soft text-warn hover:brightness-[0.98]"
           : "border-line text-ink-muted hover:bg-sunken hover:text-ink"
       }`}
     >
-      {note ? "Note" : "+ Note"}
+      {note ? "Recall" : "+ Recall"}
     </button>
   );
 }
@@ -40,7 +40,7 @@ export function NoteButton({
 export function PmBadge() {
   return (
     <span className="inline-flex min-h-6 items-center whitespace-nowrap rounded-md border border-warn-line bg-warn-soft px-1.5 text-[11px] font-bold text-warn">
-      PM/Recall
+      Recall
     </span>
   );
 }
@@ -52,7 +52,7 @@ export function NoteLine({ note, className = "" }: { note: string; className?: s
     <p
       className={`flex items-start gap-1.5 rounded-lg border border-warn-line bg-warn-soft px-2.5 py-1.5 text-[13px] leading-snug ${className}`}
     >
-      <span className="shrink-0 font-semibold text-warn">PM/Recall:</span>
+      <span className="shrink-0 font-semibold text-warn">Recall:</span>
       <span className="min-w-0 break-words text-ink">{note}</span>
     </p>
   );
@@ -92,7 +92,7 @@ export function NoteEditor({
       }}
     >
       <label htmlFor={`${idPrefix}-note`} className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-warn">
-        PM / recall note for {van}
+        Recall on {van}
       </label>
       <textarea
         id={`${idPrefix}-note`}
@@ -101,18 +101,18 @@ export function NoteEditor({
         maxLength={NOTE_MAX}
         rows={2}
         autoFocus
-        placeholder="e.g. Usable — oil change due, recall letter came in"
+        placeholder="e.g. Usable — recall letter came in, airbag"
         className="w-full resize-y rounded-lg border border-line-strong bg-surface px-3 py-2 text-[16px] leading-snug text-ink outline-none transition-colors placeholder:text-ink-faint focus:border-warn md:text-[14px]"
       />
       <p className="text-[12px] text-ink-muted">
-        The van keeps its status and can still go out — it is listed under PM/Recall and Issam is warned when he gives it out.
+        The van keeps its status and can still go out — it is listed under Recall and Issam is warned when he gives it out.
       </p>
       <div className="flex flex-wrap items-center gap-2">
         <button
           type="submit"
           className="min-h-10 rounded-lg border border-warn-line bg-surface px-4 text-[13px] font-bold text-warn transition-[filter] active:brightness-[0.97]"
         >
-          Save note
+          Save recall
         </button>
         {note ? (
           <button
@@ -120,7 +120,7 @@ export function NoteEditor({
             onClick={() => onSave("")}
             className="min-h-10 rounded-lg px-3 text-[13px] font-semibold text-overdue hover:underline"
           >
-            Clear note
+            Clear recall
           </button>
         ) : null}
         <button

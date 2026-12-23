@@ -228,7 +228,7 @@ export function RepairsBoard({ uid }: { uid: string }) {
   const canManageInventory =
     auth.status === "signedIn" &&
     (auth.role === "repairs" || auth.role === "closer");
-  /** A van's PM / recall note: the Fleet login and the closer — the rules agree. */
+  /** A van's recall note: the Fleet login and the closer — the rules agree. */
   const canNote =
     auth.status === "signedIn" &&
     (auth.role === "repairs" || auth.role === "closer");

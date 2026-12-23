@@ -15,7 +15,7 @@ import type { VanRecord } from "@/lib/types";
 
 /**
  * Everything the vans database knows about the van the closer has just saved:
- * its status and any PM / recall note, make, model, plate, VIN, vendor, the
+ * its status and any recall note, make, model, plate, VIN, vendor, the
  * details of lib/vanSpecs.ts (size, color, EZ Pass…), the registration date, and the QR and registration document to open.
  *
  * Opened from Details above the van box. Read-only — the closer changes a

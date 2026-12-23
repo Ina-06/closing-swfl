@@ -990,6 +990,10 @@ export function CloserBoard({
           uid={uid}
           openOnVan={openOnVan}
           lookupVan={(written) => findVan(written, vansDb.byKey, vansDb.byNumber)}
+          /* Found, finished with: the next driver is somebody else, so the
+             whole list comes back. Closing the sheet without clocking him out
+             leaves the search alone. */
+          onClockedOut={() => setQuery("")}
           onClose={() => {
             setOpenId(null);
             setOpenOnVan(false);

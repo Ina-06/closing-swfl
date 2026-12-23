@@ -408,8 +408,8 @@ export type VanRecord = VanSpecs & {
   make: string;
   model: string;
   /**
-   * A PM / recall note: the van is still usable (its status is untouched) but
-   * something is due on it. Any van with a note is listed under PM/Recall, and
+   * A recall note: the van is still usable (its status is untouched) but
+   * something is due on it. Any van with a note is listed under Recall, and
    * the opener is warned when he hands it out. "" for none. Written by the
    * Fleet login and the closer.
    */

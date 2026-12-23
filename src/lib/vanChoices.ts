@@ -15,7 +15,7 @@ export type PickableVan = {
   key: string;
   active: boolean;
   issue: string;
-  /** A PM / recall note: the van still goes out, but the opener is warned. */
+  /** A recall note: the van still goes out, but the opener is warned. */
   note: string;
 };
 
@@ -76,7 +76,7 @@ export function vanProblem(
 export type ExtraVan = {
   van: string;
   key: string;
-  /** Its PM / recall note, or "" — shown as a warning beside it. */
+  /** Its recall note, or "" — shown as a warning beside it. */
   note: string;
   /** Put on by hand rather than worked out. */
   added: boolean;

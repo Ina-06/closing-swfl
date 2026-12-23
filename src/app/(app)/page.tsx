@@ -230,7 +230,25 @@ export default function LoginPage() {
               >
                 {error}
               </p>
-            ) : remembered ? (
+            ) : null}
+
+            {/* Right under the key, because it is the other way to answer the
+                same question: somebody with a code has no key to type. */}
+            <button
+              type="button"
+              onClick={() => {
+                setMode("onetime");
+                setError(null);
+              }}
+              className="group -mb-2 flex min-h-11 items-center gap-1.5 rounded-md text-[13px] text-ink-muted"
+            >
+              Have a code from dispatch?
+              <span className="font-semibold text-brand underline-offset-4 group-hover:underline">
+                Use a code
+              </span>
+            </button>
+
+            {error ? null : remembered ? (
               <p className="mt-2.5 flex flex-wrap items-center gap-x-1.5 text-[12px] text-ink-faint">
                 <span>Key saved on this device for {SAVED_KEY_HOURS} h.</span>
                 <span>Pick a screen{lastRole ? `, or Enter for ${ROLE_LABEL[lastRole]}` : ""}.</span>
@@ -343,29 +361,6 @@ export default function LoginPage() {
                   </>
                 }
               />
-            </div>
-
-            <div className="mt-6 border-t border-line pt-5">
-              <div className="flex items-center justify-between gap-3">
-                <div>
-                  <p className="text-[13px] font-semibold text-ink-muted">
-                    Have a code?
-                  </p>
-                  <p className="mt-0.5 text-[12px] text-ink-faint">
-                    From dispatch, for opening or closing.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMode("onetime");
-                    setError(null);
-                  }}
-                  className="shrink-0 rounded-lg border border-line-strong px-3.5 py-2 text-[13px] font-semibold text-ink transition-colors hover:border-ink-faint hover:bg-sunken"
-                >
-                  Use a code
-                </button>
-              </div>
             </div>
           </form>
         )}

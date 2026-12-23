@@ -21,7 +21,7 @@ import type { VanRecord } from "@/lib/types";
  * The vans database with everything but the answer taken away, for walking
  * the lot and checking vans off one after another: the van, its status, and
  * Edit. Only the Fleet login edits the status. The Fleet login and the closer
- * add a PM / recall note (+ Note); the dispatcher crossing over reads it.
+ * add a recall note (+ Recall); the dispatcher crossing over reads it.
  */
 export function VanStatusList({
   vans,

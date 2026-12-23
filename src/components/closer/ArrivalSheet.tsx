@@ -48,6 +48,7 @@ import {
   stationNowMinutes,
 } from "@/lib/eta";
 import { withNotes, type VanFlags } from "@/lib/vanIssues";
+import { vanDigits } from "@/lib/vans";
 import type { Entry, VanRecord } from "@/lib/types";
 import { VanDetailsSheet } from "@/components/closer/VanDetailsSheet";
 import { lockScroll } from "@/lib/scrollLock";
@@ -72,6 +73,7 @@ export function ArrivalSheet({
   uid,
   openOnVan = false,
   lookupVan,
+  onClockedOut,
   onClose,
 }: {
   /** The van's record in the vans database, for Details — null when it is not there. */
@@ -117,6 +119,8 @@ export function ArrivalSheet({
    * exactly as it would if he had pressed Arrived in here.
    */
   openOnVan?: boolean;
+  /** He was just clocked out from here — not merely looked at. */
+  onClockedOut: () => void;
   onClose: () => void;
 }) {
   const panel = useRef<HTMLDivElement>(null);
@@ -296,6 +300,7 @@ export function ArrivalSheet({
   function finish() {
     if (vanBlocks()) return;
     write(clockOut(nightKey, entry.id, uid), "The clock-out did not save.");
+    onClockedOut();
     onClose();
   }
 
@@ -323,6 +328,7 @@ export function ArrivalSheet({
       "That clock-out did not save.",
     );
     setPickingClockOut(false);
+    onClockedOut();
     onClose();
   }
 
@@ -685,6 +691,25 @@ function ClockFace() {
   );
 }
 
+/** Excel's save button. The label for it is on the button itself. */
+function FloppyDisk() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="size-8"
+      aria-hidden="true"
+    >
+      <path d="M5 3h11l5 5v11a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2z" />
+      <path d="M7 3v5h8V3M7 21v-8h10v8" />
+    </svg>
+  );
+}
+
 function ArrowRight() {
   return (
     <svg
@@ -736,13 +761,37 @@ function VanPanel({
    * black, and nothing more to press. Only the opener's number, arriving on its
    * own, waits grey for Save.
    */
-  const van = useSavedField(entry.van, (value) =>
-    onSave({ van: value.trim(), vanConfirmed: value.trim() }),
-  );
+  const van = useSavedField(vanDigits(entry.van), (value) => {
+    const full = fullVan(value);
+    onSave({ van: full, vanConfirmed: full });
+  });
   /**
    * What the box held before Clear, for Undo. Null when the button says Clear.
    */
   const [cleared, setCleared] = useState<{ van: string } | null>(null);
+  /**
+   * The box shows the number alone; the record keeps the whole name.
+   *
+   * "112" in the box is still RT.112 (XL) on the sheet: the van already there
+   * (or just cleared) when the number is the same, else the one van in the
+   * database with that number. Two vans sharing it, or none, and what he typed
+   * is saved as he typed it.
+   */
+  function fullVan(value: string) {
+    const typed = value.trim();
+    if (!typed) return "";
+    for (const known of [entry.van.trim(), cleared?.van ?? ""]) {
+      if (known && vanDigits(known) === typed) return known;
+    }
+    return /^[0-9]+$/.test(typed) ? (lookupVan(typed)?.van.trim() ?? typed) : typed;
+  }
+
+  /** Done with the box: save it, and show what was saved as its number. */
+  function leaveVan() {
+    van.flush();
+    van.replace(vanDigits(fullVan(van.value)));
+  }
+
   /** The van's Details sheet is open. */
   const [details, setDetails] = useState(false);
   const issues = useSavedField(entry.vanIssues, (value) =>
@@ -802,7 +851,7 @@ function VanPanel({
    * Grey until it is his: the opener's number, not yet saved. Black once
    * Saved, and black while he is typing one himself — that saves as checked.
    */
-  const typing = van.value.trim() !== entry.van.trim();
+  const typing = van.value.trim() !== vanDigits(entry.van);
   const grey = !typing && van.value.trim() !== "" && !confirmed;
 
   /**
@@ -811,13 +860,13 @@ function VanPanel({
    * saved.
    */
   function confirmVan() {
-    const typed = van.value.trim();
-    if (!typed) {
+    const full = fullVan(van.value);
+    if (!full) {
       number.current?.focus();
       return;
     }
-    van.replace(typed);
-    onSave({ van: typed, vanConfirmed: typed });
+    van.replace(vanDigits(full));
+    onSave({ van: full, vanConfirmed: full });
     setCleared(null);
     onConfirmed();
   }
@@ -827,7 +876,7 @@ function VanPanel({
    * the button turns to Undo with what was there kept for it.
    */
   function clearVan() {
-    setCleared({ van: van.value.trim() });
+    setCleared({ van: fullVan(van.value) });
     van.replace("");
     onSave({ van: "", vanConfirmed: "" });
     number.current?.focus();
@@ -839,7 +888,7 @@ function VanPanel({
    */
   function undoClear() {
     if (!cleared) return;
-    van.replace(cleared.van);
+    van.replace(vanDigits(cleared.van));
     onSave({ van: cleared.van, vanConfirmed: "" });
     setCleared(null);
   }
@@ -1018,7 +1067,7 @@ function VanPanel({
                 ref={number}
                 value={van.value}
                 onChange={(event) => van.change(event.target.value)}
-                onBlur={van.flush}
+                onBlur={leaveVan}
                 /* Enter closes the keyboard and saves, so the phone behaves the
                    way he expects a number field to. Prevented first because a
                    bare Enter in a lone text input would otherwise try to submit
@@ -1085,7 +1134,7 @@ function VanPanel({
                     Saved
                   </>
                 ) : (
-                  "Save"
+                  <FloppyDisk />
                 )}
               </button>
               {cleared ? (
@@ -1115,7 +1164,7 @@ function VanPanel({
               role="alert"
               className="mt-2 rounded-lg border border-overdue-line bg-overdue-soft px-3 py-2 text-[14px] font-semibold leading-snug text-overdue"
             >
-              Make sure the van matches the DA&rsquo;s pouch, then press Save
+              Make sure the van matches the DA&rsquo;s pouch, then tap the save button
             </p>
           ) : null}
         </>

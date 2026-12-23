@@ -133,7 +133,7 @@ export function VansDatabase({
   loading: boolean;
   /** May add, change and remove. The Repairs login only. */
   canManage: boolean;
-  /** May add and clear a van's PM / recall note: the Fleet login and the closer. */
+  /** May add and clear a van's recall note: the Fleet login and the closer. */
   canNote: boolean;
   /**
    * May put up, replace and take down a van's QR code: the Repairs login and
@@ -435,7 +435,7 @@ export function VansDatabase({
               : status === "issue" && !filter
                 ? "No van has an issue right now."
               : status === "pm" && !filter
-                ? "No van has a PM / recall note."
+                ? "No van has a recall."
               : filter === "missing"
                 ? "Every van with us has a registration on file."
                 : filter === "expiring"
@@ -759,7 +759,7 @@ function VanRow({
 
 export type { StatusFilter };
 
-/** All / Yes & issue / Yes / Issue / No / PM/Recall. One is always on. */
+/** All / Yes & issue / Yes / Issue / No / Recall. One is always on. */
 export function StatusFilterGroup({
   value,
   counts,
@@ -775,7 +775,7 @@ export function StatusFilterGroup({
     { value: "yes", label: "Yes", hint: "Vans with us and fine" },
     { value: "issue", label: "Issue", hint: "Vans with us with an issue" },
     { value: "no", label: "No", hint: "Returned vans" },
-    { value: "pm", label: "PM/Recall", hint: "Vans with a PM or recall note" },
+    { value: "pm", label: "Recall", hint: "Vans with a recall" },
   ];
   return (
     <div className="flex min-w-0 max-w-full items-center gap-2">

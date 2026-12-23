@@ -29,6 +29,7 @@ import { useOpenerVanSync } from "@/lib/db/openerVans";
 import { useTonightSession } from "@/lib/db/sessions";
 import { useVans } from "@/lib/db/vans";
 import { extraVans, vanOwners, type ExtraVan, type PickableVan, type VanOwners } from "@/lib/vanChoices";
+import { stationTimeLabel } from "@/lib/constants";
 import { nameKey } from "@/lib/names";
 import { vanKey } from "@/lib/vans";
 import {
@@ -134,7 +135,7 @@ export function OpenerBoard({
    */
   const vansDb = useVans();
   const pickable: PickableVan[] | null = vansDb.error ? null : vansDb.vans;
-  /** A van's PM / recall note, for the warning on the phone's read-only row. */
+  /** A van's recall note, for the warning on the phone's read-only row. */
   const vanNoteOf = (van: string) => {
     const key = vanKey(van);
     return key ? (vansDb.byKey.get(key)?.note ?? "") : "";
@@ -595,7 +596,7 @@ function OpenerItem({
   onDelete,
 }: {
   row: OpenerRow;
-  /** The van's PM / recall note, or "" — a soft yellow warning under the name. */
+  /** The van's recall note, or "" — a soft yellow warning under the name. */
   vanNote: string;
   leaving: boolean;
   onTick: () => void;
@@ -651,7 +652,7 @@ function OpenerItem({
             >
               <span aria-hidden="true">⚠</span>
               <span className="min-w-0 break-words">
-                <span className="sr-only">{row.van} PM/Recall: </span>
+                <span className="sr-only">{row.van} Recall: </span>
                 {vanNote}
               </span>
             </span>
@@ -949,6 +950,12 @@ function LaunchedItem({
           <span className="block break-words text-[15px] font-medium leading-snug text-ink-muted">
             {row.fullName}
           </span>
+          {row.launchedAt ? (
+            <span className="tnum block text-[12px] leading-snug text-ink-faint">
+              <span className="sr-only">Ticked at </span>
+              {stationTimeLabel(row.launchedAt.toDate())}
+            </span>
+          ) : null}
           <Notes notes={row.notes} muted />
         </span>
         <VanTags
@@ -1030,7 +1037,7 @@ function VanTags({
 }: {
   van: string;
   route: string;
-  /** The van has a PM / recall note: tinted soft yellow with a ⚠. */
+  /** The van has a recall note: tinted soft yellow with a ⚠. */
   warn?: boolean;
   /** A trainer has no van of his own, so no "No van" either. */
   trainer?: boolean;
@@ -1289,7 +1296,7 @@ function OpeningNote({
                               ? "border-warn-line bg-warn-soft text-ink"
                               : "border-line-strong bg-surface text-ink"
                           }`}
-                          title={van.note ? `PM/Recall: ${van.note}` : undefined}
+                          title={van.note ? `Recall: ${van.note}` : undefined}
                         >
                           {van.note ? <span className="text-warn" aria-hidden="true">⚠</span> : null}
                           {van.van}
@@ -1326,7 +1333,7 @@ function OpeningNote({
                       <option key={van.key} value={van.van}>
                         {van.van}
                         {!van.active ? " · returned (No)" : van.issue ? ` · issue: ${van.issue}` : ""}
-                        {van.note ? " · ⚠ PM/Recall" : ""}
+                        {van.note ? " · ⚠ Recall" : ""}
                       </option>
                     ))}
                   </select>
@@ -1428,7 +1435,7 @@ function OpeningNote({
                   {extras.map((van) => (
                     <li
                       key={van.key}
-                      title={van.note ? `PM/Recall: ${van.note}` : undefined}
+                      title={van.note ? `Recall: ${van.note}` : undefined}
                       className={`tnum inline-flex min-h-8 items-center gap-1 rounded-md border px-2 font-mono text-[14px] font-bold leading-none ${
                         van.note
                           ? "border-warn-line bg-warn-soft text-ink"
@@ -1436,7 +1443,7 @@ function OpeningNote({
                       }`}
                     >
                       {van.note ? (
-                        <span className="text-warn" aria-label={`PM/Recall: ${van.note}`}>⚠</span>
+                        <span className="text-warn" aria-label={`Recall: ${van.note}`}>⚠</span>
                       ) : null}
                       {van.van}
                     </li>

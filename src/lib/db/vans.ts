@@ -201,7 +201,7 @@ export function vanStatusOf(van: Pick<VanRecord, "active" | "issue">): "yes" | "
 }
 
 /**
- * The filters over a van list. Yes & issue is every van still with us; PM/Recall
+ * The filters over a van list. Yes & issue is every van still with us; Recall
  * is every van with a note, whatever its status.
  */
 export type StatusFilter = "all" | "yes" | "yesIssue" | "issue" | "no" | "pm";
@@ -271,8 +271,8 @@ export async function setVanStatus(id: string, status: VanStatus, updatedBy: str
 }
 
 /**
- * The van's PM / recall note, alone — the one thing the closer may write to a
- * van. "" clears it, which takes the van out of PM/Recall.
+ * The van's recall note, alone — the one thing the closer may write to a
+ * van. "" clears it, which takes the van out of Recall.
  */
 export async function setVanNote(id: string, note: string, updatedBy: string) {
   await updateDoc(doc(vansCollection(), id), {
