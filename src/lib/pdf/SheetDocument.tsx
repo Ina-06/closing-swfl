@@ -7,7 +7,8 @@ import {
   Text,
   View,
 } from "@react-pdf/renderer";
-import { VAN_CHECKS, STATION_CODE, stationDateLabel } from "@/lib/constants";
+import { STATION_CODE, stationDateLabel } from "@/lib/constants";
+import { boxHeading, type FormBox } from "@/lib/formBoxes";
 import type { Mark, SheetRow } from "@/lib/sheet";
 
 /**
@@ -27,7 +28,7 @@ import type { Mark, SheetRow } from "@/lib/sheet";
  * Column widths, in percent of the printable width. They sum to 100.
  *
  * Re-cut when the checks went from seven to nine, and again from nine to
- * twelve. Everything else gave up a little rather than the checks giving up a
+ * twelve, and it follows the settings screen now (checkWidth). Everything else gave up a little rather than the checks giving up a
  * lot, and a tick column is the one thing here that cannot be read wrong for
  * being narrow — it holds a single glyph.
  *
@@ -42,11 +43,28 @@ const COLUMNS = {
   /** "RESCUES" at the heading size, and "+120" comfortably under it. */
   rescues: 6,
   van: 5.5,
-  /** Twelve of these. 4.25% of the printable width is ~33pt, which fits
-      "CHARGER" at the heading size below. */
-  check: 4.25,
-  vanIssues: 15.5,
 } as const;
+
+/** What is left for the checks and the van issues between them. */
+const SHARED = 66.5;
+/** A4 on its side, less the margins, in points. */
+const PRINTABLE = 793.9;
+
+/**
+ * How wide each check is, by how many there are. Twelve get the 4.25% they
+ * always had, which fits "CHARGER" at the heading size. More are narrower,
+ * and take a little from van issues; fewer leave the room to it.
+ */
+function checkWidth(count: number): number {
+  return Math.min(4.25, 56 / Math.max(count, 1));
+}
+
+/** Small enough that a heading's longest word stays on one line. */
+function headingSize(heading: string, width: number): number {
+  const longest = Math.max(1, ...heading.split(/\s+/).map((word) => word.length));
+  const room = (PRINTABLE * width) / 100 - 2.5;
+  return Math.max(3.5, Math.min(6, room / (longest * 0.72)));
+}
 
 const INK = "#101820";
 const MUTED = "#5b6673";
@@ -100,7 +118,7 @@ const styles = StyleSheet.create({
   },
   /* The check headings are the longest words in the narrowest columns, so they
      give up the letter-spacing and half a point of size to stay on one line. */
-  checkHead: { fontSize: 6, letterSpacing: 0, paddingHorizontal: 1 },
+  checkHead: { letterSpacing: 0, paddingHorizontal: 1 },
   cell: {
     paddingVertical: 3.5,
     paddingHorizontal: 3,
@@ -163,18 +181,25 @@ function Head({
   label,
   width,
   centre,
-  tight,
+  size,
 }: {
   label: string;
   width: number;
   centre?: boolean;
-  tight?: boolean;
+  /** Set for a check: its heading is a long word in a narrow column. */
+  size?: number;
 }) {
   return (
     <View
-      style={[styles.headCell, tight ? styles.checkHead : {}, { width: `${width}%` }]}
+      style={[styles.headCell, size ? [styles.checkHead, { fontSize: size }] : {}, { width: `${width}%` }]}
     >
-      <Text style={centre ? styles.centre : undefined}>{label}</Text>
+      <Text
+        style={centre ? styles.centre : undefined}
+        // Sized so its words fit whole, so none of them is ever hyphenated.
+        hyphenationCallback={size ? (word) => [word] : undefined}
+      >
+        {label}
+      </Text>
     </View>
   );
 }
@@ -183,11 +208,14 @@ export function SheetDocument({
   nightKey,
   managedBy,
   rows,
+  boxes,
   autoClosedAt = null,
 }: {
   nightKey: string;
   managedBy: string;
   rows: SheetRow[];
+  /** The columns after van issues: the boxes above it on the form. */
+  boxes: readonly FormBox[];
   /**
    * When the server closed this night because nobody pressed End Day, as a
    * station time ("4:05 AM"), or null for a night somebody closed by hand.
@@ -198,6 +226,8 @@ export function SheetDocument({
    */
   autoClosedAt?: string | null;
 }) {
+  const check = checkWidth(boxes.length);
+  const vanIssues = SHARED - check * boxes.length;
   const date = stationDateLabel(new Date(`${nightKey}T12:00:00Z`));
 
   return (
@@ -236,17 +266,14 @@ export function SheetDocument({
                 morning is looking for which van needs dealing with, and the
                 number and the fault are one fact — reading them apart meant
                 tracking a row across the whole sheet with a finger. */}
-            <Head label="VAN ISSUES" width={COLUMNS.vanIssues} />
-            {VAN_CHECKS.map((check) => (
+            <Head label="VAN ISSUES" width={vanIssues} />
+            {boxes.map((box) => (
               <Head
-                key={check.field}
-                /* `short`, not `label`: the column is a few characters wide, and
-                     the reminder in the long name has already done its job at the
-                     van hours before anyone reads this. */
-                  label={check.short.toUpperCase()}
-                width={COLUMNS.check}
+                key={box.id}
+                label={boxHeading(box)}
+                width={check}
                 centre
-                tight
+                size={headingSize(boxHeading(box), check)}
               />
             ))}
           </View>
@@ -282,15 +309,12 @@ export function SheetDocument({
               <View style={[styles.cell, { width: `${COLUMNS.van}%` }]}>
                 <Text style={styles.centre}>{row.van}</Text>
               </View>
-              <View style={[styles.cell, { width: `${COLUMNS.vanIssues}%` }]}>
+              <View style={[styles.cell, { width: `${vanIssues}%` }]}>
                 <Text>{row.vanIssues}</Text>
               </View>
-              {VAN_CHECKS.map((check) => (
-                <View
-                  key={check.field}
-                  style={[styles.cell, { width: `${COLUMNS.check}%` }]}
-                >
-                  <CheckMark value={row.checks[check.field]} />
+              {boxes.map((box, index) => (
+                <View key={box.id} style={[styles.cell, { width: `${check}%` }]}>
+                  <CheckMark value={row.checks[index]} />
                 </View>
               ))}
             </View>

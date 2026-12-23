@@ -29,12 +29,10 @@ import {
   type YardFields,
 } from "@/lib/db/closer";
 import {
-  VAN_CHECKS,
   METRICS,
   stationInstant,
   stationTimeInputValue,
   stationTimeLabel,
-  type CheckField,
   type MetricTone,
   type Scorecard,
 } from "@/lib/constants";
@@ -48,7 +46,7 @@ import {
 } from "@/lib/eta";
 import { DispatchReminder } from "@/components/closer/DispatchReminder";
 import { TimeEditList } from "@/components/closer/TimeEditList";
-import { boxPatch, boxValue, type FormBox } from "@/lib/formBoxes";
+import { boxPatch, boxValue, type FormBox, type FormLayout } from "@/lib/formBoxes";
 import { boxSpan } from "@/components/ui/boxSpan";
 import { withNotes, type VanFlags } from "@/lib/vanIssues";
 import { vanDigits } from "@/lib/vans";
@@ -71,7 +69,7 @@ export function ArrivalSheet({
   entry,
   timeEdits,
   postDvicMissed,
-  boxes,
+  form,
   broadcast,
   scorecard,
   scorecardWeek,
@@ -97,8 +95,8 @@ export function ArrivalSheet({
   timeEdits: readonly TimeEdit[];
   /** Off tonight's roster: he did not do his post-trip DVIC last night. */
   postDvicMissed: boolean;
-  /** The boxes under Van issues, as the settings screen has them now. */
-  boxes: readonly FormBox[];
+  /** Every box on the form, as the settings screen has them now. */
+  form: FormLayout;
   /**
    * The one line the whole yard is being told tonight, or "".
    *
@@ -485,7 +483,7 @@ export function ArrivalSheet({
           {/* Straight under what dispatch knows: one form, no Arrived step. */}
           <VanPanel
               entry={entry}
-              boxes={boxes}
+              form={form}
               lookupVan={lookupVan}
               onSave={writeYard}
               /* Only for a row just made from the roster or Add driver.
@@ -756,7 +754,7 @@ function ArrowRight() {
  */
 function VanPanel({
   entry,
-  boxes,
+  form,
   lookupVan,
   onSave,
   focusVan,
@@ -764,7 +762,7 @@ function VanPanel({
   onConfirmed,
 }: {
   entry: Entry;
-  boxes: readonly FormBox[];
+  form: FormLayout;
   lookupVan: (written: string) => VanRecord | null;
   onSave: (fields: YardFields) => void;
   /** Put the caret in the van number as this panel appears. See `arrive`. */
@@ -977,7 +975,8 @@ function VanPanel({
   /**
    * A check, and — for the fuel and the key — the sentence it writes underneath.
    *
-   * Those two are the tiles that are also van issues. A van handed back empty,
+   * Those two are the tiles that are also van issues, whatever they have been
+   * renamed to and whichever side of the bar they are on. A van handed back empty,
    * or handed back without its key, is something the morning has to deal with
    * rather than a handover detail, so crossing one writes "No fuel" or "No key"
    * into the box, and it opens the box to say so: the sentence is no use
@@ -994,13 +993,13 @@ function VanPanel({
    * sending only the tile he touched would take the other one's line straight
    * back out of the box.
    */
-  function setCheck(field: CheckField, value: Check) {
-    const patch = checkPatch(field, value);
+  function setBox(id: string, value: Check) {
+    const patch: YardFields = boxPatch(id, value);
 
-    if (field === "fuel" || field === "key") {
+    if (id === "fuel" || id === "key") {
       writeNotes(patch, {
-        fuel: field === "fuel" ? value : entry.fuel,
-        key: field === "key" ? value : entry.key,
+        fuel: id === "fuel" ? value : entry.fuel,
+        key: id === "key" ? value : entry.key,
         grounded: entry.grounded,
       });
 
@@ -1191,21 +1190,11 @@ function VanPanel({
         </>
       )}
 
-      {/* Three across, in the order he walks them. Six across would put the
-          last one past the reach of a thumb on the hand holding the phone.
-          Equal rows, so a check whose name runs to two lines does not make its
-          row taller than the others and leave the grid looking like it
-          slipped. */}
-      <div className="mt-2.5 grid auto-rows-fr grid-cols-3 gap-2">
-        {VAN_CHECKS.map((check) => (
-          <CheckCycle
-            key={check.field}
-            label={check.label}
-            value={entry[check.field]}
-            onChange={(value) => setCheck(check.field, value)}
-          />
-        ))}
-      </div>
+      {/* Three across: six would put the last one past the reach of a thumb
+          on the hand holding the phone. */}
+      {form.above.length > 0 ? (
+        <BoxGrid boxes={form.above} entry={entry} onChange={setBox} className="mt-2.5" />
+      ) : null}
 
       {/* A rule, not a heading. "Van issues" was written twice here — once in
           grey above the bar and once inside it, where it is the instruction the
@@ -1291,40 +1280,46 @@ function VanPanel({
         </>
       ) : null}
 
-      {/* What the driver was lent, under the van's half and the one decision
-          about the van. Not van issues — a driver back without his cleats is
-          a conversation with the driver, not a job for the morning — so these
-          never write into the box above. Another dashed rule, because this is
-          a different list rather than more of the same one. */}
-      {boxes.length > 0 ? (
+      {/* Everything the settings screen has under the bar. Another dashed
+          rule, because this is a different list rather than more of the same. */}
+      {form.below.length > 0 ? (
         <>
           <div
             aria-hidden="true"
             className="mt-5 border-t border-dashed border-line-strong"
           />
-          {/* Laid out on the settings screen, sizes and all. */}
-          <div className="mt-3 grid auto-rows-[minmax(74px,1fr)] grid-cols-3 gap-2">
-            {boxes.map((box) => (
-              <CheckCycle
-                key={box.id}
-                label={box.label}
-                value={boxValue(entry, box.id)}
-                onChange={(value) => onSave(boxPatch(box.id, value))}
-                className={boxSpan(box)}
-              />
-            ))}
-          </div>
+          <BoxGrid boxes={form.below} entry={entry} onChange={setBox} className="mt-3" />
         </>
       ) : null}
     </section>
   );
 }
 
-/** One check as a write. Built by assignment so the key stays typed. */
-function checkPatch(field: CheckField, value: Check): YardFields {
-  const patch: YardFields = {};
-  patch[field] = value;
-  return patch;
+/** One side of Van issues, laid out on the settings screen, sizes and all. */
+function BoxGrid({
+  boxes,
+  entry,
+  onChange,
+  className,
+}: {
+  boxes: readonly FormBox[];
+  entry: Entry;
+  onChange: (id: string, value: Check) => void;
+  className: string;
+}) {
+  return (
+    <div className={`grid auto-rows-[minmax(74px,1fr)] grid-cols-3 gap-2 ${className}`}>
+      {boxes.map((box) => (
+        <CheckCycle
+          key={box.id}
+          label={box.label}
+          value={boxValue(entry, box.id)}
+          onChange={(value) => onChange(box.id, value)}
+          className={boxSpan(box)}
+        />
+      ))}
+    </div>
+  );
 }
 
 /**

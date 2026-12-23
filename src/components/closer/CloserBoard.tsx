@@ -38,7 +38,7 @@ import {
 import { runsOpening, useAuth } from "@/lib/auth/AuthProvider";
 import { etaMinutes, minutesLate, stationNowMinutes } from "@/lib/eta";
 import { pendingNote } from "@/lib/notes";
-import { useFormBoxes } from "@/lib/db/closingForm";
+import { useClosingForm } from "@/lib/db/closingForm";
 import { setTimeEditSubmitted, useTimeEdits } from "@/lib/db/timeEdits";
 import { editsForCloser, openEditText } from "@/lib/timeEdits";
 import { rosterNotEntered, waveFor, waveRank } from "@/lib/waves";
@@ -174,7 +174,7 @@ export function CloserBoard({
     enabled: runsOpening(auth),
   });
   const { edits, error: editsError } = useTimeEdits(nightKey, session);
-  const { boxes } = useFormBoxes();
+  const { form } = useClosingForm();
   const [sort, setSort] = useState<SortKey>("eta");
   /** The vans database, for the Details sheet on a saved van. */
   const vansDb = useVans();
@@ -1031,7 +1031,7 @@ export function CloserBoard({
           postDvicMissed={session.roster.some(
             (row) => row.driverId === open.driverId && row.postDvicMissed,
           )}
-          boxes={boxes}
+          form={form}
           broadcast={session.broadcastNote}
           scorecard={scorecards.get(open.driverId) ?? null}
           scorecardWeek={scorecardWeek}

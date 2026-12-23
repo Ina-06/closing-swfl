@@ -1,22 +1,23 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { BoxCanvas } from "@/components/settings/BoxCanvas";
+import { BoxCanvas, flatten, isAnchor, unflatten } from "@/components/settings/BoxCanvas";
 import { BoxInspector } from "@/components/settings/BoxInspector";
 import { Button } from "@/components/ui/Button";
 import { ErrorNote } from "@/components/ui/Field";
 import { useAuth } from "@/lib/auth/AuthProvider";
-import { VAN_CHECKS } from "@/lib/constants";
-import { saveFormBoxes, useFormBoxes } from "@/lib/db/closingForm";
+import { saveClosingForm, useClosingForm } from "@/lib/db/closingForm";
 import {
-  boxesProblem,
+  formProblem,
   MAX_BOXES,
   newBoxId,
+  withKnownBoxes,
   type FormBox,
 } from "@/lib/formBoxes";
 
 /**
- * The closing form, as the closer sees it, with the part that can be changed.
+ * The closing form, as the closer sees it. Everything on it can be changed but
+ * Van issues, which stays put with boxes above and below it.
  *
  * The same grid at the same size as the form, so what is arranged here is what
  * he gets. Changes sit in a draft until Save: the closer's phone follows the
@@ -24,7 +25,8 @@ import {
  */
 export function ClosingFormSettings() {
   const auth = useAuth();
-  const { boxes: saved, loading, error: readError } = useFormBoxes();
+  const { form, loading, error: readError } = useClosingForm();
+  const saved = flatten(form);
   /** The layout being worked on. Null when nobody is editing. */
   const [draft, setDraft] = useState<FormBox[] | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -60,10 +62,11 @@ export function ClosingFormSettings() {
     if (draft) change(draft.map((box) => (box.id === id ? { ...box, ...patch } : box)));
   }
 
-  function add() {
-    if (!draft || draft.length >= MAX_BOXES) return;
+  function add(side: "above" | "below") {
+    if (!draft || draft.length - 1 >= MAX_BOXES) return;
     const box: FormBox = { id: newBoxId(), label: "", width: 1, tall: false };
-    change([...draft, box]);
+    const at = side === "above" ? draft.findIndex(isAnchor) : draft.length;
+    change([...draft.slice(0, at), box, ...draft.slice(at)]);
     setSelectedId(box.id);
   }
 
@@ -83,9 +86,22 @@ export function ClosingFormSettings() {
     change(next);
   }
 
+  /** To the other side of Van issues, next to it. */
+  function cross(id: string) {
+    if (!draft) return;
+    const box = draft.find((candidate) => candidate.id === id);
+    if (!box) return;
+    const wasAbove = draft.indexOf(box) < draft.findIndex(isAnchor);
+    const rest = draft.filter((candidate) => candidate.id !== id);
+    const bar = rest.findIndex(isAnchor);
+    rest.splice(wasAbove ? bar + 1 : bar, 0, box);
+    change(rest);
+  }
+
   async function save() {
     if (!draft || auth.status !== "signedIn") return;
-    const problem = boxesProblem(draft);
+    const next = unflatten(draft);
+    const problem = formProblem(next);
     if (problem) {
       setError(problem);
       setSelectedId(draft.find((box) => !box.label.trim())?.id ?? selectedId);
@@ -98,7 +114,7 @@ export function ClosingFormSettings() {
     setSaving(true);
     setError(null);
     try {
-      await saveFormBoxes(draft, auth.uid);
+      await saveClosingForm(withKnownBoxes(next, form), auth.uid);
       stop();
       setDone(true);
     } catch {
@@ -112,7 +128,12 @@ export function ClosingFormSettings() {
 
   return (
     <section aria-labelledby="closing-form-title">
-      <div className="flex min-h-11 items-center justify-between gap-3">
+      {/* Save stays in reach however far down the form he is. */}
+      <div
+        className={`flex min-h-11 items-center justify-between gap-3 ${
+          editing ? "sticky top-below-header z-10 -mx-4 bg-canvas/95 px-4 py-2 backdrop-blur-md" : ""
+        }`}
+      >
         <h2 id="closing-form-title" className="text-[19px] font-bold tracking-tight">
           Closing form
         </h2>
@@ -148,10 +169,10 @@ export function ClosingFormSettings() {
 
       <p className="mt-1 text-[14px] leading-relaxed text-ink-muted" aria-live="polite">
         {editing
-          ? "Drag a box to move it, pull its corner to resize it, or tap it to rename it."
+          ? "Hold a box and drag it to move, pull its corner to resize, or tap to rename it."
           : done
             ? "Saved. It is on the closer’s phone now."
-            : "This is how the closer sees it. The boxes under Van issues are yours to change."}
+            : "This is how the closer sees it. Every box is yours to change. Van issues stays where it is."}
       </p>
 
       {readError ? (
@@ -169,34 +190,16 @@ export function ClosingFormSettings() {
       ) : null}
 
       <div className="mt-4 rounded-2xl border border-line bg-surface p-3">
-        <p className="mb-2 flex items-center gap-1.5 text-[13px] font-semibold text-ink-muted">
-          <Lock />
-          Permanent
-        </p>
-        <ul className="grid auto-rows-fr grid-cols-3 gap-2">
-          {VAN_CHECKS.map((check) => (
-            <li
-              key={check.field}
-              className="flex min-h-[58px] items-center justify-center rounded-xl border border-line bg-sunken px-1 text-center text-[13px] font-bold uppercase leading-[1.15] text-ink-muted"
-            >
-              {check.label}
-            </li>
-          ))}
-        </ul>
-        <div aria-hidden="true" className="mt-4 border-t border-dashed border-line-strong" />
-        <p className="mt-3 flex min-h-14 items-center rounded-xl border border-line bg-sunken px-4 text-[15px] font-bold uppercase tracking-[0.06em] text-ink-muted">
-          Van issues
-        </p>
-        <div aria-hidden="true" className="mt-4 border-t border-dashed border-line-strong" />
-
-        <p className="mb-2 mt-3 flex items-baseline justify-between text-[13px] font-semibold text-ink-muted">
-          <span>Your boxes</span>
-          <span className="tnum font-mono text-[12px]">
-            {boxes.length} of {MAX_BOXES}
-          </span>
+        <div className="mb-4 rounded-xl border border-brand-line bg-brand-soft px-4 py-3">
+          <p className="text-[14px] font-semibold leading-snug text-ink">
+            Keep important boxes above Van issues. Only those show on the closing PDF.
+          </p>
+        </div>
+        <p className="tnum mb-2 text-right font-mono text-[12px] text-ink-muted">
+          {boxes.length - 1} of {MAX_BOXES} boxes
         </p>
         {loading ? (
-          <div className="h-[74px] animate-pulse rounded-xl bg-sunken" aria-busy="true" />
+          <div className="h-[400px] animate-pulse rounded-xl bg-sunken" aria-busy="true" />
         ) : (
           <BoxCanvas
             boxes={boxes}
@@ -217,29 +220,13 @@ export function ClosingFormSettings() {
           first={draft[0].id === selected.id}
           last={draft[draft.length - 1].id === selected.id}
           onChange={(patch) => changeBox(selected.id, patch)}
+          above={draft.indexOf(selected) < draft.findIndex(isAnchor)}
+          onCross={() => cross(selected.id)}
           onShift={(by) => shift(selected.id, by)}
           onRemove={() => remove(selected.id)}
           onClose={() => setSelectedId(null)}
         />
       ) : null}
     </section>
-  );
-}
-
-function Lock() {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2.2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className="size-3.5"
-      aria-hidden="true"
-    >
-      <rect x="5" y="11" width="14" height="9" rx="2" />
-      <path d="M8 11V8a4 4 0 018 0v3" />
-    </svg>
   );
 }

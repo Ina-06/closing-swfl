@@ -1,4 +1,5 @@
-import { VAN_CHECKS, type VanCheckField } from "@/lib/constants";
+import type { VanCheckField } from "@/lib/constants";
+import { boxValue, DEFAULT_FORM, type FormBox } from "@/lib/formBoxes";
 import { nameKey } from "@/lib/names";
 import { TRAINER_WAVE } from "@/lib/waves";
 import { openedAndLeft } from "@/lib/openedForms";
@@ -31,6 +32,7 @@ export type ClosedVan = Pick<
   | "grounded"
   | "clockOut"
   | "clockOutManual"
+  | "extraChecks"
   | VanCheckField
 >;
 
@@ -80,29 +82,31 @@ export const WALK_ROUND: readonly VanCheckField[] = [
   "fuel",
 ];
 
-const CHECK_LABEL = Object.fromEntries(
-  VAN_CHECKS.map((check) => [check.field, check.label]),
-) as Record<VanCheckField, string>;
-
-/** The walk-round checks that came out a given way, by name. */
-export function checksThatAre(entry: ClosedVan, value: boolean | null): string[] {
-  return WALK_ROUND.filter((field) => entry[field] === value).map((field) => CHECK_LABEL[field]);
+/** The walk-round checks still on the form that came out a given way, by name. */
+export function checksThatAre(
+  entry: ClosedVan,
+  value: boolean | null,
+  boxes: readonly FormBox[] = DEFAULT_FORM.above,
+): string[] {
+  return WALK_ROUND.flatMap((field) => boxes.filter((box) => box.id === field))
+    .filter((box) => boxValue(entry, box.id) === value)
+    .map((box) => box.label);
 }
 
 /** Something was written, crossed or grounded against the van that night. */
-export function hadProblem(entry: ClosedVan | null): boolean {
+export function hadProblem(entry: ClosedVan | null, boxes?: readonly FormBox[]): boolean {
   return (
     entry !== null &&
     (entry.grounded ||
       entry.vanOk === false ||
       entry.vanIssues.trim() !== "" ||
-      checksThatAre(entry, false).length > 0)
+      checksThatAre(entry, false, boxes).length > 0)
   );
 }
 
 /** At least one walk-round check nobody made, or no closing row at all. */
-export function leftUnchecked(entry: ClosedVan | null): boolean {
-  return entry === null || checksThatAre(entry, null).length > 0;
+export function leftUnchecked(entry: ClosedVan | null, boxes?: readonly FormBox[]): boolean {
+  return entry === null || checksThatAre(entry, null, boxes).length > 0;
 }
 
 /** The night before a night, as a key. */

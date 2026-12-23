@@ -8,6 +8,7 @@ import { useAuth } from "@/lib/auth/AuthProvider";
 import { stationNightKey } from "@/lib/constants";
 import { useLastVans } from "@/lib/db/lastVans";
 import { useVans } from "@/lib/db/vans";
+import { DEFAULT_FORM, vanBoxes, type FormBox } from "@/lib/formBoxes";
 import type { ClosedVan, PastNight, TodayVan } from "@/lib/lastVans";
 
 /**
@@ -43,6 +44,7 @@ export function FleetLastVans() {
 }
 
 type Wire = {
+  boxes: FormBox[];
   today: TodayVan[];
   nights: (Omit<PastNight, "entries"> & {
     entries: (Omit<ClosedVan, "clockOut"> & { clockOut: number | null })[];
@@ -52,9 +54,11 @@ type Wire = {
 function PastDays({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [nightKey] = useState(() => stationNightKey());
   const [today, setToday] = useState<TodayVan[]>([]);
+  const [boxes, setBoxes] = useState(() => vanBoxes(DEFAULT_FORM));
   const read = useCallback(async (): Promise<PastNight[]> => {
     const wire = (await (await postAuthed("/api/vans/last", {})).json()) as Wire;
     setToday(wire.today);
+    setBoxes(wire.boxes);
     return wire.nights.map((night) => ({
       ...night,
       entries: night.entries.map((entry) => ({
@@ -70,6 +74,13 @@ function PastDays({ open, onClose }: { open: boolean; onClose: () => void }) {
   }, [open, load]);
 
   return open ? (
-    <LastVansSheet nightKey={nightKey} vans={vans} error={error} onRetry={load} onClose={onClose} />
+    <LastVansSheet
+      nightKey={nightKey}
+      vans={vans}
+      boxes={boxes}
+      error={error}
+      onRetry={load}
+      onClose={onClose}
+    />
   ) : null;
 }

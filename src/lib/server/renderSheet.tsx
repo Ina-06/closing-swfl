@@ -2,6 +2,7 @@ import { renderToBuffer } from "@react-pdf/renderer";
 import type { DocumentData } from "firebase-admin/firestore";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { SheetDocument } from "@/lib/pdf/SheetDocument";
+import { DEFAULT_FORM, readForm, type FormBox } from "@/lib/formBoxes";
 import { sheetRows } from "@/lib/sheet";
 import { stationTimeLabel } from "@/lib/constants";
 import { fail } from "@/lib/server/auth";
@@ -21,6 +22,8 @@ export type Sheet = {
   bytes: Uint8Array<ArrayBuffer>;
   filename: string;
   rows: number;
+  /** The boxes it was drawn with, for the night to remember. */
+  boxes: FormBox[];
 };
 
 /**
@@ -49,6 +52,16 @@ function rosterOf(data: DocumentData): RosterEntry[] {
 }
 
 /**
+ * The columns for a night: the ones it was filed with, so a box taken off the
+ * form later is still on the sheets it was ticked on. A night filed before
+ * that was remembered had the twelve every form had. Any other is tonight's.
+ */
+function boxesOf(night: DocumentData, form: DocumentData | undefined): FormBox[] {
+  if (Array.isArray(night.sheetBoxes)) return readForm({ above: night.sheetBoxes }).above;
+  return night.archivedPdf ? DEFAULT_FORM.above : readForm(form).above;
+}
+
+/**
  * Read the night and draw it.
  *
  * Returns either the finished file or the Response explaining why there isn't
@@ -65,10 +78,12 @@ export async function renderSheet(nightKey: string): Promise<Sheet | Response> {
   let managedBy = "";
   let autoClosedAt: string | null = null;
   let rows;
+  let boxes: FormBox[];
   try {
-    const [session, entries] = await Promise.all([
+    const [session, entries, form] = await Promise.all([
       sessionRef.get(),
       sessionRef.collection("entries").orderBy("seq").get(),
+      db.doc("settings/closingForm").get(),
     ]);
 
     if (!session.exists) return fail("There is no sheet for that night.", 404);
@@ -85,9 +100,10 @@ export async function renderSheet(nightKey: string): Promise<Sheet | Response> {
       autoClosedAt = at instanceof Date ? stationTimeLabel(at) : "4 AM";
     }
 
+    boxes = boxesOf(data, form.data());
     rows = sheetRows(
       entries.docs.map((doc) => doc.data() as Entry),
-      { closed, roster: rosterOf(data) },
+      { closed, roster: rosterOf(data), boxes },
     );
   } catch (error) {
     console.error("Could not read the night:", error);
@@ -101,6 +117,7 @@ export async function renderSheet(nightKey: string): Promise<Sheet | Response> {
         nightKey={nightKey}
         managedBy={managedBy}
         rows={rows}
+        boxes={boxes}
         autoClosedAt={autoClosedAt}
       />,
     );
@@ -113,5 +130,6 @@ export async function renderSheet(nightKey: string): Promise<Sheet | Response> {
     bytes: new Uint8Array(buffer),
     filename: `closing-${nightKey}.pdf`,
     rows: rows.length,
+    boxes,
   };
 }

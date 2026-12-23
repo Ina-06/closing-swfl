@@ -16,7 +16,9 @@ export function BoxInspector({
   first,
   last,
   onChange,
+  above,
   onShift,
+  onCross,
   onRemove,
   onClose,
 }: {
@@ -24,7 +26,11 @@ export function BoxInspector({
   first: boolean;
   last: boolean;
   onChange: (patch: Partial<FormBox>) => void;
+  /** Which side of Van issues it is on. */
+  above: boolean;
   onShift: (by: -1 | 1) => void;
+  /** To the other side of Van issues. */
+  onCross: () => void;
   onRemove: () => void;
   onClose: () => void;
 }) {
@@ -35,7 +41,15 @@ export function BoxInspector({
   // A box just added has no name yet, so the keyboard is what comes next.
   useEffect(() => {
     if (isNew.current) field.current?.focus({ preventScroll: true });
-    panel.current?.scrollIntoView({ block: "nearest" });
+    // This rests over the bottom of the form, so the box it is about is
+    // brought up from behind it.
+    const tile = document.querySelector(`li[data-box="${box.id}"]`);
+    const top = panel.current?.getBoundingClientRect().top ?? 0;
+    if (tile && tile.getBoundingClientRect().bottom > top - 8) {
+      window.scrollBy(0, tile.getBoundingClientRect().top - 140);
+    }
+    // Once, for the box it opened on: it is keyed by box.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   return (
@@ -43,7 +57,7 @@ export function BoxInspector({
       ref={panel}
       role="group"
       aria-label={`Change ${box.label || "the new box"}`}
-      className="mt-3 scroll-mb-4 rounded-2xl border border-brand-line bg-surface p-4"
+      className="sticky bottom-3 z-10 mt-3 rounded-2xl border border-brand-line bg-surface p-4 shadow-[0_8px_24px_rgb(14_20_25/0.16)]"
     >
       <label htmlFor="box-label" className="text-[13px] font-semibold text-ink-muted">
         Name
@@ -95,12 +109,22 @@ export function BoxInspector({
         </div>
       </div>
 
-      <div className="mt-4 flex flex-wrap gap-2">
+      {box.id === "fuel" || box.id === "key" ? (
+        <p className="mt-2 text-[13px] leading-snug text-ink-muted">
+          Crossing this one writes &ldquo;{box.id === "fuel" ? "No fuel" : "No key"}&rdquo; in Van
+          issues, whatever it is called.
+        </p>
+      ) : null}
+
+      <div className="mt-4 grid grid-cols-2 gap-2">
         <Button className="min-h-11" variant="secondary" disabled={first} onClick={() => onShift(-1)}>
           Move earlier
         </Button>
         <Button className="min-h-11" variant="secondary" disabled={last} onClick={() => onShift(1)}>
           Move later
+        </Button>
+        <Button className="col-span-2 min-h-11" variant="secondary" onClick={onCross}>
+          {above ? "Move below Van issues" : "Move above Van issues"}
         </Button>
       </div>
       <div className="mt-2 flex items-center justify-between gap-2">

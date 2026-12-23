@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { ErrorNote } from "@/components/ui/Field";
 import { SearchClear } from "@/components/ui/SearchClear";
 import { Segmented } from "@/components/ui/Segmented";
-import { stationTimeLabel, VAN_CHECKS } from "@/lib/constants";
+import { stationTimeLabel } from "@/lib/constants";
 import {
   checksThatAre,
   dayLabel,
@@ -17,6 +17,7 @@ import {
   type VanHistory,
   type VanUse,
 } from "@/lib/lastVans";
+import { boxValue, type FormBox } from "@/lib/formBoxes";
 import { lockScroll } from "@/lib/scrollLock";
 import { useViewport } from "@/lib/viewport";
 
@@ -37,6 +38,7 @@ type Show = "all" | "problems" | "unchecked";
 export function LastVansSheet({
   nightKey,
   vans,
+  boxes,
   error,
   onRetry,
   onClose,
@@ -44,6 +46,8 @@ export function LastVansSheet({
   nightKey: string;
   /** Null while it is being read. */
   vans: VanHistory[] | null;
+  /** The boxes about the van, as the closing form has them now. */
+  boxes: readonly FormBox[];
   error: string | null;
   onRetry: () => void;
   onClose: () => void;
@@ -87,8 +91,8 @@ export function LastVansSheet({
       return words.every((word) => text.includes(word));
     });
   }, [vans, query]);
-  const problems = found.filter((van) => van.uses[0] && hadProblem(van.uses[0].entry));
-  const unchecked = found.filter((van) => van.uses[0] && leftUnchecked(van.uses[0].entry));
+  const problems = found.filter((van) => van.uses[0] && hadProblem(van.uses[0].entry, boxes));
+  const unchecked = found.filter((van) => van.uses[0] && leftUnchecked(van.uses[0].entry, boxes));
   const list = show === "problems" ? problems : show === "unchecked" ? unchecked : found;
   /** The only one it could be is opened for him. */
   const opened = list.length === 1 && query.trim() ? list[0].key : openKey;
@@ -208,6 +212,7 @@ export function LastVansSheet({
                   <VanLine
                     key={van.key}
                     van={van}
+                    boxes={boxes}
                     nightKey={nightKey}
                     open={opened === van.key}
                     onToggle={() => setOpenKey(opened === van.key ? null : van.key)}
@@ -231,11 +236,13 @@ function timeOf(entry: ClosedVan | null): string {
 
 function VanLine({
   van,
+  boxes,
   nightKey,
   open,
   onToggle,
 }: {
   van: VanHistory;
+  boxes: readonly FormBox[];
   nightKey: string;
   open: boolean;
   onToggle: () => void;
@@ -262,7 +269,7 @@ function VanLine({
               <span className="tnum block text-[13px] leading-snug text-ink-muted">
                 {[dayLabel(last.nightKey, nightKey), timeOf(last.entry)].filter(Boolean).join(" · ")}
               </span>
-              <Verdict entry={last.entry} />
+              <Verdict entry={last.entry} boxes={boxes} />
             </>
           ) : (
             <span className="block text-[14px] leading-snug text-ink-muted">
@@ -290,7 +297,7 @@ function VanLine({
           </svg>
         ) : null}
       </button>
-      {open && last ? <Details last={last} before={before} nightKey={nightKey} /> : null}
+      {open && last ? <Details last={last} boxes={boxes} before={before} nightKey={nightKey} /> : null}
     </li>
   );
 }
@@ -298,7 +305,13 @@ function VanLine({
 const PILL = "rounded-md border px-1.5 py-0.5 text-[12px] font-semibold leading-tight";
 
 /** The short answer on the row: what was wrong, and what nobody looked at. */
-function Verdict({ entry }: { entry: ClosedVan | null }) {
+function Verdict({
+  entry,
+  boxes,
+}: {
+  entry: ClosedVan | null;
+  boxes: readonly FormBox[];
+}) {
   if (!entry) {
     return (
       <span className="mt-1.5 flex">
@@ -308,9 +321,9 @@ function Verdict({ entry }: { entry: ClosedVan | null }) {
       </span>
     );
   }
-  const wrong = checksThatAre(entry, false);
-  const missed = checksThatAre(entry, null);
-  const checked = checksThatAre(entry, true).length + wrong.length > 0;
+  const wrong = checksThatAre(entry, false, boxes);
+  const missed = checksThatAre(entry, null, boxes);
+  const checked = checksThatAre(entry, true, boxes).length + wrong.length > 0;
   const written = entry.vanIssues.trim() !== "" || entry.vanOk === false;
   return (
     <span className="mt-1.5 flex flex-wrap gap-1">
@@ -329,7 +342,7 @@ function Verdict({ entry }: { entry: ClosedVan | null }) {
         <span className={`${PILL} border-line-strong bg-sunken text-ink-muted`}>
           {checked ? `Not checked: ${missed.join(", ")}` : "Nothing checked at closing"}
         </span>
-      ) : wrong.length === 0 && !written && !entry.grounded ? (
+      ) : checked && wrong.length === 0 && !written && !entry.grounded ? (
         <span className={`${PILL} border-arrived-line bg-arrived-soft text-arrived`}>
           All checked, no problems
         </span>
@@ -340,10 +353,12 @@ function Verdict({ entry }: { entry: ClosedVan | null }) {
 
 function Details({
   last,
+  boxes,
   before,
   nightKey,
 }: {
   last: VanUse;
+  boxes: readonly FormBox[];
   before: VanUse[];
   nightKey: string;
 }) {
@@ -363,14 +378,14 @@ function Details({
         <section>
           <Heading>Checked at closing</Heading>
           <dl className="mt-1.5 grid grid-cols-2 gap-x-5">
-            {VAN_CHECKS.map((check) => (
+            {boxes.map((box) => (
               <div
-                key={check.field}
+                key={box.id}
                 className="flex min-h-8 items-center justify-between gap-2 border-b border-line text-[13px]"
               >
-                <dt className="min-w-0 py-1 leading-tight text-ink">{check.label}</dt>
+                <dt className="min-w-0 py-1 leading-tight text-ink">{box.label}</dt>
                 <dd className="shrink-0">
-                  <Mark value={entry[check.field]} />
+                  <Mark value={boxValue(entry, box.id)} />
                 </dd>
               </div>
             ))}

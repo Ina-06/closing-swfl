@@ -16,7 +16,7 @@ import {
 import { EntryForm } from "@/components/dispatch/EntryForm";
 import { rosterNotEntered, waveRank } from "@/lib/waves";
 import { TimeEdits } from "@/components/dispatch/TimeEdits";
-import { useFormBoxes } from "@/lib/db/closingForm";
+import { useClosingForm } from "@/lib/db/closingForm";
 import { useEntries } from "@/lib/db/entries";
 import { useTimeEdits } from "@/lib/db/timeEdits";
 import { reopenSession } from "@/lib/db/sessions";
@@ -55,7 +55,7 @@ export function TonightBoard({
     [allEntries, session.roster],
   );
   const { edits, error: editsError } = useTimeEdits(nightKey, session);
-  const { boxes } = useFormBoxes();
+  const { form } = useClosingForm();
   const [reopening, setReopening] = useState(false);
 
   /**
@@ -225,7 +225,7 @@ export function TonightBoard({
         nightKey={nightKey}
         session={session}
         edits={edits}
-        boxes={boxes}
+        form={form}
         entries={entries}
         uid={uid}
         query={query}

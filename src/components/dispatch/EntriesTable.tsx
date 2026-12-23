@@ -10,8 +10,8 @@ import {
   RescuesStepper,
 } from "@/components/dispatch/EntryControls";
 import { removeEntry, returnsFields, updateEntry } from "@/lib/db/entries";
-import { VAN_CHECKS, stationTimeLabel } from "@/lib/constants";
-import { boxValue, type FormBox } from "@/lib/formBoxes";
+import { stationTimeLabel } from "@/lib/constants";
+import { allBoxes, boxValue, type FormLayout } from "@/lib/formBoxes";
 import { etaMinutes } from "@/lib/eta";
 import { describeReturns, parseReturns } from "@/lib/returns";
 import { openEditText } from "@/lib/timeEdits";
@@ -76,7 +76,7 @@ export function EntriesTable({
   nightKey,
   session,
   edits,
-  boxes,
+  form,
   entries,
   uid,
   query,
@@ -86,8 +86,8 @@ export function EntriesTable({
   session: Session;
   /** HR's time edits, which belong to the driver and not the row. */
   edits: readonly TimeEdit[];
-  /** The boxes under Van issues, as the settings screen has them now. */
-  boxes: readonly FormBox[];
+  /** Every box on the closing form, as the settings screen has them now. */
+  form: FormLayout;
   entries: Entry[];
   uid: string;
   /** The search over the board, shared with the still-out names above. */
@@ -181,7 +181,7 @@ export function EntriesTable({
                 nightKey={nightKey}
                 entry={entry}
                 timeEdit={openEditText(edits, entry.driverId)}
-                boxes={boxes}
+                form={form}
                 wave={waveFor(session, entry.driverId)}
                 /* Position on the sheet, not the stored seq. Removing a row and
                    re-adding the driver must not leave a hole in the numbering —
@@ -206,7 +206,7 @@ export function EntriesTable({
           the column for a gap. */}
       <p className="px-1 text-[11px] text-ink-faint">
         <span className="font-semibold uppercase tracking-[0.1em]">Yard</span>{" "}
-        {[...VAN_CHECKS, ...boxes].map((check) => check.label).join(" · ")} — a letter means the closer
+        {allBoxes(form).map((check) => check.label).join(" · ")} — a letter means the closer
         has not checked it yet.
       </p>
     </div>
@@ -227,7 +227,7 @@ function EntryRow({
   nightKey,
   entry,
   timeEdit,
-  boxes,
+  form,
   wave,
   row,
   uid,
@@ -239,7 +239,7 @@ function EntryRow({
   wave: string | null;
   /** HR's edit to his hours, or "". The text itself is in the panel above. */
   timeEdit: string;
-  boxes: readonly FormBox[];
+  form: FormLayout;
   /** 1-based position on the sheet. Always contiguous. */
   row: number;
   uid: string;
@@ -435,7 +435,7 @@ function EntryRow({
           </>
         )}
 
-        <VanReadout entry={entry} boxes={boxes} />
+        <VanReadout entry={entry} form={form} />
       </td>
 
       <td className="px-3 py-2 text-right">
@@ -499,10 +499,10 @@ function EntryRow({
  */
 function VanReadout({
   entry,
-  boxes,
+  form,
 }: {
   entry: Entry;
-  boxes: readonly FormBox[];
+  form: FormLayout;
 }) {
   /**
    * Whether the closer has actually had this driver in front of him.
@@ -516,8 +516,7 @@ function VanReadout({
   const anything =
     entry.van !== "" ||
     entry.vanIssues !== "" ||
-    VAN_CHECKS.some((check) => entry[check.field] !== null) ||
-    boxes.some((box) => boxValue(entry, box.id) !== null);
+    allBoxes(form).some((box) => boxValue(entry, box.id) !== null);
 
   if (!withKarim && !anything) return null;
 
@@ -535,7 +534,7 @@ function VanReadout({
           looked at yet shows its letter rather than a tick or a cross — the
           gap is the thing worth seeing from this side, and it disappears if
           the boxes only turn up once they have been filled in. */}
-      <CheckChips entry={entry} boxes={boxes} />
+      <CheckChips entry={entry} form={form} />
 
       {entry.vanIssues ? (
         <span

@@ -1,5 +1,4 @@
-import { VAN_CHECKS } from "@/lib/constants";
-import { boxLetters, boxValue, type FormBox } from "@/lib/formBoxes";
+import { boxLetters, boxValue, type FormLayout } from "@/lib/formBoxes";
 import type { Entry } from "@/lib/types";
 
 /**
@@ -128,36 +127,29 @@ export function CheckBar({
  * The dispatcher cannot write these — the rules see to that — so on their
  * screen this is a row of status lights, not controls someone switched off.
  * It takes the whole entry rather than a prop each, so the order can only ever
- * be the form's: the permanent checks on one line, the boxes under Van issues
- * on the next.
+ * be the form's: the boxes above Van issues first, the ones below on the next
+ * line.
  */
-export function CheckChips({
-  entry,
-  boxes,
-}: {
-  entry: Entry;
-  boxes: readonly FormBox[];
-}) {
+export function CheckChips({ entry, form }: { entry: Entry; form: FormLayout }) {
+  // Twelve to a line is what the column on a laptop has room for.
+  const rows = [form.above, form.below].flatMap((side) =>
+    Array.from({ length: Math.ceil(side.length / 12) }, (_, line) =>
+      side.slice(line * 12, line * 12 + 12),
+    ),
+  );
   return (
     <span className="flex flex-col gap-0.5">
-      <ChipRow
-        chips={VAN_CHECKS.map((check) => ({
-          key: check.field,
-          label: check.label,
-          letter: check.letter,
-          value: entry[check.field],
-        }))}
-      />
-      {boxes.length > 0 ? (
+      {rows.map((boxes) => (
         <ChipRow
+          key={boxes[0].id}
           chips={boxes.map((box) => ({
             key: box.id,
             label: box.label,
-            letter: boxLetters(box.label),
+            letter: boxLetters(box),
             value: boxValue(entry, box.id),
           }))}
         />
-      ) : null}
+      ))}
     </span>
   );
 }

@@ -1,6 +1,7 @@
 import type { DocumentData } from "firebase-admin/firestore";
 import { stationNightKey, VAN_CHECKS } from "@/lib/constants";
 import { getAdminDb } from "@/lib/firebase/admin";
+import { boxValue, readForm, vanBoxes, type FormBox } from "@/lib/formBoxes";
 import { DAYS_BACK, nightBefore } from "@/lib/lastVans";
 import { openedAndLeft } from "@/lib/openedForms";
 import { fail, requireRole } from "@/lib/server/auth";
@@ -19,7 +20,8 @@ export const dynamic = "force-dynamic";
 const text = (value: unknown) => (typeof value === "string" ? value : "");
 const check = (value: unknown) => (typeof value === "boolean" ? value : null);
 
-function vanHalf(data: DocumentData) {
+function vanHalf(data: DocumentData, boxes: readonly FormBox[]) {
+  const added = boxes.filter((box) => !VAN_CHECKS.some(({ field }) => field === box.id));
   return {
     seq: typeof data.seq === "number" ? data.seq : 0,
     driverId: text(data.driverId),
@@ -37,6 +39,13 @@ function vanHalf(data: DocumentData) {
         field,
         check(field === "mobile" ? (data.mobile ?? data.cell) : data[field]),
       ]),
+    ),
+    // A box moved up from under Van issues is read by name like the rest.
+    ...Object.fromEntries(added.map((box) => [box.id, boxValue(data, box.id)])),
+    extraChecks: Object.fromEntries(
+      added
+        .map((box) => [box.id, data.extraChecks?.[box.id]] as const)
+        .filter(([, value]) => typeof value === "boolean"),
     ),
   };
 }
@@ -60,6 +69,8 @@ export async function POST(request: Request) {
     (await db.collection(`openings/${night}/rows`).get()).docs.map((doc) => launch(doc.data()));
 
   try {
+    const form = await db.doc("settings/closingForm").get();
+    const boxes = vanBoxes(readForm(form.data()));
     const [today, nights] = await Promise.all([
       rowsOf(tonight),
       Promise.all(
@@ -76,7 +87,7 @@ export async function POST(request: Request) {
             nightKey,
             entries: entries.docs
               .filter((doc) => !openedAndLeft(doc.data() as Entry))
-              .map((doc) => vanHalf(doc.data())),
+              .map((doc) => vanHalf(doc.data(), boxes)),
             rows,
             roster: roster.map((row) => ({
               driverId: text(row?.driverId),
@@ -88,7 +99,7 @@ export async function POST(request: Request) {
       ),
     ]);
     return Response.json(
-      { nightKey: tonight, today, nights },
+      { nightKey: tonight, today, nights, boxes },
       { headers: { "Cache-Control": "no-store" } },
     );
   } catch (error) {

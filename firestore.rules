@@ -197,6 +197,7 @@ service cloud.firestore {
       //     been filed in Storage. They are written by the Admin SDK, which
       //     these rules do not apply to, and a client that could write them
       //     could point Past nights at a file that was never this night's.
+      //   - `sheetBoxes` is the checks that PDF was drawn with, for a rebuild.
       //   - `closedBy` may only ever be "manual" from a phone, or be removed
       //     (reopening a night removes it). "auto" is the 7 AM job's word, and
       //     a night that says the server closed it has to mean it.
@@ -206,7 +207,7 @@ service cloud.firestore {
       //     close that is already there stands; End Day asks the server and
       //     says "already closed" rather than showing an error.
       function serverOwnedIntact() {
-        return !changedKeys().hasAny(['archivedPdf', 'pdfVersions'])
+        return !changedKeys().hasAny(['archivedPdf', 'pdfVersions', 'sheetBoxes'])
                && (!changedKeys().hasAny(['closedBy'])
                    || request.resource.data.get('closedBy', null) in [null, 'manual'])
                && (resource.data.get('status', '') != 'closed'
@@ -398,15 +399,17 @@ service cloud.firestore {
     }
 
     // What the settings screen decides. One document so far: `closingForm`,
-    // the boxes under Van issues. Read by every screen that shows the form,
+    // the boxes above Van issues (`above`) and below it (`boxes`). Read by every screen that shows the form,
     // written only behind the settings passkey.
     match /settings/{docId} {
       allow read: if signedIn() || isSettings();
       allow create, update: if isSettings()
                             && docId == 'closingForm'
-                            && request.resource.data.keys().hasOnly(['boxes', 'updatedAt', 'updatedBy'])
+                            && request.resource.data.keys().hasOnly(['above', 'boxes', 'updatedAt', 'updatedBy'])
+                            && request.resource.data.get('above', []) is list
+                            && request.resource.data.get('above', []).size() <= 24
                             && request.resource.data.boxes is list
-                            && request.resource.data.boxes.size() <= 12;
+                            && request.resource.data.boxes.size() <= 24;
       allow delete: if false;
     }
 

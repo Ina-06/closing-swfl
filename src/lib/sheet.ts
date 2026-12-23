@@ -1,4 +1,5 @@
-import { VAN_CHECKS, stationTimeLabel, type VanCheckField } from "@/lib/constants";
+import { stationTimeLabel } from "@/lib/constants";
+import { boxValue, DEFAULT_FORM, type FormBox } from "@/lib/formBoxes";
 import { startedRows } from "@/lib/openedForms";
 import type { Entry, RosterEntry } from "@/lib/types";
 
@@ -20,10 +21,10 @@ export type SheetRow = {
   rescueSign: "plus" | "minus" | "";
   van: string;
   /**
-   * The permanent checks only, in the order the phone has them. The boxes under
-   * Van issues are seasonal and are not printed.
+   * One for each box above Van issues, in the order the phone has them. The
+   * boxes under it are not printed.
    */
-  checks: Record<VanCheckField, Mark>;
+  checks: Mark[];
   vanIssues: string;
 };
 
@@ -95,13 +96,6 @@ function timeLabel(entry: Entry, closed: boolean): string {
  */
 export const NOT_AVAILABLE = "N/A";
 
-/** Every check blank — the row exists, but nobody stood at a van for it. */
-function blankChecks(): Record<VanCheckField, Mark> {
-  const checks = {} as Record<VanCheckField, Mark>;
-  for (const check of VAN_CHECKS) checks[check.field] = "";
-  return checks;
-}
-
 /** Who the sheet is for, beyond the entries themselves. */
 export type SheetContext = {
   /** The night is closed: missing times print N/A, and nobody is left off. */
@@ -115,6 +109,8 @@ export type SheetContext = {
    * make a half-finished night look like a finished one.
    */
   roster?: RosterEntry[];
+  /** The boxes above Van issues: one column each. */
+  boxes?: readonly FormBox[];
 };
 
 /**
@@ -145,14 +141,11 @@ function rescueCell(raw: unknown): Pick<SheetRow, "rescues" | "rescueSign"> {
  */
 export function sheetRows(
   all: Entry[],
-  { closed = false, roster = [] }: SheetContext = {},
+  { closed = false, roster = [], boxes = DEFAULT_FORM.above }: SheetContext = {},
 ): SheetRow[] {
   // A form opened and left has nothing on it: his line is "(not entered)".
   const entries = startedRows(all, roster);
   const rows = entries.map((entry, index) => {
-    const checks = {} as Record<VanCheckField, Mark>;
-    for (const check of VAN_CHECKS) checks[check.field] = mark(entry[check.field]);
-
     return {
       // Position, not the stored seq — the same numbering the dispatcher's
       // table shows, so a row removed mid-night leaves no hole on the sheet.
@@ -175,7 +168,7 @@ export function sheetRows(
         : typeof entry.van === "string"
           ? entry.van.trim()
           : "",
-      checks,
+      checks: boxes.map((box) => mark(boxValue(entry, box.id))),
       vanIssues: printable(
         typeof entry.vanIssues === "string" ? entry.vanIssues : "",
       ),
@@ -197,7 +190,7 @@ export function sheetRows(
       rescues: "",
       rescueSign: "",
       van: driver.isTrainer ? "TRN" : "",
-      checks: blankChecks(),
+      checks: boxes.map(() => ""),
       vanIssues: "",
     });
   }

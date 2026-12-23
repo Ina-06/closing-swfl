@@ -162,11 +162,13 @@ export async function archiveSheet(
     if (!needsArchive(fresh)) return false;
     if (!sameStamp(fresh?.closedAt ?? null, closedAt)) return false;
 
-    // Only these two fields. updatedAt and updatedBy belong to whoever last
+    // Only these fields. updatedAt and updatedBy belong to whoever last
     // changed the night, and filing a copy of it is not a change to it.
     transaction.update(sessionRef, {
       archivedPdf: record,
       pdfVersions: FieldValue.arrayUnion(record),
+      // What a rebuild draws this night with, whatever the form becomes.
+      sheetBoxes: sheet.boxes,
     });
     return true;
   });

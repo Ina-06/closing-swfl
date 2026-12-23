@@ -1,18 +1,44 @@
 "use client";
 
 import {
+  Fragment,
+  useEffect,
   useLayoutEffect,
   useRef,
   useState,
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import { boxSpan } from "@/components/ui/boxSpan";
-import { MAX_BOXES, type BoxWidth, type FormBox } from "@/lib/formBoxes";
+import { MAX_BOXES, type BoxWidth, type FormBox, type FormLayout } from "@/lib/formBoxes";
 
 /** The gap-2 between boxes, needed to turn a finger's distance into columns. */
 const GAP = 8;
 /** A finger that moved less than this tapped. */
 const SLOP = 6;
+/** A finger has to rest this long to lift a box. Any sooner is a scroll. */
+const HOLD_MS = 180;
+/** Carried this close to the top or bottom of the screen, the page follows. */
+const EDGE = 96;
+
+/**
+ * Van issues, standing in the grid with the boxes so they can be carried over
+ * it. It is never lifted, sized, renamed or taken off, and never saved.
+ */
+const ANCHOR: FormBox = { id: "vanIssues", label: "Van issues", width: 3, tall: false };
+
+/** Both sides end to end, which is how they are arranged. */
+export function flatten(form: FormLayout): FormBox[] {
+  return [...form.above, ANCHOR, ...form.below];
+}
+
+export function unflatten(flat: readonly FormBox[]): FormLayout {
+  const at = flat.findIndex((box) => box.id === ANCHOR.id);
+  return { above: flat.slice(0, at), below: flat.slice(at + 1) };
+}
+
+export function isAnchor(box: FormBox): boolean {
+  return box.id === ANCHOR.id;
+}
 
 type Gesture = {
   kind: "move" | "resize";
@@ -25,6 +51,11 @@ type Gesture = {
   gripY: number;
   width: number;
   height: number;
+  /** The finger's last place, for when the page moves and it does not. */
+  x: number;
+  y: number;
+  /** A finger still resting on the box, not yet allowed to lift it. */
+  waiting: number | null;
   /** Passed the slop: it is a drag now, not a tap. */
   live: boolean;
   /** The box last swapped with, ignored until the finger has left it. */
@@ -32,11 +63,14 @@ type Gesture = {
 };
 
 /**
- * The grid of editable boxes, arranged by hand.
+ * The whole form, arranged by hand, with Van issues where it always is.
  *
  * The dragged box stays in the grid as a gap that moves, and a copy follows the
  * finger. The gestures are held by the grid and not by the box, because the
  * boxes trade places in the page while the finger is still down.
+ *
+ * The boxes fill the screen on a phone, so a swipe over them has to scroll. A
+ * finger lifts one by resting on it first; a mouse just drags.
  */
 export function BoxCanvas({
   boxes,
@@ -47,13 +81,14 @@ export function BoxCanvas({
   onRemove,
   onAdd,
 }: {
+  /** From `flatten`: both sides, with Van issues between them. */
   boxes: readonly FormBox[];
   editing: boolean;
   selectedId: string | null;
   onSelect: (id: string) => void;
   onChange: (next: FormBox[]) => void;
   onRemove: (id: string) => void;
-  onAdd: () => void;
+  onAdd: (side: "above" | "below") => void;
 }) {
   const grid = useRef<HTMLUListElement>(null);
   const items = useRef(new Map<string, HTMLLIElement>());
@@ -66,6 +101,35 @@ export function BoxCanvas({
     height: number;
   } | null>(null);
   const [resizing, setResizing] = useState<string | null>(null);
+
+  /** The latest of each, for the listeners and the scrolling below. */
+  const now = useRef({ boxes, onChange });
+  useLayoutEffect(() => {
+    now.current = { boxes, onChange };
+  });
+
+  // Trading places can slide another box under a finger that never moved.
+  // That one keeps its place until the finger leaves it and comes back.
+  useLayoutEffect(() => {
+    const held = gesture.current;
+    if (held?.live && held.kind === "move") held.over = beneath(held);
+  }, [boxes]);
+
+  // Once a box is lifted the finger moves it and not the page. Only a listener
+  // allowed to say no can stop the scroll, and React's are not.
+  useEffect(() => {
+    const list = grid.current;
+    if (!list) return;
+    const hold = (event: TouchEvent) => {
+      if (gesture.current?.live && event.cancelable) event.preventDefault();
+    };
+    list.addEventListener("touchmove", hold, { passive: false });
+    return () => {
+      list.removeEventListener("touchmove", hold);
+      if (gesture.current?.waiting) window.clearTimeout(gesture.current.waiting);
+      gesture.current = null;
+    };
+  }, []);
 
   /** Boxes slide to where they now belong instead of appearing there. */
   const places = useRef(new Map<string, { left: number; top: number }>());
@@ -97,7 +161,7 @@ export function BoxCanvas({
     const node = items.current.get(id);
     if (!node) return;
     const rect = node.getBoundingClientRect();
-    gesture.current = {
+    const held: Gesture = {
       kind,
       id,
       pointerId: event.pointerId,
@@ -107,24 +171,73 @@ export function BoxCanvas({
       gripY: event.clientY - rect.top,
       width: node.offsetWidth,
       height: node.offsetHeight,
+      x: event.clientX,
+      y: event.clientY,
+      waiting: null,
       live: false,
       over: null,
     };
+    gesture.current = held;
+    if (kind === "move" && event.pointerType === "touch") {
+      held.waiting = window.setTimeout(() => {
+        held.waiting = null;
+        if (gesture.current === held) lift(held);
+      }, HOLD_MS);
+    }
+  }
+
+  /** From here the grid gets every move, wherever the finger goes. */
+  function lift(held: Gesture) {
+    held.live = true;
+    try {
+      grid.current?.setPointerCapture(held.pointerId);
+    } catch {
+      // The finger left in the same instant: the end of it is on its way.
+    }
+    if (held.kind === "resize") {
+      setResizing(held.id);
+      return;
+    }
+    carry(held);
+    requestAnimationFrame(() => follow(held));
+  }
+
+  /** Scrolls the page under a box held at the top or bottom of the screen. */
+  function follow(held: Gesture) {
+    if (gesture.current !== held) return;
+    // Only once it is carried that way: a box picked up near the edge stays put.
+    const low = window.innerHeight - EDGE;
+    const past =
+      held.y < EDGE && held.y < held.startY - SLOP
+        ? held.y - EDGE
+        : held.y > low && held.y > held.startY + SLOP
+          ? held.y - low
+          : 0;
+    if (past !== 0) {
+      const before = window.scrollY;
+      window.scrollBy(0, Math.max(-12, Math.min(12, past / 5)));
+      if (window.scrollY !== before) settle(held);
+    }
+    requestAnimationFrame(() => follow(held));
   }
 
   function move(event: ReactPointerEvent<HTMLUListElement>) {
     const held = gesture.current;
     const list = grid.current;
     if (!held || !list || event.pointerId !== held.pointerId) return;
-    const dx = event.clientX - held.startX;
-    const dy = event.clientY - held.startY;
+    held.x = event.clientX;
+    held.y = event.clientY;
+    const dx = held.x - held.startX;
+    const dy = held.y - held.startY;
     if (!held.live) {
       if (Math.hypot(dx, dy) < SLOP) return;
-      held.live = true;
-      // From here the grid gets every move, wherever the finger goes, and the
-      // box underneath never hears a click.
-      list.setPointerCapture(event.pointerId);
-      if (held.kind === "resize") setResizing(held.id);
+      if (held.waiting !== null) {
+        // Moved before it was lifted: he is scrolling past.
+        window.clearTimeout(held.waiting);
+        gesture.current = null;
+        return;
+      }
+      lift(held);
     }
 
     if (held.kind === "resize") {
@@ -143,19 +256,29 @@ export function BoxCanvas({
       return;
     }
 
+    carry(held);
+    settle(held);
+  }
+
+  /** The lifted copy, under the finger. */
+  function carry(held: Gesture) {
     setLifted({
       id: held.id,
-      left: event.clientX - held.gripX,
-      top: event.clientY - held.gripY,
+      left: held.x - held.gripX,
+      top: held.y - held.gripY,
       width: held.width,
       height: held.height,
     });
+  }
 
+  /** The box under the finger, or null for none and for the one it holds. */
+  function beneath(held: Gesture): string | null {
+    const list = grid.current;
+    if (!list) return null;
     // Where the boxes are laid out, not where they are mid-slide.
     const frame = list.getBoundingClientRect();
-    const x = event.clientX - frame.left;
-    const y = event.clientY - frame.top;
-    let under: string | null = null;
+    const x = held.x - frame.left;
+    const y = held.y - frame.top;
     for (const [id, node] of items.current) {
       if (
         x >= node.offsetLeft &&
@@ -163,27 +286,31 @@ export function BoxCanvas({
         y >= node.offsetTop &&
         y <= node.offsetTop + node.offsetHeight
       ) {
-        under = id;
-        break;
+        return id === held.id ? null : id;
       }
     }
-    if (under === null || under === held.id) {
-      held.over = null;
-      return;
-    }
+    return null;
+  }
+
+  /** Gives the box the place of whatever the finger is over. */
+  function settle(held: Gesture) {
+    const under = beneath(held);
     if (under === held.over) return;
     held.over = under;
-    const from = boxes.findIndex((box) => box.id === held.id);
-    const to = boxes.findIndex((box) => box.id === under);
+    if (under === null) return;
+    const current = now.current.boxes;
+    const from = current.findIndex((box) => box.id === held.id);
+    const to = current.findIndex((box) => box.id === under);
     if (from < 0 || to < 0) return;
-    const next = [...boxes];
+    const next = [...current];
     next.splice(to, 0, ...next.splice(from, 1));
-    onChange(next);
+    now.current.onChange(next);
   }
 
   function end(event: ReactPointerEvent<HTMLUListElement>) {
     const held = gesture.current;
     if (held?.pointerId !== event.pointerId) return;
+    if (held.waiting !== null) window.clearTimeout(held.waiting);
     // A tap, answered here and not only by the click: the browser drops the
     // click of a tap that follows close behind a drag.
     if (event.type === "pointerup" && held.kind === "move" && !held.live) {
@@ -194,19 +321,46 @@ export function BoxCanvas({
     setResizing(null);
   }
 
+  // The bar is in the list but is not one of the boxes.
+  const adding = editing && boxes.length - 1 < MAX_BOXES;
   const liftedBox = lifted ? boxes.find((box) => box.id === lifted.id) : null;
 
   return (
     <>
       <ul
         ref={grid}
-        aria-label="Your boxes"
+        aria-label="Boxes on the closing form"
         onPointerMove={move}
         onPointerUp={end}
         onPointerCancel={end}
-        className="relative grid select-none auto-rows-[minmax(74px,1fr)] grid-cols-3 gap-2"
+        className="relative grid select-none [-webkit-touch-callout:none] auto-rows-[minmax(74px,1fr)] grid-cols-3 gap-2"
       >
         {boxes.map((box, index) => {
+          if (isAnchor(box)) {
+            return (
+              <Fragment key={box.id}>
+                {adding ? <AddTile label="Add a box above" onAdd={() => onAdd("above")} /> : null}
+                <li
+                  ref={(node) => {
+                    if (node) items.current.set(box.id, node);
+                    else items.current.delete(box.id);
+                  }}
+                  data-anchor
+                  className="col-span-3 flex items-center border-y border-dashed border-line-strong py-2.5"
+                >
+                  <span className="flex min-h-13 w-full items-center gap-2 rounded-xl border border-line bg-sunken px-4 text-[15px] font-bold uppercase tracking-[0.06em] text-ink-muted">
+                    Van issues
+                    {editing ? (
+                      <span className="ml-auto flex items-center gap-1.5 text-[12px] font-semibold normal-case tracking-normal">
+                        <Lock />
+                        Stays here
+                      </span>
+                    ) : null}
+                  </span>
+                </li>
+              </Fragment>
+            );
+          }
           const name = box.label.trim() || "New box";
           const picked = selectedId === box.id;
           return (
@@ -232,7 +386,7 @@ export function BoxCanvas({
                     aria-pressed={picked}
                     onPointerDown={(event) => begin(event, box.id, "move")}
                     onClick={() => onSelect(box.id)}
-                    className={`h-full w-full cursor-grab touch-none rounded-xl border bg-surface active:cursor-grabbing ${
+                    className={`h-full w-full cursor-grab touch-pan-y rounded-xl border bg-surface active:cursor-grabbing ${
                       picked
                         ? "border-brand outline-2 outline-brand"
                         : "border-line-strong"
@@ -273,25 +427,8 @@ export function BoxCanvas({
           );
         })}
 
-        {editing && boxes.length < MAX_BOXES ? (
-          <li className="col-span-1">
-            <button
-              type="button"
-              onClick={onAdd}
-              className="flex h-full min-h-[74px] w-full flex-col items-center justify-center gap-0.5 rounded-xl border border-dashed border-brand bg-brand-soft text-brand transition-colors active:brightness-[0.97]"
-            >
-              <span aria-hidden="true" className="text-[24px] font-semibold leading-none">+</span>
-              <span className="text-[13px] font-bold">Add box</span>
-            </button>
-          </li>
-        ) : null}
+        {adding ? <AddTile label="Add a box below" onAdd={() => onAdd("below")} /> : null}
       </ul>
-
-      {boxes.length === 0 && !editing ? (
-        <p className="py-3 text-center text-[14px] text-ink-muted">
-          No boxes. Tap Edit boxes to add one.
-        </p>
-      ) : null}
 
       {lifted && liftedBox ? (
         <div
@@ -308,6 +445,40 @@ export function BoxCanvas({
         </div>
       ) : null}
     </>
+  );
+}
+
+function AddTile({ label, onAdd }: { label: string; onAdd: () => void }) {
+  return (
+    <li className="col-span-1">
+      <button
+        type="button"
+        onClick={onAdd}
+        aria-label={label}
+        className="flex h-full min-h-[74px] w-full flex-col items-center justify-center gap-0.5 rounded-xl border border-dashed border-brand bg-brand-soft text-brand transition-colors active:brightness-[0.97]"
+      >
+        <span aria-hidden="true" className="text-[24px] font-semibold leading-none">+</span>
+        <span className="text-[13px] font-bold">Add box</span>
+      </button>
+    </li>
+  );
+}
+
+function Lock() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="size-3.5"
+      aria-hidden="true"
+    >
+      <rect x="5" y="11" width="14" height="9" rx="2" />
+      <path d="M8 11V8a4 4 0 018 0v3" />
+    </svg>
   );
 }
 
