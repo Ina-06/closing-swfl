@@ -20,6 +20,7 @@ import { removeVanQr, uploadVanQr } from "@/lib/db/vanQr";
 import { removeAllRegistrations } from "@/lib/db/vanRegistration";
 import { RegIcon, RegistrationModal } from "@/components/repairs/VanRegistration";
 import { BulkRegButton } from "@/components/repairs/BulkRegistration";
+import { ImportVansButton } from "@/components/repairs/ImportVans";
 import { EXPIRING_DAYS, activeRegistration } from "@/lib/regDocs";
 import { shrinkForUpload } from "@/lib/qrImage";
 import {
@@ -282,11 +283,12 @@ export function VansDatabase({
     <section aria-label="Vans database" className={`space-y-4 ${WIDE}`}>
       {canManage ? (
         <div className="rounded-xl border border-line bg-surface p-3">
-          <div className="mb-2.5 flex items-center justify-between gap-3">
+          <div className="mb-2.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
             <h2 className="text-[11px] font-semibold uppercase tracking-[0.1em] text-ink-faint">
               Add a van
             </h2>
-            <div className="flex flex-wrap justify-end gap-2">
+            <div className="flex flex-wrap gap-2 sm:justify-end">
+              {vans.length > 0 ? <ImportVansButton vans={vans} uid={uid} /> : null}
               <BulkRegButton vans={inService} onError={onError} />
               <BulkQrButton vans={inService} onError={onError} />
             </div>

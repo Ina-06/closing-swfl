@@ -8,6 +8,7 @@ import {
   doc,
   serverTimestamp,
   updateDoc,
+  writeBatch,
 } from "firebase/firestore";
 import { listen } from "@/lib/db/listen";
 import type { DocumentData } from "firebase/firestore";
@@ -15,6 +16,7 @@ import { getDb } from "@/lib/firebase/client";
 import { vanKey, vanNumber } from "@/lib/vans";
 import { isRegistrationDate } from "@/lib/registration";
 import { VAN_SPEC_MAX, vanSpecs, type VanSpecKey } from "@/lib/vanSpecs";
+import type { ImportKey } from "@/lib/vanImport";
 import type { RegistrationDoc, VanRecord } from "@/lib/types";
 
 /**
@@ -278,6 +280,25 @@ export async function setVanNote(id: string, note: string, updatedBy: string) {
     updatedAt: serverTimestamp(),
     updatedBy,
   });
+}
+
+/** One van's changes from Import from Excel: only the details named. */
+export type VanImportChange = { id: string; values: Partial<Record<ImportKey, string>> };
+
+/**
+ * Import from Excel, written. Only the details given are touched, so nothing
+ * else on a van can change with them. In one batch, so it all saves or none of
+ * it does; a station has nowhere near the 500 vans a batch can hold, and past
+ * that it goes in several.
+ */
+export async function importVanDetails(changes: readonly VanImportChange[], updatedBy: string) {
+  for (let at = 0; at < changes.length; at += 500) {
+    const batch = writeBatch(getDb());
+    for (const { id, values } of changes.slice(at, at + 500)) {
+      batch.update(doc(vansCollection(), id), { ...values, updatedAt: serverTimestamp(), updatedBy });
+    }
+    await batch.commit();
+  }
 }
 
 export async function removeVan(id: string) {
