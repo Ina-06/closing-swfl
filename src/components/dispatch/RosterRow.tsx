@@ -16,6 +16,8 @@ export type RosterDraft = {
   wave: string | null;
   /** What the opener's list said last time it was pulled — see RosterEntry. */
   openerWave: string | null;
+  openerVan: string | null;
+  openerRoute: string | null;
   /** The van the opener launched him in. For reference; see RosterEntry.van. */
   van: string;
   /** His route off the opening or the paste, or "". */

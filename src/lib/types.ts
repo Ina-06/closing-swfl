@@ -71,6 +71,15 @@ export type RosterEntry = {
    */
   openerWave: string | null;
   /**
+   * The van and route the opener's list had for him the last time it was
+   * pulled, for the same reason: while `van` still says the same as
+   * `openerVan` nobody here has touched it, so a pull after a swap may move
+   * it. Null when no pull has said — rosters saved before this existed, and
+   * names pasted by hand.
+   */
+  openerVan: string | null;
+  openerRoute: string | null;
+  /**
    * The opener's sheet had "❌ Post DVIC" against him: he did not complete it
    * the night before, so the closer is told to remind him tonight.
    */
@@ -98,6 +107,12 @@ export type OpenerRow = {
   notes: string[];
   /** The laptop's heads-up, shown above the name with ⚠️ — "" when there is none. */
   alert: string;
+  /**
+   * What a BUD is doing instead of a route — "Shuttle vans", "Help with
+   * launch" — or "". Shown only while the wave is BUD, and goes with the spot
+   * rather than the person when two drivers are swapped.
+   */
+  task: string;
   launched: boolean;
   launchedAt: Timestamp | null;
   /**
@@ -112,23 +127,16 @@ export type OpenerRow = {
   updatedBy: string;
 };
 
-/** One wave's line in the cycle times: how many routes, and when it starts. */
+/** When one wave starts. How many are on it is counted off the list. */
 export type WaveTime = {
   wave: string;
-  /** "18" — kept as typed, digits only. */
-  routes: string;
   /** "5:55" — kept as typed. */
   time: string;
 };
 
-/** The note at the top of the opener's list: cycle times and spare vans. */
+/** The note at the top of the opener's list: start times and spare vans. */
 export type Opening = {
-  /**
-   * The free-text line from before the form. Still shown when a night has
-   * one and no waves, and cleared the first time the form is saved.
-   */
-  cycleTimes: string;
-  /** Only the waves filled in, in launch order. */
+  /** Only the waves with a start time, in launch order. */
   waveTimes: WaveTime[];
   /** The old free-text spare vans line. No longer shown — see extraVansAdded. */
   extraVans: string;

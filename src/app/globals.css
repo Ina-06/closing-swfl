@@ -67,6 +67,12 @@
   --color-res-soft: #fdeaf3;
   --color-res-line: #f7c6dd;
 
+  /* A BUD's task: the yellow of a sticky note, brighter than the amber
+     warnings so a job to do never reads as a fault. Ink clears 7:1. */
+  --color-task: #4a3b00;
+  --color-task-soft: #fff2a8;
+  --color-task-line: #e5c93d;
+
   /* Waves — when a driver launches. C0 white, W0 green, W1 pink, W2 orange:
      the colours the station already calls them by. Each ink clears 4.5:1 on
      its own face; C0's edge is what keeps a white bubble visible on white. */

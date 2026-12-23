@@ -129,7 +129,30 @@ export type OpenerLine = {
    * "⏰DVIC 53 sec", "🚨 Safety".
    */
   notes?: string[];
+  /** A BUD's task, when he is added by hand. The sheet never has one. */
+  task?: string;
 };
+
+/** One wave running today, and how many drivers are on it. */
+export type WaveCount = { wave: string; drivers: number };
+
+/**
+ * The waves running today, off the list itself, in launch order.
+ *
+ * Everyone on the wave counts, launched or not: it is the size of the wave,
+ * not how many are left. TRN, RES and BUD are not waves, and a wave nobody is
+ * on is not there at all.
+ */
+export function waveCounts(rows: readonly { wave: string | null }[]): WaveCount[] {
+  const counts = new Map<string, number>();
+  for (const { wave } of rows) {
+    if (!wave || isTagWave(wave)) continue;
+    counts.set(wave, (counts.get(wave) ?? 0) + 1);
+  }
+  return [...counts]
+    .map(([wave, drivers]) => ({ wave, drivers }))
+    .sort((a, b) => waveRank(a.wave) - waveRank(b.wave));
+}
 
 /**
  * A wave cell with a word in front of the wave — "trainee W1🔴". The wave is

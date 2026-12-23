@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { OpenerAlertSheet } from "@/components/opener/OpenerAlertSheet";
 import { OpenerRowSheet, type OpenerRowDraft } from "@/components/opener/OpenerRowSheet";
+import { SwapSheet, type SwapWith } from "@/components/opener/SwapSheet";
 import { VanSelect } from "@/components/opener/VanSelect";
 import { WavePicker } from "@/components/ui/WavePicker";
 import { Button } from "@/components/ui/Button";
@@ -19,6 +20,8 @@ import {
   saveOpening,
   setLaunched,
   setOpenerAlert,
+  setOpenerTask,
+  swapOpenerRows,
   useOpenerRows,
   useOpening,
 } from "@/lib/db/openings";
@@ -33,10 +36,12 @@ import { stationTimeLabel } from "@/lib/constants";
 import { nameKey } from "@/lib/names";
 import { vanKey } from "@/lib/vans";
 import {
+  BUD_WAVE,
   compareVans,
   normalizeWave,
   parseOpenerPaste,
   TRAINER_WAVE,
+  waveCounts,
   waveRank,
   type OpenerLine,
 } from "@/lib/waves";
@@ -60,12 +65,14 @@ const SORTS: { key: SortKey; label: string }[] = [
   { key: "van", label: "Van" },
 ];
 
+const NO_SIGNAL = "No signal, so nothing was swapped. Try again in a moment.";
+
 /** Long enough to see the tick land, short enough not to read as stuck. */
 const LINGER_MS = 1200;
 
 /**
  * A laptop: a mouse and a screen wide enough to paste on. Building the list —
- * the paste box, cycle times and extra vans, notes — happens only here. The
+ * the paste box, start times and extra vans, notes — happens only here. The
  * phone or pad in the opener's hand gets just the list to work through.
  */
 const LAPTOP = "(any-pointer: fine) and (min-width: 768px)";
@@ -91,10 +98,15 @@ const COMPARE: Record<SortKey, (a: OpenerRow, b: OpenerRow) => number> = {
   van: (a, b) => compareVans(a.van, b.van) || byName(a, b),
 };
 
+/** His task, while he is a BUD. Kept on the row but not shown otherwise. */
+function taskOf(row: OpenerRow): string {
+  return row.wave === BUD_WAVE ? row.task : "";
+}
+
 /** Every word somewhere on the row: "w1", "rt.84", "84", "jennifer", "cx61". */
 function matches(row: OpenerRow, words: string[]) {
   if (words.length === 0) return true;
-  const haystack = `${row.wave ?? ""} ${row.fullName} ${row.van} ${row.route} ${row.notes.join(" ")} ${row.alert}`.toLowerCase();
+  const haystack = `${row.wave ?? ""} ${row.fullName} ${row.van} ${row.route} ${row.notes.join(" ")} ${row.alert} ${taskOf(row)}`.toLowerCase();
   return words.every((word) => haystack.includes(word));
 }
 
@@ -147,6 +159,7 @@ export function OpenerBoard({
   const [sumOpen, setSumOpen] = useState(false);
   const [editing, setEditing] = useState<OpenerRow | "new" | null>(null);
   const [noting, setNoting] = useState(false);
+  const [swapping, setSwapping] = useState(false);
   /** Clear list pressed, waiting on Are you sure. */
   const [clearing, setClearing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -218,7 +231,7 @@ export function OpenerBoard({
       if (target === "new") {
         const added = await addOpenerRows(
           nightKey,
-          [{ wave: draft.wave, name: draft.fullName, van: draft.van, route: draft.route }],
+          [{ wave: draft.wave, name: draft.fullName, van: draft.van, route: draft.route, task: draft.task }],
           rows,
           uid,
         );
@@ -236,6 +249,18 @@ export function OpenerBoard({
     } catch (err) {
       fail(err, "Could not save that driver.");
     }
+  }
+
+  async function swap(first: OpenerRow, second: SwapWith) {
+    setError(null);
+    if (!navigator.onLine) throw new Error(NO_SIGNAL);
+    try {
+      await swapOpenerRows(nightKey, first, second, uid);
+    } catch (err) {
+      const code = (err as { code?: unknown } | null)?.code;
+      throw code === "unavailable" ? new Error(NO_SIGNAL) : err;
+    }
+    setSwapping(false);
   }
 
   function remove(row: OpenerRow) {
@@ -316,7 +341,6 @@ export function OpenerBoard({
 
       <OpeningNote
         key={nightKey}
-        cycleTimes={opening?.cycleTimes ?? ""}
         waveTimes={opening?.waveTimes ?? []}
         added={opening?.extraVansAdded ?? []}
         removed={opening?.extraVansRemoved ?? []}
@@ -395,17 +419,38 @@ export function OpenerBoard({
 
         <div className="flex items-center gap-2">
         <div className="flex min-w-0 flex-1 items-center gap-1.5">
-          <span className="mr-1 text-[11px] font-semibold uppercase tracking-[0.1em] text-ink-faint">
+          <span className="mr-1 text-[11px] font-semibold uppercase tracking-[0.1em] text-ink-faint max-sm:sr-only">
             Sort
           </span>
           <Segmented ariaLabel="Sort by" tone="ink" size="sm" value={sort} onChange={setSort} options={SORTS} />
         </div>
+          {rows.length > 0 ? (
+            <button
+              type="button"
+              onClick={() => setSwapping(true)}
+              className="flex min-h-10 shrink-0 items-center gap-1.5 rounded-full border border-line-strong bg-surface px-3.5 text-[13px] font-bold text-ink transition-colors hover:border-ink-faint active:bg-sunken sm:min-h-9"
+            >
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.25"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                className="size-3.5"
+                aria-hidden="true"
+              >
+                <path d="M4 8h15M15 4l4 4-4 4M20 16H5M9 12l-4 4 4 4" />
+              </svg>
+              Swap
+            </button>
+          ) : null}
           <button
             type="button"
             onClick={() => setSumOpen(!sumOpen)}
             aria-expanded={sumOpen}
             aria-controls="sum-panel"
-            className={`flex min-h-9 shrink-0 items-center gap-1 rounded-full border px-3.5 text-[13px] font-bold tracking-wide transition-colors ${
+            className={`flex min-h-10 shrink-0 items-center gap-1 rounded-full sm:min-h-9 border px-3.5 text-[13px] font-bold tracking-wide transition-colors ${
               sumOpen
                 ? "border-brand bg-brand text-ink-inverse"
                 : "border-brand-line bg-brand-soft text-brand hover:brightness-[0.97]"
@@ -454,6 +499,12 @@ export function OpenerBoard({
                     owners={vanOwners(rows, row.id)}
                     onTick={() => tick(row, true)}
                     onChange={(change) => saveRow(row, change)}
+                    onTask={(task) => {
+                      setError(null);
+                      setOpenerTask(nightKey, row.id, task, uid).catch((err) =>
+                        fail(err, "Could not save that task."),
+                      );
+                    }}
                     onDelete={() => remove(row)}
                   />
                 ) : (
@@ -546,6 +597,10 @@ export function OpenerBoard({
           The list stays here until 4 AM.
         </p>
       </div>
+
+      {swapping ? (
+        <SwapSheet rows={rows} onSwap={swap} onClose={() => setSwapping(false)} />
+      ) : null}
 
       {noting ? (
         <OpenerAlertSheet
@@ -644,6 +699,7 @@ function OpenerItem({
           >
             {row.fullName}
           </span>
+          {row.wave === BUD_WAVE ? <TaskBubble task={row.task} /> : null}
           <Notes notes={row.notes} />
           {vanNote && row.wave !== TRAINER_WAVE ? (
             <span
@@ -683,6 +739,7 @@ function OpenerEditItem({
   owners,
   onTick,
   onChange,
+  onTask,
   onDelete,
 }: {
   row: OpenerRow;
@@ -691,6 +748,7 @@ function OpenerEditItem({
   owners: VanOwners;
   onTick: () => void;
   onChange: (change: Partial<OpenerRowDraft>) => void;
+  onTask: (task: string) => void;
   onDelete: () => void;
 }) {
   const [naming, setNaming] = useState(false);
@@ -749,6 +807,9 @@ function OpenerEditItem({
             {row.fullName}
           </button>
         )}
+        {row.wave === BUD_WAVE ? (
+          <TaskBox key={row.task} task={row.task} driver={row.fullName} onDone={onTask} />
+        ) : null}
         <Notes notes={row.notes} />
       </span>
       <span className="flex shrink-0 items-center gap-2 pr-1">
@@ -821,6 +882,75 @@ function RouteBox({
       spellCheck={false}
       className="tnum min-h-9 w-[4.75rem] rounded-md border border-brand-line bg-brand-soft px-2 font-mono text-[13px] font-semibold text-brand outline-none transition-colors placeholder:font-sans placeholder:font-medium placeholder:text-brand/45 hover:border-brand focus:border-brand focus:bg-surface"
     />
+  );
+}
+
+/**
+ * A BUD's task on the laptop, typed right under his name. Saves like the CX
+ * box: Enter or click away, Esc puts it back. Grows with a long one.
+ */
+function TaskBox({
+  task,
+  driver,
+  onDone,
+}: {
+  task: string;
+  driver: string;
+  onDone: (task: string) => void;
+}) {
+  const [draft, setDraft] = useState(task);
+  const cancelled = useRef(false);
+  return (
+    <textarea
+      value={draft}
+      rows={1}
+      maxLength={140}
+      onChange={(event) => setDraft(event.target.value)}
+      onFocus={() => {
+        cancelled.current = false;
+      }}
+      onBlur={() => {
+        if (cancelled.current) {
+          setDraft(task);
+          return;
+        }
+        const next = draft.replace(/\s+/g, " ").trim();
+        if (next !== task) onDone(next);
+        else setDraft(task);
+      }}
+      onKeyDown={(event) => {
+        if (event.key === "Enter") {
+          event.preventDefault();
+          event.currentTarget.blur();
+        }
+        if (event.key === "Escape") {
+          cancelled.current = true;
+          event.currentTarget.blur();
+        }
+      }}
+      aria-label={`Task for ${driver}`}
+      placeholder="What is this BUD doing?"
+      autoComplete="off"
+      className="field-sizing-content mt-1 block w-full max-w-md resize-none rounded-lg border border-task-line bg-task-soft px-2.5 py-1.5 text-[14px] font-semibold leading-snug text-task outline-none transition-colors placeholder:font-medium placeholder:text-task/60 hover:border-task/60 focus:border-task"
+    />
+  );
+}
+
+/** A BUD's task, read-only: the phone's row and the launched list. */
+function TaskBubble({ task, muted = false }: { task: string; muted?: boolean }) {
+  return (
+    <span
+      className={`mt-1 block w-fit max-w-full break-words rounded-lg border px-2 py-1 text-[13px] leading-snug ${
+        muted
+          ? "border-line font-medium text-ink-muted"
+          : task
+            ? "border-task-line bg-task-soft font-semibold text-task"
+            : "border-dashed border-task-line bg-task-soft/40 font-medium text-task/80"
+      }`}
+    >
+      {task ? <span className="sr-only">Task: </span> : null}
+      {task || "No task yet"}
+    </span>
   );
 }
 
@@ -956,6 +1086,7 @@ function LaunchedItem({
               {stationTimeLabel(row.launchedAt.toDate())}
             </span>
           ) : null}
+          {taskOf(row) ? <TaskBubble task={row.task} muted /> : null}
           <Notes notes={row.notes} muted />
         </span>
         <VanTags
@@ -1095,32 +1226,20 @@ function TickIcon() {
   );
 }
 
-/** The waves the cycle-times form has a box for, in launch order. */
-const FORM_WAVES = ["C0", "W0", "W1", "W2", "W3"] as const;
-
-/** One draft per form wave, filled from what is saved. */
-function draftWaves(saved: WaveTime[]): WaveTime[] {
-  return FORM_WAVES.map(
-    (wave) =>
-      saved.find((line) => line.wave === wave) ?? { wave, routes: "", time: "" },
-  );
-}
-
 /**
- * Cycle times and spare vans — the line everybody needs before the first van
+ * The waves and spare vans — the line everybody needs before the first van
  * rolls. Read-only on the list with an Edit beside it, so a thumb on the
  * phone cannot change it by accident.
  *
- * The cycle times are a form: a routes box and a start box per wave. A wave
- * left empty is not running today and never shows. On the list each wave is
- * its own line — the bubble, the routes in brackets, @ the start.
+ * The waves are not typed either. There is a card for each wave somebody on
+ * the list is on, with how many — see waveCounts — and a wave with nobody on
+ * it is not there. Only when it starts is typed, in Edit.
  *
  * The extra vans are not typed. Once names are on the list they are every Yes
  * van nobody has, kept up to date as vans are handed out (see extraVans). The
  * opener can still take one off or put one on by hand in Edit.
  */
 function OpeningNote({
-  cycleTimes,
   waveTimes,
   added,
   removed,
@@ -1130,8 +1249,6 @@ function OpeningNote({
   editable,
   onSave,
 }: {
-  /** The old free-text line, for a night saved before the form. */
-  cycleTimes: string;
   waveTimes: WaveTime[];
   /** The opener's own changes to the worked-out extra vans. */
   added: string[];
@@ -1141,32 +1258,29 @@ function OpeningNote({
   /** The saved list — only names already added count, never the paste box. */
   rows: readonly OpenerRow[];
   ready: boolean;
-  /** Laptop only. Elsewhere it shows when filled in and is gone when not. */
+  /** Laptop only: the phone just shows it. */
   editable: boolean;
   onSave: (next: {
-    cycleTimes: string;
     waveTimes: WaveTime[];
     extraVansAdded: string[];
     extraVansRemoved: string[];
   }) => void;
 }) {
   const [editing, setEditing] = useState(false);
-  const [draftWaveTimes, setDraftWaveTimes] = useState<WaveTime[]>([]);
+  /** Start times being typed, by wave. */
+  const [draftTimes, setDraftTimes] = useState<Record<string, string>>({});
   const [draftAdded, setDraftAdded] = useState<string[]>([]);
   const [draftRemoved, setDraftRemoved] = useState<string[]>([]);
 
   if (!ready) return null;
-  const hasTimes = waveTimes.length > 0 || cycleTimes !== "";
+  const waves = waveCounts(rows);
+  const timeOf = (wave: string) => waveTimes.find((line) => line.wave === wave)?.time ?? "";
   /** Extra vans are worked out only once there is a list to work them out from. */
   const extrasLive = rows.length > 0 && vans !== null && vans.length > 0;
   const extras = extrasLive ? extraVans(vans, rows, added, removed) : [];
-  if (!editable && !hasTimes && !extrasLive) return null;
+  if (waves.length === 0 && !extrasLive) return null;
 
   if (editing) {
-    const setLine = (wave: string, patch: Partial<WaveTime>) =>
-      setDraftWaveTimes((lines) =>
-        lines.map((line) => (line.wave === wave ? { ...line, ...patch } : line)),
-      );
     const draftExtras = vans ? extraVans(vans, rows, draftAdded, draftRemoved) : [];
     const listed = new Set(draftExtras.map((van) => van.key));
     const taken = new Set(rows.map((row) => vanKey(row.van)).filter(Boolean));
@@ -1199,76 +1313,46 @@ function OpeningNote({
         onSubmit={(event) => {
           event.preventDefault();
           onSave({
-            // The form replaces the old free-text line for good.
-            cycleTimes: "",
-            waveTimes: draftWaveTimes,
+            waveTimes: waves.map(({ wave }) => ({ wave, time: draftTimes[wave] ?? "" })),
             extraVansAdded: draftAdded,
             extraVansRemoved: draftRemoved,
           });
           setEditing(false);
         }}
       >
-        <fieldset>
-          <legend className="text-[11px] font-semibold uppercase tracking-[0.1em] text-ink-muted">
-            Cycle times
-            <span className="ml-2 font-medium normal-case tracking-normal text-ink-faint">
-              Leave a wave empty if it is not running today
-            </span>
-          </legend>
-          <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
-            {draftWaveTimes.map((line) => (
-              <div
-                key={line.wave}
-                className="rounded-lg border border-line-strong bg-surface p-2.5"
-              >
-                <WaveBubble wave={line.wave} size="md" />
-                <div className="mt-2 flex gap-1.5">
-                  <label className="min-w-0 flex-1">
-                    <span className="block text-[10px] font-semibold uppercase tracking-[0.1em] text-ink-faint">
-                      Routes
-                    </span>
-                    <input
-                      value={line.routes}
-                      onChange={(event) =>
-                        setLine(line.wave, {
-                          routes: event.target.value.replace(/\D/g, "").slice(0, 3),
-                        })
-                      }
-                      inputMode="numeric"
-                      placeholder="#"
-                      autoComplete="off"
-                      aria-label={`${line.wave} routes`}
-                      className="tnum mt-0.5 w-full rounded-md border border-line-strong bg-surface px-2 py-1.5 text-[16px] text-ink outline-none placeholder:text-ink-faint focus:border-brand"
-                    />
-                  </label>
-                  <label className="min-w-0 flex-[1.4]">
-                    <span className="block text-[10px] font-semibold uppercase tracking-[0.1em] text-ink-faint">
-                      Starts
-                    </span>
-                    <input
-                      value={line.time}
-                      onChange={(event) =>
-                        setLine(line.wave, {
-                          time: event.target.value.replace(/[^\d:apmAPM ]/g, "").slice(0, 8),
-                        })
-                      }
-                      placeholder="0:00"
-                      autoComplete="off"
-                      aria-label={`${line.wave} start time`}
-                      className="tnum mt-0.5 w-full rounded-md border border-line-strong bg-surface px-2 py-1.5 text-[16px] text-ink outline-none placeholder:text-ink-faint focus:border-brand"
-                    />
-                  </label>
-                </div>
-              </div>
-            ))}
-          </div>
-          {cycleTimes ? (
-            <p className="mt-2 text-[12.5px] text-ink-muted">
-              Was: <span className="font-semibold">{cycleTimes}</span> — saving
-              the form replaces it.
-            </p>
-          ) : null}
-        </fieldset>
+        {waves.length > 0 ? (
+          <fieldset>
+            <legend className="text-[11px] font-semibold uppercase tracking-[0.1em] text-ink-muted">
+              Start times
+              <span className="ml-2 font-medium normal-case tracking-normal text-ink-faint">
+                The waves and driver counts come from the list
+              </span>
+            </legend>
+            <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {waves.map(({ wave, drivers }) => (
+                <label
+                  key={wave}
+                  className="rounded-lg border border-line-strong bg-surface p-2.5"
+                >
+                  <span className="tnum flex items-center gap-2 text-[15px] font-semibold text-ink">
+                    <WaveBubble wave={wave} size="md" />({drivers})
+                  </span>
+                  <input
+                    value={draftTimes[wave] ?? ""}
+                    onChange={(event) => {
+                      const time = event.target.value.replace(/[^\d:apmAPM ]/g, "").slice(0, 8);
+                      setDraftTimes((was) => ({ ...was, [wave]: time }));
+                    }}
+                    placeholder="0:00"
+                    autoComplete="off"
+                    aria-label={`${wave} start time`}
+                    className="tnum mt-2 w-full rounded-md border border-line-strong bg-surface px-2 py-1.5 text-[16px] text-ink outline-none placeholder:text-ink-faint focus:border-brand"
+                  />
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        ) : null}
 
         <fieldset>
           <legend className="text-[11px] font-semibold uppercase tracking-[0.1em] text-ink-muted">
@@ -1371,57 +1455,42 @@ function OpeningNote({
   }
 
   const startEditing = () => {
-    setDraftWaveTimes(draftWaves(waveTimes));
+    setDraftTimes(Object.fromEntries(waveTimes.map((line) => [line.wave, line.time])));
     setDraftAdded(added);
     setDraftRemoved(removed);
     setEditing(true);
   };
 
-  if (!hasTimes && !extrasLive) {
-    return (
-      <button
-        type="button"
-        onClick={startEditing}
-        className="flex min-h-12 w-full items-center gap-2 rounded-xl border border-dashed border-line-strong px-4 text-left text-[14px] font-semibold text-ink-muted transition-colors hover:text-ink"
-      >
-        + Add cycle times and extra vans
-      </button>
-    );
-  }
-
   return (
     <section className="flex items-start gap-3 rounded-xl border border-brand-line bg-brand-soft px-4 py-3">
       <dl className="min-w-0 flex-1 space-y-2.5">
-        {hasTimes ? (
+        {waves.length > 0 ? (
           <div>
             <dt className="text-[10px] font-semibold uppercase tracking-[0.12em] text-brand">
-              Cycle times
+              Waves · {waves.length}
             </dt>
-            {waveTimes.length > 0 ? (
-              <dd>
-                <ul className="mt-1 space-y-1.5">
-                  {waveTimes.map((line) => (
-                    <li
-                      key={line.wave}
-                      className="tnum flex items-center gap-2 text-[16px] font-semibold leading-none text-ink"
-                    >
-                      <WaveBubble wave={line.wave} size="md" />
-                      {line.routes ? <span>({line.routes})</span> : null}
-                      {line.time ? (
-                        <span>
-                          <span className="text-ink-muted">@</span>
-                          {line.time}
-                        </span>
-                      ) : null}
-                    </li>
-                  ))}
-                </ul>
-              </dd>
-            ) : (
-              <dd className="tnum whitespace-pre-wrap text-[15px] font-semibold leading-snug text-ink">
-                {cycleTimes}
-              </dd>
-            )}
+            <dd>
+              <ul aria-label="Waves" className="mt-1.5 flex flex-wrap gap-1.5">
+                {waves.map(({ wave, drivers }) => (
+                  <li
+                    key={wave}
+                    className="tnum flex min-h-10 items-center gap-1.5 rounded-lg border border-brand-line bg-surface px-2.5 text-[16px] font-semibold leading-none text-ink"
+                  >
+                    <WaveBubble wave={wave} size="md" />
+                    <span>
+                      ({drivers}
+                      <span className="sr-only"> drivers</span>)
+                    </span>
+                    {timeOf(wave) ? (
+                      <span>
+                        <span className="text-ink-muted">@ </span>
+                        {timeOf(wave)}
+                      </span>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            </dd>
           </div>
         ) : null}
         {extrasLive ? (

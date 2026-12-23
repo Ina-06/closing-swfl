@@ -7,7 +7,7 @@ import { VanSelect } from "@/components/opener/VanSelect";
 import { WaveBubble } from "@/components/ui/WaveBubble";
 import { lockScroll } from "@/lib/scrollLock";
 import { useViewport } from "@/lib/viewport";
-import { TRAINER_WAVE, WAVE_CHOICES } from "@/lib/waves";
+import { BUD_WAVE, TRAINER_WAVE, WAVE_CHOICES } from "@/lib/waves";
 import type { PickableVan, VanOwners } from "@/lib/vanChoices";
 import type { OpenerRow } from "@/lib/types";
 
@@ -16,6 +16,8 @@ export type OpenerRowDraft = {
   fullName: string;
   van: string;
   route: string;
+  /** Only for a BUD — left out otherwise, which keeps whatever was there. */
+  task?: string;
 };
 
 /**
@@ -49,6 +51,7 @@ export function OpenerRowSheet({
   const [fullName, setFullName] = useState(row?.fullName ?? "");
   const [van, setVan] = useState(row?.van ?? "");
   const [route, setRoute] = useState(row?.route ?? "");
+  const [task, setTask] = useState(row?.task ?? "");
   const [confirming, setConfirming] = useState(false);
   const nameField = useRef<HTMLInputElement>(null);
 
@@ -94,6 +97,7 @@ export function OpenerRowSheet({
         fullName: fullName.trim(),
         van: wave === TRAINER_WAVE ? "" : van.trim(),
         route: route.trim(),
+        ...(wave === BUD_WAVE ? { task } : {}),
       });
   };
 
@@ -191,6 +195,33 @@ export function OpenerRowSheet({
             spellCheck={false}
             className={FIELD}
           />
+
+          {/* What a BUD is doing instead of a route. */}
+          {wave === BUD_WAVE ? (
+            <>
+              <label
+                htmlFor="opener-task"
+                className="mt-4 block text-[12px] font-semibold uppercase tracking-[0.1em] text-ink-faint"
+              >
+                Task
+              </label>
+              <textarea
+                id="opener-task"
+                value={task}
+                onChange={(event) => setTask(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" && !event.shiftKey) {
+                    event.preventDefault();
+                    save();
+                  }
+                }}
+                rows={2}
+                maxLength={140}
+                placeholder="Shuttle vans, help with launch"
+                className="mt-1.5 w-full resize-none rounded-xl border border-task-line bg-task-soft px-3.5 py-3 text-[16px] font-medium leading-snug text-task outline-none transition-colors placeholder:text-task/60 focus:border-task"
+              />
+            </>
+          ) : null}
 
           {/* A trainer rides in his trainee's van — no van of his own. */}
           {wave === TRAINER_WAVE ? null : (

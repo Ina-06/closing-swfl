@@ -36,6 +36,8 @@ function newDraft(
   openerName = "",
   openerWave: string | null = wave,
   postDvicMissed = false,
+  openerVan: string | null = null,
+  openerRoute: string | null = null,
 ): RosterDraft {
   draftCounter += 1;
   return {
@@ -44,6 +46,8 @@ function newDraft(
     flags: { bud: false, trn: false, res: false, ...flags },
     wave,
     openerWave,
+    openerVan,
+    openerRoute,
     van,
     route,
     openerName,
@@ -107,7 +111,8 @@ function rowKeys(row: RosterDraft): string[] {
  * name corrected to the database's ("Did you mean…") still remembers how the
  * opening wrote it, so pulling again cannot add him a second time. A name
  * already here keeps everything the dispatcher has done to it; it only gains
- * a wave, a van or a route if it had none.
+ * a wave, a van or a route if it had none — or follows the opener to a new one
+ * after a swap, as long as nobody here had changed it (see followOpener).
  */
 type ReviewSort = "name" | "wave" | "van" | "unmatched" | "added";
 
@@ -119,7 +124,21 @@ const REVIEW_SORTS: { key: ReviewSort; label: string }[] = [
   { key: "added", label: "As added" },
 ];
 
-function mergeLines(rows: RosterDraft[], lines: OpenerLine[]) {
+/**
+ * A van or route after a pull: the opener's, when this one is still what the
+ * last pull brought or was never filled in. Anything typed here stays.
+ */
+function followOpener(here: string, lastPulled: string | null, now: string): string {
+  const untouched = lastPulled !== null && here.trim() === lastPulled.trim();
+  return untouched || !here.trim() ? now : here;
+}
+
+/**
+ * `live` is the opening itself rather than a pasted sheet. Only the opening
+ * can move a van or a route already here: a sheet often comes without vans,
+ * and that says nothing about them.
+ */
+function mergeLines(rows: RosterDraft[], lines: OpenerLine[], live: boolean) {
   const linesByKey = new Map<string, OpenerLine>();
   for (const line of lines) {
     const key = nameKey(line.name);
@@ -140,8 +159,14 @@ function mergeLines(rows: RosterDraft[], lines: OpenerLine[]) {
     const followed =
       row.wave === null || openerMoved ? withWave(row, from.wave) : row;
     const wave = followed.wave;
-    const van = row.van.trim() ? row.van : from.van;
-    const route = row.route.trim() ? row.route : (from.route ?? "");
+    const van = followOpener(row.van, live ? row.openerVan : null, from.van);
+    const route = followOpener(
+      row.route,
+      live ? row.openerRoute : null,
+      from.route ?? "",
+    );
+    const openerVan = live ? from.van : row.openerVan;
+    const openerRoute = live ? (from.route ?? "") : row.openerRoute;
     const openerName =
       row.openerName ||
       (nameKey(from.name) !== nameKey(row.name) ? from.name : "");
@@ -167,6 +192,8 @@ function mergeLines(rows: RosterDraft[], lines: OpenerLine[]) {
       route === row.route &&
       openerName === row.openerName &&
       openerWave === row.openerWave &&
+      openerVan === row.openerVan &&
+      openerRoute === row.openerRoute &&
       postDvicMissed === row.postDvicMissed &&
       !flagsChanged
     ) {
@@ -185,6 +212,8 @@ function mergeLines(rows: RosterDraft[], lines: OpenerLine[]) {
       ...row,
       wave,
       openerWave,
+      openerVan,
+      openerRoute,
       van,
       route,
       openerName,
@@ -212,6 +241,8 @@ function mergeLines(rows: RosterDraft[], lines: OpenerLine[]) {
         "",
         line.wave,
         missedPostDvic(line.notes ?? []),
+        live ? line.van : null,
+        live ? (line.route ?? "") : null,
       ),
     );
 
@@ -268,6 +299,8 @@ export function RosterSetup({
             entry.openerName,
             entry.openerWave,
             entry.postDvicMissed,
+            entry.openerVan,
+            entry.openerRoute,
           ),
         )
       : [],
@@ -281,11 +314,16 @@ export function RosterSetup({
   const { rows: opening, loading: openingLoading } = useOpenerRows(nightKey);
 
   function pullOpening(base: RosterDraft[]) {
-    addLines(base, openingLines(opening), "the opening");
+    addLines(base, openingLines(opening), "the opening", true);
   }
 
-  function addLines(base: RosterDraft[], lines: OpenerLine[], source: string) {
-    const merged = mergeLines(base, lines);
+  function addLines(
+    base: RosterDraft[],
+    lines: OpenerLine[],
+    source: string,
+    live = false,
+  ) {
+    const merged = mergeLines(base, lines, live);
     setRows(merged.rows);
     setError(null);
     setPulled(
@@ -444,6 +482,8 @@ export function RosterSetup({
           isRescuer: item.flags.res,
           wave: item.row.wave,
           openerWave: item.row.openerWave,
+          openerVan: item.row.openerVan,
+          openerRoute: item.row.openerRoute,
           // A trainer has no van of his own.
           van:
             item.flags.trn || item.row.wave === TRAINER_WAVE
@@ -531,7 +571,7 @@ export function RosterSetup({
                 }
                 setError(null);
                 setRows(
-                  mergeLines([], lines).rows,
+                  mergeLines([], lines, false).rows,
                 );
                 setPulled(null);
                 setStep("review");

@@ -47,6 +47,8 @@ function toSession(data: DocumentData, id: string): Session {
             : typeof row?.wave === "string" && row.wave
               ? row.wave
               : null,
+        openerVan: typeof row?.openerVan === "string" ? row.openerVan : null,
+        openerRoute: typeof row?.openerRoute === "string" ? row.openerRoute : null,
         van: typeof row?.van === "string" ? row.van : "",
         route: typeof row?.route === "string" ? row.route : "",
         openerName: typeof row?.openerName === "string" ? row.openerName : "",

@@ -5,6 +5,7 @@ import {
   collection,
   deleteDoc,
   doc,
+  runTransaction,
   serverTimestamp,
   setDoc,
   updateDoc,
@@ -15,13 +16,14 @@ import { listen } from "@/lib/db/listen";
 import { getDb } from "@/lib/firebase/client";
 import { stationNightKey } from "@/lib/constants";
 import { nameKey } from "@/lib/names";
+import { replacementSpot, swapSpots, type Spot } from "@/lib/swap";
 import { normalizeWave, type OpenerLine } from "@/lib/waves";
 import type { Opening, OpenerRow, WaveTime } from "@/lib/types";
 
 /**
  * The morning's opener list: who launches in which wave, in which van.
  *
- * `openings/{nightKey}` holds the note at the top (cycle times, spare vans),
+ * `openings/{nightKey}` holds the note at the top (start times, spare vans),
  * and `openings/{nightKey}/rows` one document per driver. Keyed by the same
  * night key as the session, so the opening at 6 AM and the close that evening
  * are the same day — and at 4 AM the key moves on and the list is blank again,
@@ -49,20 +51,18 @@ function vanSentMap(raw: unknown): Record<string, string> {
   return sent;
 }
 
-/** Filled-in waves only; anything malformed in there was not written by the form. */
+/** Waves with a start time only; anything malformed in there was not written by the form. */
 function waveTimesOf(raw: unknown): WaveTime[] {
   if (!Array.isArray(raw)) return [];
   return raw.flatMap((item: unknown) => {
     if (!item || typeof item !== "object") return [];
-    const { wave, routes, time } = item as Record<string, unknown>;
-    if (typeof wave !== "string" || !wave) return [];
-    const line = { wave, routes: str(routes), time: str(time) };
-    return line.routes || line.time ? [line] : [];
+    const { wave, time } = item as Record<string, unknown>;
+    if (typeof wave !== "string" || !wave || !str(time)) return [];
+    return [{ wave, time: str(time) }];
   });
 }
 
 const BLANK_OPENING: Opening = {
-  cycleTimes: "",
   waveTimes: [],
   extraVans: "",
   extraVansAdded: [],
@@ -87,6 +87,7 @@ function toRow(data: DocumentData, id: string): OpenerRow {
       ? data.notes.filter((note: unknown): note is string => typeof note === "string" && note !== "")
       : [],
     alert: str(data.alert),
+    task: str(data.task),
     launched: data.launched === true,
     launchedAt: data.launchedAt ?? null,
     vanSent: vanSentMap(data.vanSent),
@@ -135,7 +136,6 @@ export function useOpening(nightKey: string | null) {
         setState({
           key: nightKey,
           opening: {
-            cycleTimes: str(data.cycleTimes),
             waveTimes: waveTimesOf(data.waveTimes),
             extraVans: str(data.extraVans),
             extraVansAdded: strings(data.extraVansAdded),
@@ -218,6 +218,7 @@ export async function addOpenerRows(
         van: line.van.trim(),
         route: (line.route ?? "").trim().toUpperCase(),
         notes: (line.notes ?? []).map((note) => note.trim()).filter(Boolean),
+        task: cleanTask(line.task ?? ""),
         launched: false,
         launchedAt: null,
         createdAt: serverTimestamp(),
@@ -233,7 +234,14 @@ export async function addOpenerRows(
 export async function editOpenerRow(
   nightKey: string,
   rowId: string,
-  change: { wave: string | null; fullName: string; van: string; route: string },
+  change: {
+    wave: string | null;
+    fullName: string;
+    van: string;
+    route: string;
+    /** Left out when he is not a BUD, so his old task is kept. */
+    task?: string;
+  },
   updatedBy: string,
 ) {
   await updateDoc(doc(rowsCollection(nightKey), rowId), {
@@ -242,6 +250,7 @@ export async function editOpenerRow(
     nameKey: nameKey(change.fullName),
     van: change.van.trim(),
     route: change.route.trim().toUpperCase(),
+    ...(change.task === undefined ? {} : { task: cleanTask(change.task) }),
     updatedAt: serverTimestamp(),
     updatedBy,
   });
@@ -262,6 +271,82 @@ export async function setOpenerAlert(
     alert: alert.replace(/\s+/g, " ").trim(),
     updatedAt: serverTimestamp(),
     updatedBy,
+  });
+}
+
+function cleanTask(task: string): string {
+  return task.replace(/\s+/g, " ").trim();
+}
+
+/** A BUD's task, on its own like the alert. An empty one takes it off. */
+export async function setOpenerTask(
+  nightKey: string,
+  rowId: string,
+  task: string,
+  updatedBy: string,
+) {
+  await updateDoc(doc(rowsCollection(nightKey), rowId), {
+    task: cleanTask(task),
+    updatedAt: serverTimestamp(),
+    updatedBy,
+  });
+}
+
+function spotOf(data: DocumentData): Spot {
+  return {
+    wave: typeof data.wave === "string" && data.wave ? data.wave : null,
+    van: str(data.van),
+    route: str(data.route),
+    task: str(data.task),
+  };
+}
+
+/**
+ * Two drivers trade spots, or one who is not on the list takes a spot.
+ *
+ * A transaction, so both halves are saved or neither is, and what they trade
+ * is what the list says at that moment rather than what was on this screen.
+ * That is also why it needs signal, where a tick does not.
+ *
+ * Somebody coming in gets a line of his own and the driver he replaces is
+ * taken off: reusing the line would hand him the other's faults, and the
+ * record of which vans were sent to the closer's sheet for him.
+ */
+export async function swapOpenerRows(
+  nightKey: string,
+  first: { id: string; fullName: string },
+  second: { id: string; fullName: string } | { newName: string },
+  updatedBy: string,
+) {
+  const rows = rowsCollection(nightKey);
+  const stamp = { updatedAt: serverTimestamp(), updatedBy };
+  await runTransaction(getDb(), async (transaction) => {
+    const firstDoc = await transaction.get(doc(rows, first.id));
+    if (!firstDoc.exists()) throw new Error(`${first.fullName} is no longer on the list.`);
+
+    if ("newName" in second) {
+      transaction.set(doc(rows), {
+        ...replacementSpot(spotOf(firstDoc.data())),
+        fullName: second.newName.trim(),
+        nameKey: nameKey(second.newName),
+        notes: [],
+        launched: false,
+        launchedAt: null,
+        createdAt: serverTimestamp(),
+        ...stamp,
+      });
+      transaction.delete(firstDoc.ref);
+      return;
+    }
+
+    const secondDoc = await transaction.get(doc(rows, second.id));
+    if (!secondDoc.exists()) throw new Error(`${second.fullName} is no longer on the list.`);
+    const [forFirst, forSecond] = swapSpots(
+      spotOf(firstDoc.data()),
+      spotOf(secondDoc.data()),
+    );
+    transaction.update(firstDoc.ref, { ...forFirst, ...stamp });
+    transaction.update(secondDoc.ref, { ...forSecond, ...stamp });
   });
 }
 
@@ -287,7 +372,7 @@ export async function removeOpenerRow(nightKey: string, rowId: string) {
 
 /**
  * Every name off the list at once — the laptop's Clear list, after it asks.
- * The note at the top (cycle times, spare vans) stays.
+ * The note at the top (start times, spare vans) stays.
  */
 export async function clearOpenerRows(nightKey: string, rows: OpenerRow[]) {
   for (let start = 0; start < rows.length; start += 400) {
@@ -308,14 +393,9 @@ export async function saveOpening(
     doc(getDb(), COLLECTION, nightKey),
     {
       date: nightKey,
-      cycleTimes: opening.cycleTimes.trim(),
       waveTimes: opening.waveTimes
-        .map((line) => ({
-          wave: line.wave,
-          routes: line.routes.trim(),
-          time: line.time.trim(),
-        }))
-        .filter((line) => line.routes || line.time),
+        .map((line) => ({ wave: line.wave, time: line.time.trim() }))
+        .filter((line) => line.time),
       extraVans: opening.extraVans.trim(),
       extraVansAdded: [...new Set(opening.extraVansAdded.map((van) => van.trim()).filter(Boolean))],
       extraVansRemoved: [...new Set(opening.extraVansRemoved.filter(Boolean))],

@@ -157,3 +157,56 @@ export function findSuggestion<T extends { nameKey: string }>(
 
   return bestDistance <= tolerance ? best : null;
 }
+
+/**
+ * Names for a half-typed one, best first — the list under a name box.
+ *
+ * Every word typed has to start a word of the name ("jen s" finds Jennifer
+ * Smith), or failing that be somewhere in it. Only when nothing is spelled
+ * that way are near misses offered ("jenifer smth"), flagged as `guess` so
+ * the box can say "Did you mean". Looser than findSuggestion, because here
+ * the person picks one: nothing is swapped in on its own.
+ */
+export function suggestNames<T extends { nameKey: string }>(
+  typed: string,
+  candidates: readonly T[],
+  limit: number,
+): { names: T[]; guess: boolean } {
+  const words = nameKey(typed).split(" ").filter(Boolean);
+  if (words.length === 0) return { names: [], guess: false };
+
+  const starts: T[] = [];
+  const contains: T[] = [];
+  const near: { candidate: T; off: number }[] = [];
+  for (const candidate of candidates) {
+    const parts = candidate.nameKey.split(" ");
+    if (words.every((word) => parts.some((part) => part.startsWith(word)))) {
+      starts.push(candidate);
+    } else if (words.every((word) => candidate.nameKey.includes(word))) {
+      contains.push(candidate);
+    } else {
+      let off = 0;
+      for (const word of words) off += wordsApart(word, parts);
+      if (off <= Math.max(2, words.length)) near.push({ candidate, off });
+    }
+  }
+  if (starts.length + contains.length > 0) {
+    return { names: [...starts, ...contains].slice(0, limit), guess: false };
+  }
+  near.sort((a, b) => a.off - b.off);
+  return { names: near.slice(0, limit).map((item) => item.candidate), guess: true };
+}
+
+/** Typos between a typed word and the closest of the name's, or Infinity. */
+function wordsApart(word: string, parts: readonly string[]): number {
+  const max = word.length < 3 ? 0 : word.length < 6 ? 1 : 2;
+  let best = Infinity;
+  for (const part of parts) {
+    // Against the whole word, and against its start for one still being typed.
+    for (const target of [part, part.slice(0, word.length)]) {
+      const distance = editDistance(word, target, max);
+      if (distance <= max) best = Math.min(best, distance);
+    }
+  }
+  return best;
+}
