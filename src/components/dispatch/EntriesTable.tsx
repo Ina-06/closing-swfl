@@ -10,13 +10,14 @@ import {
   RescuesStepper,
 } from "@/components/dispatch/EntryControls";
 import { removeEntry, returnsFields, updateEntry } from "@/lib/db/entries";
-import { CHECKS, stationTimeLabel } from "@/lib/constants";
+import { VAN_CHECKS, stationTimeLabel } from "@/lib/constants";
+import { boxValue, type FormBox } from "@/lib/formBoxes";
 import { etaMinutes } from "@/lib/eta";
 import { describeReturns, parseReturns } from "@/lib/returns";
-import { timeEditFor } from "@/lib/timeEdits";
+import { openEditText } from "@/lib/timeEdits";
 import { infractionsOn, returnsOn } from "@/lib/totals";
 import { flagShownByWave, waveFor, waveRank } from "@/lib/waves";
-import type { Entry, Session } from "@/lib/types";
+import type { Entry, Session, TimeEdit } from "@/lib/types";
 
 export type SheetSort = "eta" | "name" | "wave" | "returns" | "infractions";
 
@@ -74,14 +75,19 @@ const COMPARE: Record<
 export function EntriesTable({
   nightKey,
   session,
+  edits,
+  boxes,
   entries,
   uid,
   query,
   sort,
 }: {
   nightKey: string;
-  /** Read only for HR's time edits, which live on the session, not the row. */
   session: Session;
+  /** HR's time edits, which belong to the driver and not the row. */
+  edits: readonly TimeEdit[];
+  /** The boxes under Van issues, as the settings screen has them now. */
+  boxes: readonly FormBox[];
   entries: Entry[];
   uid: string;
   /** The search over the board, shared with the still-out names above. */
@@ -156,8 +162,8 @@ export function EntriesTable({
               <Th className="w-40">Note</Th>
               {/* Beside the note rather than anywhere else, because the two are
                   read together and are the only things on this table that are
-                  prose. Read-only: it is HR's field, it lives on the session
-                  rather than on this row, and the rules reject a dispatcher
+                  prose. Read-only: it is HR's, it belongs to the driver
+                  rather than to this row, and the rules reject a dispatcher
                   write to it. */}
               <Th className="w-40">Time edit</Th>
               {/* Everything the closer owns, in one column. Read-only here — the
@@ -174,7 +180,8 @@ export function EntriesTable({
                 key={entry.id}
                 nightKey={nightKey}
                 entry={entry}
-                timeEdit={timeEditFor(session, entry.driverId)}
+                timeEdit={openEditText(edits, entry.driverId)}
+                boxes={boxes}
                 wave={waveFor(session, entry.driverId)}
                 /* Position on the sheet, not the stored seq. Removing a row and
                    re-adding the driver must not leave a hole in the numbering —
@@ -199,7 +206,7 @@ export function EntriesTable({
           the column for a gap. */}
       <p className="px-1 text-[11px] text-ink-faint">
         <span className="font-semibold uppercase tracking-[0.1em]">Yard</span>{" "}
-        {CHECKS.map((check) => check.label).join(" · ")} — a letter means the closer
+        {[...VAN_CHECKS, ...boxes].map((check) => check.label).join(" · ")} — a letter means the closer
         has not checked it yet.
       </p>
     </div>
@@ -220,6 +227,7 @@ function EntryRow({
   nightKey,
   entry,
   timeEdit,
+  boxes,
   wave,
   row,
   uid,
@@ -231,6 +239,7 @@ function EntryRow({
   wave: string | null;
   /** HR's edit to his hours, or "". The text itself is in the panel above. */
   timeEdit: string;
+  boxes: readonly FormBox[];
   /** 1-based position on the sheet. Always contiguous. */
   row: number;
   uid: string;
@@ -426,7 +435,7 @@ function EntryRow({
           </>
         )}
 
-        <VanReadout entry={entry} />
+        <VanReadout entry={entry} boxes={boxes} />
       </td>
 
       <td className="px-3 py-2 text-right">
@@ -488,7 +497,13 @@ function EntryRow({
  * at the van there is genuinely nothing to say, so the row stays quiet rather
  * than filling up with empty fields.
  */
-function VanReadout({ entry }: { entry: Entry }) {
+function VanReadout({
+  entry,
+  boxes,
+}: {
+  entry: Entry;
+  boxes: readonly FormBox[];
+}) {
   /**
    * Whether the closer has actually had this driver in front of him.
    *
@@ -501,7 +516,8 @@ function VanReadout({ entry }: { entry: Entry }) {
   const anything =
     entry.van !== "" ||
     entry.vanIssues !== "" ||
-    CHECKS.some((check) => entry[check.field] !== null);
+    VAN_CHECKS.some((check) => entry[check.field] !== null) ||
+    boxes.some((box) => boxValue(entry, box.id) !== null);
 
   if (!withKarim && !anything) return null;
 
@@ -519,7 +535,7 @@ function VanReadout({ entry }: { entry: Entry }) {
           looked at yet shows its letter rather than a tick or a cross — the
           gap is the thing worth seeing from this side, and it disappears if
           the boxes only turn up once they have been filled in. */}
-      <CheckChips values={entry} />
+      <CheckChips entry={entry} boxes={boxes} />
 
       {entry.vanIssues ? (
         <span
@@ -537,7 +553,7 @@ function VanReadout({ entry }: { entry: Entry }) {
  * HR's edit to this driver's hours, as it was pasted.
  *
  * Read-only, and not because it is awkward to make it editable — because it is
- * not the dispatcher's. It lives on the session rather than on this row, and
+ * not the dispatcher's. It is a record of its own rather than on this row, and
  * firestore.rules rejects a dispatcher write to it. A box that looked typeable
  * and silently refused would be worse than a line of text.
  *

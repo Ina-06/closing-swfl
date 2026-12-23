@@ -169,6 +169,19 @@ function readFaults(cell: string): string[] | null {
 }
 
 /**
+ * "❌ Post DVIC" on the opener's sheet: he did not complete it last night.
+ *
+ * It has to have the X in front. "⏰DVIC 53 sec" is a DVIC he did, too fast,
+ * and is not this. The X may be the red emoji, one of its plain cousins or the
+ * letter, since a sheet copied through another program can lose the emoji.
+ */
+export function missedPostDvic(notes: readonly string[]): boolean {
+  return notes.some((note) =>
+    /(?:[❌❎✖✗✘×]|(?<![\p{L}\p{N}])x)\uFE0F?\s*post[\s-]*dvic/iu.test(note),
+  );
+}
+
+/**
  * A cell that reads as a route: two letters, then digits, then optionally a
  * dash and a suffix — CX61, CX94-N1, TX133. No dot, which is what keeps it
  * apart from a van (RT.84). Returned upper-cased, or null.

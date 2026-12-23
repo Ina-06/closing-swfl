@@ -7,7 +7,7 @@ import {
   Text,
   View,
 } from "@react-pdf/renderer";
-import { CHECKS, STATION_CODE, stationDateLabel } from "@/lib/constants";
+import { VAN_CHECKS, STATION_CODE, stationDateLabel } from "@/lib/constants";
 import type { Mark, SheetRow } from "@/lib/sheet";
 
 /**
@@ -237,7 +237,7 @@ export function SheetDocument({
                 number and the fault are one fact — reading them apart meant
                 tracking a row across the whole sheet with a finger. */}
             <Head label="VAN ISSUES" width={COLUMNS.vanIssues} />
-            {CHECKS.map((check) => (
+            {VAN_CHECKS.map((check) => (
               <Head
                 key={check.field}
                 /* `short`, not `label`: the column is a few characters wide, and
@@ -285,7 +285,7 @@ export function SheetDocument({
               <View style={[styles.cell, { width: `${COLUMNS.vanIssues}%` }]}>
                 <Text>{row.vanIssues}</Text>
               </View>
-              {CHECKS.map((check) => (
+              {VAN_CHECKS.map((check) => (
                 <View
                   key={check.field}
                   style={[styles.cell, { width: `${COLUMNS.check}%` }]}

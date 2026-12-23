@@ -35,7 +35,9 @@ import {
 import { runsOpening, useAuth } from "@/lib/auth/AuthProvider";
 import { etaMinutes, minutesLate, stationNowMinutes } from "@/lib/eta";
 import { pendingNote } from "@/lib/notes";
-import { timeEditFor } from "@/lib/timeEdits";
+import { useFormBoxes } from "@/lib/db/closingForm";
+import { setTimeEditSubmitted, useTimeEdits } from "@/lib/db/timeEdits";
+import { editsForCloser, openEditText } from "@/lib/timeEdits";
 import { rosterNotEntered, waveFor, waveRank } from "@/lib/waves";
 import {
   infractionsByDriver,
@@ -153,6 +155,8 @@ export function CloserBoard({
     uid,
     enabled: runsOpening(auth),
   });
+  const { edits, error: editsError } = useTimeEdits(nightKey, session);
+  const { boxes } = useFormBoxes();
   const [sort, setSort] = useState<SortKey>("eta");
   /** The vans database, for the Details sheet on a saved van. */
   const vansDb = useVans();
@@ -691,6 +695,9 @@ export function CloserBoard({
       </div>
 
       {error ? <ErrorNote>Lost the live feed: {error}</ErrorNote> : null}
+      {editsError ? (
+        <ErrorNote>Could not read HR&rsquo;s time edits: {editsError}</ErrorNote>
+      ) : null}
       {addError ? <ErrorNote>{addError}</ErrorNote> : null}
       {fleetError ? <ErrorNote>{fleetError}</ErrorNote> : null}
 
@@ -769,7 +776,7 @@ export function CloserBoard({
                     entry={entry}
                     wave={waveFor(session, entry.driverId)}
                     late={minutesLate(entry.eta, now)}
-                    timeEdit={timeEditFor(session, entry.driverId)}
+                    timeEdit={openEditText(edits, entry.driverId)}
                     onOpen={() => setOpenId(entry.id)}
                   />
                 </li>
@@ -824,7 +831,7 @@ export function CloserBoard({
                             entry={row.entry}
                             wave={waveFor(session, row.entry.driverId)}
                             late={null}
-                            timeEdit={timeEditFor(session, row.entry.driverId)}
+                            timeEdit={openEditText(edits, row.entry.driverId)}
                             onOpen={() => setOpenId(row.entry.id)}
                           />
                         </li>
@@ -833,7 +840,7 @@ export function CloserBoard({
                           <RosterCard
                             row={row.roster}
                             note={pendingNote(session, row.roster.driverId)}
-                            timeEdit={timeEditFor(session, row.roster.driverId)}
+                            timeEdit={openEditText(edits, row.roster.driverId)}
                             van={openerVanForRoster(openerRows, row.roster)}
                             onOpen={() => {
                               setAddError(null);
@@ -869,7 +876,7 @@ export function CloserBoard({
                     <YardCard
                       entry={entry}
                       wave={waveFor(session, entry.driverId)}
-                      timeEdit={timeEditFor(session, entry.driverId)}
+                      timeEdit={openEditText(edits, entry.driverId)}
                       onOpen={() => setOpenId(entry.id)}
                     />
                   </li>
@@ -889,7 +896,7 @@ export function CloserBoard({
                     <DoneCard
                       entry={entry}
                       wave={waveFor(session, entry.driverId)}
-                      timeEdit={timeEditFor(session, entry.driverId)}
+                      timeEdit={openEditText(edits, entry.driverId)}
                       onOpen={() => setOpenId(entry.id)}
                     />
                   </li>
@@ -962,7 +969,13 @@ export function CloserBoard({
         <RosterSheet
           row={openRoster}
           note={pendingNote(session, openRoster.driverId)}
-          timeEdit={timeEditFor(session, openRoster.driverId)}
+          timeEdits={editsForCloser(edits, openRoster.driverId)}
+          onSubmitted={(edit, submitted) => {
+            setAddError(null);
+            setTimeEditSubmitted(edit.id, submitted, "closer", nightKey, uid).catch(
+              () => setAddError("The time edit did not save."),
+            );
+          }}
           broadcast={session.broadcastNote}
           busy={arriving}
           error={addError}
@@ -978,7 +991,11 @@ export function CloserBoard({
           key={open.id}
           nightKey={nightKey}
           entry={open}
-          timeEdit={timeEditFor(session, open.driverId)}
+          timeEdits={editsForCloser(edits, open.driverId)}
+          postDvicMissed={session.roster.some(
+            (row) => row.driverId === open.driverId && row.postDvicMissed,
+          )}
+          boxes={boxes}
           broadcast={session.broadcastNote}
           scorecard={scorecards.get(open.driverId) ?? null}
           scorecardWeek={scorecardWeek}

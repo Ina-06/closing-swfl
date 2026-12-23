@@ -1,4 +1,4 @@
-import { CHECKS, stationTimeLabel, type CheckField } from "@/lib/constants";
+import { VAN_CHECKS, stationTimeLabel, type VanCheckField } from "@/lib/constants";
 import type { Entry, RosterEntry } from "@/lib/types";
 
 /**
@@ -18,8 +18,11 @@ export type SheetRow = {
   /** Which way the rescue went, so the renderer colours it without deciding. */
   rescueSign: "plus" | "minus" | "";
   van: string;
-  /** Keyed off CHECKS, so the sheet cannot fall out of order with the phone. */
-  checks: Record<CheckField, Mark>;
+  /**
+   * The permanent checks only, in the order the phone has them. The boxes under
+   * Van issues are seasonal and are not printed.
+   */
+  checks: Record<VanCheckField, Mark>;
   vanIssues: string;
 };
 
@@ -92,9 +95,9 @@ function timeLabel(entry: Entry, closed: boolean): string {
 export const NOT_AVAILABLE = "N/A";
 
 /** Every check blank — the row exists, but nobody stood at a van for it. */
-function blankChecks(): Record<CheckField, Mark> {
-  const checks = {} as Record<CheckField, Mark>;
-  for (const check of CHECKS) checks[check.field] = "";
+function blankChecks(): Record<VanCheckField, Mark> {
+  const checks = {} as Record<VanCheckField, Mark>;
+  for (const check of VAN_CHECKS) checks[check.field] = "";
   return checks;
 }
 
@@ -144,8 +147,8 @@ export function sheetRows(
   { closed = false, roster = [] }: SheetContext = {},
 ): SheetRow[] {
   const rows = entries.map((entry, index) => {
-    const checks = {} as Record<CheckField, Mark>;
-    for (const check of CHECKS) checks[check.field] = mark(entry[check.field]);
+    const checks = {} as Record<VanCheckField, Mark>;
+    for (const check of VAN_CHECKS) checks[check.field] = mark(entry[check.field]);
 
     return {
       // Position, not the stored seq — the same numbering the dispatcher's

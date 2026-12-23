@@ -26,7 +26,8 @@ Three roles, one codebase:
 
 - **`/dispatch`** — laptop. Roster, per-driver ETA/returns entry, All Returning.
 - **`/closer`** — phone. Live arrivals, van checks, End Day → PDF.
-- **`/hr`** — laptop. Tonight's roster, and one pasted time edit per driver.
+- **`/hr`** — laptop. Time edits, each open night after night until HR or the closer marks it submitted.
+- **`/settings`** — phone. The gear on the main page, behind `SETTINGS_ACCESS_KEY`. The boxes under Van issues on the closing form.
   Reads everything, writes one map on the session and nothing else.
 
 ## Stack

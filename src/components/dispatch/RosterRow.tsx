@@ -22,6 +22,8 @@ export type RosterDraft = {
   route: string;
   /** The name as the opening or the paste wrote it — see RosterEntry.openerName. */
   openerName: string;
+  /** The sheet had "❌ Post DVIC" against him — see RosterEntry. */
+  postDvicMissed: boolean;
 };
 
 /**
@@ -101,6 +103,14 @@ export function RosterRow({
       />
 
       <div className="col-span-2 flex flex-wrap items-center justify-end gap-2 sm:col-auto sm:flex-nowrap">
+        {draft.postDvicMissed ? (
+          <span
+            title="The closer is told to remind him tonight"
+            className="shrink-0 whitespace-nowrap rounded-full border border-warn-line bg-warn-soft px-2 py-1 text-[11px] font-semibold text-warn"
+          >
+            ❌ Post DVIC
+          </span>
+        ) : null}
         {/* A trainer rides in his trainee's van — no box for one. */}
         {draft.flags.trn || draft.wave === TRAINER_WAVE ? null : (
           <input

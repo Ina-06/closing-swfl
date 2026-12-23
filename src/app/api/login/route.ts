@@ -68,12 +68,12 @@ function fail(message: string, status = 401) {
 const ONETIME_WINDOW_MS = 15 * 60_000;
 const ONETIME_MAX_FAILURES = 30;
 
-function failureRef() {
-  return getAdminDb().collection("throttle").doc("onetime");
+function failureRef(name: string) {
+  return getAdminDb().collection("throttle").doc(name);
 }
 
-async function onetimeLocked(): Promise<boolean> {
-  const snapshot = await failureRef().get();
+async function locked(name: string): Promise<boolean> {
+  const snapshot = await failureRef(name).get();
   const data = snapshot.data();
   if (!data) return false;
 
@@ -82,8 +82,8 @@ async function onetimeLocked(): Promise<boolean> {
   return (typeof data.failures === "number" ? data.failures : 0) >= ONETIME_MAX_FAILURES;
 }
 
-async function noteOnetimeFailure() {
-  const reference = failureRef();
+async function noteFailure(name: string) {
+  const reference = failureRef(name);
   await getAdminDb().runTransaction(async (transaction) => {
     const snapshot = await transaction.get(reference);
     const data = snapshot.data();
@@ -121,7 +121,7 @@ async function redeemOneTime(code: string) {
     return fail("A code is six digits.", 400);
   }
 
-  if (await onetimeLocked()) {
+  if (await locked("onetime")) {
     return fail(
       "Too many wrong codes have been tried. Wait fifteen minutes, or sign in with the station key.",
       429,
@@ -162,7 +162,7 @@ async function redeemOneTime(code: string) {
     return Response.json({ token, role: "onetime", expiresAt });
   }
 
-  await noteOnetimeFailure();
+  await noteFailure("onetime");
   return fail("That code is not right, or it has expired.");
 }
 
@@ -200,14 +200,41 @@ export async function POST(request: Request) {
    * against exactly one secret, so the station key cannot open the MT portal
    * and the MT code cannot open anything else.
    */
-  const envName = role === "mt" ? "MT_ACCESS_KEY" : "APP_ACCESS_KEY";
+  const envName =
+    role === "mt"
+      ? "MT_ACCESS_KEY"
+      : role === "settings"
+        ? "SETTINGS_ACCESS_KEY"
+        : "APP_ACCESS_KEY";
   const expected = process.env[envName];
   if (!expected) {
     console.error(`${envName} is not set — no one can log in as ${role}.`);
     return fail("The server is missing its access key. Tell the dispatcher.", 500);
   }
 
+  /**
+   * The settings passkey is its own secret or it is nothing. Set to the station
+   * key it would let everybody in, so it is refused outright. It is also likely
+   * to be short, so wrong tries are counted across every address, like codes.
+   */
+  if (role === "settings") {
+    if (
+      expected === process.env.APP_ACCESS_KEY ||
+      expected === process.env.MT_ACCESS_KEY
+    ) {
+      console.error("SETTINGS_ACCESS_KEY is the same as another key.");
+      return fail("The settings passkey must be different from the station key.", 500);
+    }
+    if (await locked("settings")) {
+      return fail("Too many wrong tries. Wait fifteen minutes.", 429);
+    }
+  }
+
   if (!keyMatches(key, expected)) {
+    if (role === "settings") {
+      await noteFailure("settings");
+      return fail("That passkey is not right.");
+    }
     return fail("That key is not right.");
   }
 

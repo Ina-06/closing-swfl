@@ -2,11 +2,12 @@
 
 import { useEffect, useRef } from "react";
 import { BroadcastNote } from "@/components/BroadcastNote";
-import { TimeEditNotice } from "@/components/TimeEditNotice";
+import { DispatchReminder } from "@/components/closer/DispatchReminder";
+import { TimeEditList } from "@/components/closer/TimeEditList";
 import { Button } from "@/components/ui/Button";
 import { ErrorNote } from "@/components/ui/Field";
 import { FlagTag } from "@/components/ui/FlagToggle";
-import type { RosterEntry } from "@/lib/types";
+import type { RosterEntry, TimeEdit } from "@/lib/types";
 import { lockScroll } from "@/lib/scrollLock";
 
 /**
@@ -28,7 +29,8 @@ import { lockScroll } from "@/lib/scrollLock";
 export function RosterSheet({
   row,
   note,
-  timeEdit,
+  timeEdits,
+  onSubmitted,
   broadcast,
   busy,
   error,
@@ -39,7 +41,8 @@ export function RosterSheet({
   /** Anything the closer wrote against this name while it was still dashed. */
   note: string;
   /** What HR changed about his hours tonight, or "". */
-  timeEdit: string;
+  timeEdits: readonly TimeEdit[];
+  onSubmitted: (edit: TimeEdit, submitted: boolean) => void;
   /**
    * The one line the whole yard is being told tonight, or "".
    *
@@ -135,7 +138,16 @@ export function RosterSheet({
             </p>
           ) : null}
 
-          {timeEdit ? <TimeEditNotice>{timeEdit}</TimeEditNotice> : null}
+          {row.postDvicMissed ? <DispatchReminder /> : null}
+
+          {timeEdits.length > 0 ? (
+            <section className="mt-3">
+              <h3 className="mb-1.5 text-[11px] font-semibold uppercase tracking-[0.1em] text-bud">
+                Time edits · from HR
+              </h3>
+              <TimeEditList edits={timeEdits} onSubmitted={onSubmitted} />
+            </section>
+          ) : null}
 
           {broadcast ? (
             <BroadcastNote className="mt-3">{broadcast}</BroadcastNote>

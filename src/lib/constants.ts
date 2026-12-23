@@ -91,7 +91,14 @@ export const VAN_CHECKS = [
   { field: "doors", label: "Doors", short: "Doors", letter: "D" },
   { field: "tires", label: "Tires", short: "Tires", letter: "T" },
   { field: "lights", label: "Lights", short: "Lights", letter: "L" },
+  /* What rides in the van all winter. `short` is one word each: it is a PDF
+     heading in a column a few characters wide. */
+  { field: "wiperFluid", label: "Wiper Fluid", short: "Wiper", letter: "W" },
+  { field: "coolant", label: "Coolant", short: "Coolant", letter: "Co" },
+  { field: "sandBags", label: "2 Sand Bags", short: "Sand", letter: "SB" },
 ] as const;
+
+export type VanCheckField = (typeof VAN_CHECKS)[number]["field"];
 
 /**
  * What the driver was handed for the shift rather than what came with the
@@ -104,9 +111,7 @@ export const GEAR_CHECKS = [
   { field: "snack", label: "Snack", short: "Snack", letter: "S" },
 ] as const;
 
-export const CHECKS = [...VAN_CHECKS, ...GEAR_CHECKS] as const;
-
-export type CheckField = (typeof CHECKS)[number]["field"];
+export type CheckField = VanCheckField | (typeof GEAR_CHECKS)[number]["field"];
 
 /**
  * Roles a session can be signed in under.
@@ -123,7 +128,7 @@ export type CheckField = (typeof CHECKS)[number]["field"];
  * restriction that had to be argued for; it is simply everything they need and
  * nothing they do not.
  */
-export const ROLES = ["dispatcher", "closer", "hr", "repairs", "mt", "onetime"] as const;
+export const ROLES = ["dispatcher", "closer", "hr", "repairs", "mt", "settings", "onetime"] as const;
 export type Role = (typeof ROLES)[number];
 
 /**

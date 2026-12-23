@@ -108,7 +108,10 @@ export async function reopenEntry(
 export type YardFields = Partial<
   Pick<Entry, "van" | "vanOk" | "vanConfirmed" | "vanIssues" | "grounded"> &
     EntryChecks
->;
+> & {
+  /** A box from the settings screen — see boxPatch in lib/formBoxes. */
+  [box: `extraChecks.${string}`]: boolean | null;
+};
 
 /**
  * What the closer found when the van came in.
@@ -245,6 +248,9 @@ export async function addCloserEntry(
     bungees: null,
     doors: null,
     tires: null,
+    wiperFluid: null,
+    coolant: null,
+    sandBags: null,
     /**
      * Nobody told anyone he was coming.
      *

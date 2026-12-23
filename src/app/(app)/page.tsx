@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth/AuthProvider";
 import { homeFor, setOpenerDoor } from "@/lib/door";
 import { forgetKey, readSavedKey, saveKey, SAVED_KEY_HOURS } from "@/lib/savedKey";
+import { SettingsDoor } from "@/components/SettingsDoor";
 import { StationDate } from "@/components/StationDate";
 import { Wordmark } from "@/components/Wordmark";
 import type { Role } from "@/lib/constants";
@@ -129,7 +130,12 @@ export default function LoginPage() {
       <header className="border-b border-line bg-surface pt-safe">
         <div className="mx-auto flex h-14 max-w-md items-center justify-between px-5">
           <Wordmark />
-          <StationDate className="tnum font-mono text-[11px] text-ink-muted" />
+          <div className="flex items-center gap-1.5">
+            <StationDate className="tnum font-mono text-[11px] text-ink-muted" />
+            {/* Not while a code is being asked which screen it wants: that
+                phone is signed in, and it is not the one the gear is for. */}
+            {choosing || auth.status === "unconfigured" ? null : <SettingsDoor />}
+          </div>
         </div>
       </header>
 

@@ -16,7 +16,9 @@ import {
 import { EntryForm } from "@/components/dispatch/EntryForm";
 import { rosterNotEntered, waveRank } from "@/lib/waves";
 import { TimeEdits } from "@/components/dispatch/TimeEdits";
+import { useFormBoxes } from "@/lib/db/closingForm";
 import { useEntries } from "@/lib/db/entries";
+import { useTimeEdits } from "@/lib/db/timeEdits";
 import { reopenSession } from "@/lib/db/sessions";
 import { stationDateLabel, stationTimeLabel } from "@/lib/constants";
 import { nightTotals } from "@/lib/totals";
@@ -46,6 +48,8 @@ export function TonightBoard({
   onEditRoster: () => void;
 }) {
   const { entries, error } = useEntries(nightKey);
+  const { edits, error: editsError } = useTimeEdits(nightKey, session);
+  const { boxes } = useFormBoxes();
   const [reopening, setReopening] = useState(false);
 
   /**
@@ -111,6 +115,9 @@ export function TonightBoard({
         </span>
       </header>
 
+      {editsError ? (
+        <ErrorNote>Could not read HR&rsquo;s time edits: {editsError}</ErrorNote>
+      ) : null}
       {error ? (
         <ErrorNote>Could not reach tonight&rsquo;s sheet: {error}</ErrorNote>
       ) : null}
@@ -127,6 +134,7 @@ export function TonightBoard({
       <EntryForm
         nightKey={nightKey}
         session={session}
+        edits={edits}
         entries={entries}
         drivers={drivers}
         uid={uid}
@@ -204,11 +212,13 @@ export function TonightBoard({
 
       {/* Directly above the sheet it annotates, and below the still-to-call-in
           list — an edit can land against a name in either of them. */}
-      <TimeEdits session={session} entries={entries} />
+      <TimeEdits session={session} edits={edits} entries={entries} />
 
       <EntriesTable
         nightKey={nightKey}
         session={session}
+        edits={edits}
+        boxes={boxes}
         entries={entries}
         uid={uid}
         query={query}

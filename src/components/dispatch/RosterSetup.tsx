@@ -18,6 +18,7 @@ import { findSuggestion, nameKey, parseRoster } from "@/lib/names";
 import {
   compareVans,
   flagsForWave,
+  missedPostDvic,
   parseOpenerPaste,
   TRAINER_WAVE,
   waveRank,
@@ -34,6 +35,7 @@ function newDraft(
   route = "",
   openerName = "",
   openerWave: string | null = wave,
+  postDvicMissed = false,
 ): RosterDraft {
   draftCounter += 1;
   return {
@@ -45,6 +47,7 @@ function newDraft(
     van,
     route,
     openerName,
+    postDvicMissed,
   };
 }
 
@@ -66,7 +69,12 @@ function flagsFromWave(wave: string | null): Partial<RosterDraft["flags"]> {
 function readPaste(text: string): OpenerLine[] {
   const sheet = parseOpenerPaste(text);
   const structured = sheet.filter((line) => line.wave || line.route).length;
-  if (sheet.length > 0 && structured * 2 >= sheet.length) return sheet;
+  if (sheet.length > 0 && structured * 2 >= sheet.length) {
+    // Copied without the faults column, it has nothing to say about Post DVIC.
+    return sheet.some((line) => line.notes?.length)
+      ? sheet
+      : sheet.map((line) => ({ ...line, notes: undefined }));
+  }
   return parseRoster(text).map((name) => ({ name, wave: null, van: "" }));
 }
 
@@ -77,6 +85,7 @@ function openingLines(opening: OpenerRow[]): OpenerLine[] {
     wave: row.wave,
     van: row.van,
     route: row.route,
+    notes: row.notes,
   }));
 }
 
@@ -146,6 +155,11 @@ function mergeLines(rows: RosterDraft[], lines: OpenerLine[]) {
         ? { ...followed.flags, ...flagsFromWave(from.wave) }
         : followed.flags;
     const openerWave = from.wave ?? row.openerWave;
+    // The opening's word on it, on or off. A plain list of names has none, and
+    // says nothing about a flag already here.
+    const postDvicMissed = from.notes
+      ? missedPostDvic(from.notes)
+      : row.postDvicMissed;
     const flagsChanged = FLAGS.some((flag) => flags[flag] !== row.flags[flag]);
     if (
       wave === row.wave &&
@@ -153,6 +167,7 @@ function mergeLines(rows: RosterDraft[], lines: OpenerLine[]) {
       route === row.route &&
       openerName === row.openerName &&
       openerWave === row.openerWave &&
+      postDvicMissed === row.postDvicMissed &&
       !flagsChanged
     ) {
       return row;
@@ -161,11 +176,21 @@ function mergeLines(rows: RosterDraft[], lines: OpenerLine[]) {
       wave !== row.wave ||
       van !== row.van ||
       route !== row.route ||
+      postDvicMissed !== row.postDvicMissed ||
       flagsChanged
     ) {
       filled += 1;
     }
-    return { ...row, wave, openerWave, van, route, openerName, flags };
+    return {
+      ...row,
+      wave,
+      openerWave,
+      van,
+      route,
+      openerName,
+      flags,
+      postDvicMissed,
+    };
   });
 
   const seen = new Set(updated.flatMap(rowKeys));
@@ -184,6 +209,9 @@ function mergeLines(rows: RosterDraft[], lines: OpenerLine[]) {
         line.wave,
         line.van,
         line.route ?? "",
+        "",
+        line.wave,
+        missedPostDvic(line.notes ?? []),
       ),
     );
 
@@ -239,6 +267,7 @@ export function RosterSetup({
             entry.route,
             entry.openerName,
             entry.openerWave,
+            entry.postDvicMissed,
           ),
         )
       : [],
@@ -267,7 +296,7 @@ export function RosterSetup({
               ? `Added ${merged.added} from ${source}`
               : null,
             merged.filled > 0
-              ? `filled in the wave, van, route or TRN/RES/BUD on ${merged.filled}`
+              ? `filled in the wave, van, route, TRN/RES/BUD or Post DVIC on ${merged.filled}`
               : null,
           ]
             .filter(Boolean)
@@ -421,6 +450,7 @@ export function RosterSetup({
               ? ""
               : item.row.van.trim(),
           route: item.row.route.trim(),
+          postDvicMissed: item.row.postDvicMissed,
           // Only kept when it is a different spelling — see RosterEntry.
           openerName:
             item.row.openerName &&

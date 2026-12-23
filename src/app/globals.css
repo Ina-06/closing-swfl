@@ -202,6 +202,24 @@
     }
   }
 
+  /* Boxes on the settings screen that can be moved, the way a phone says it. */
+  @keyframes jiggle {
+    from {
+      transform: rotate(-0.7deg);
+    }
+    to {
+      transform: rotate(0.7deg);
+    }
+  }
+  .animate-jiggle {
+    animation: jiggle 150ms ease-in-out infinite alternate;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .animate-jiggle {
+      animation: none;
+    }
+  }
+
   /* The all-out card grows out of the middle of the screen rather than up
      from the edge, because it did not come from anywhere — the night
      finished, and this is the screen saying so. */

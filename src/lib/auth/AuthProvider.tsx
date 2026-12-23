@@ -9,7 +9,10 @@ import {
   useState,
 } from "react";
 import {
+  browserLocalPersistence,
+  inMemoryPersistence,
   onIdTokenChanged,
+  setPersistence,
   signInWithCustomToken,
   signOut as firebaseSignOut,
 } from "firebase/auth";
@@ -151,6 +154,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
 
     setCodeEnded(false);
+    // The settings screen is never remembered: closing or reloading the page
+    // locks it. Every other sign-in stays on the device as it always has.
+    await setPersistence(
+      getClientAuth(),
+      role === "settings" ? inMemoryPersistence : browserLocalPersistence,
+    );
     // The listener above sets the state once Firebase accepts the token.
     await signInWithCustomToken(getClientAuth(), payload.token);
   }, []);
@@ -211,5 +220,6 @@ export const HOME_FOR_ROLE: Record<Role, string> = {
   hr: "/hr",
   repairs: "/repairs",
   mt: "/mt",
+  settings: "/settings",
   onetime: "/closer",
 };

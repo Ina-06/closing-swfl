@@ -133,6 +133,14 @@ service cloud.firestore {
       return role() == 'mt';
     }
 
+    // The settings screen, behind its own passkey (SETTINGS_ACCESS_KEY).
+    //
+    // Like repairs and mt, absent from signedIn(): it lays out the closing form
+    // and cannot read a night, a driver or a van.
+    function isSettings() {
+      return role() == 'settings';
+    }
+
     function changedKeys() {
       return request.resource.data.diff(resource.data).affectedKeys();
     }
@@ -206,7 +214,9 @@ service cloud.firestore {
                    || request.resource.data.get('status', '') != 'closed');
       }
 
-      // HR's one write in the whole database.
+      // HR's one write on a night. The edits themselves are records now, in
+      // the timeEdits collection below; this map is where they used to be, and
+      // HR's screen still has to be able to move the last of them off it.
       //
       // `timeEdits` and nothing else — not `roster`, not `status`, not
       // `closedAt`. HR is reconciling hours against a night somebody else is
@@ -269,6 +279,7 @@ service cloud.firestore {
             'status', 'clockOut', 'van', 'vanOk', 'vanConfirmed', 'vanIssues', 'grounded',
             'fuel', 'key', 'charger', 'sharpie', 'mobile', 'snack', 'lights',
             'cell', 'bungees', 'doors', 'tires', 'ankleBoots', 'iceCleats',
+            'wiperFluid', 'coolant', 'sandBags', 'extraChecks',
             'addedByCloser', 'notes',
             'updatedAt', 'updatedBy'
           ]);
@@ -295,6 +306,74 @@ service cloud.firestore {
         // table. The closer has no delete path anywhere.
         allow delete: if isDispatcher();
       }
+    }
+
+    // HR's time edits, one document each, open until marked submitted.
+    //
+    // Top-level because an edit outlives its night: it follows the driver until
+    // he submits it. HR writes, changes and removes them. The closer can do one
+    // thing — say it was submitted, or take that back — and never touch the
+    // words. The dispatcher only reads.
+    match /timeEdits/{editId} {
+      function textOk() {
+        return request.resource.data.text is string
+               && request.resource.data.text.size() > 0
+               && request.resource.data.text.size() <= 5000;
+      }
+
+      // Open, or submitted by whoever is writing this, on a real night. The
+      // app finds open edits by the empty night, so the three move together.
+      function stateOk(by) {
+        let data = request.resource.data;
+        return (data.submitted == false
+                && data.submittedBy == '' && data.submittedNight == '')
+               || (data.submitted == true
+                   && data.submittedBy == by
+                   && data.submittedNight.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'));
+      }
+
+      function touchesState() {
+        return changedKeys().hasAny(['submitted', 'submittedBy', 'submittedNight']);
+      }
+
+      allow read: if signedIn();
+      allow create: if isHr()
+                    && request.resource.data.keys().hasOnly([
+                      'driverId', 'fullName', 'text', 'nightKey',
+                      'submitted', 'submittedBy', 'submittedNight',
+                      'createdAt', 'updatedAt', 'updatedBy'
+                    ])
+                    && request.resource.data.driverId is string
+                    && request.resource.data.driverId.size() > 0
+                    && textOk()
+                    && stateOk('hr');
+      allow update: if (isHr()
+                        && changedKeys().hasOnly([
+                          'text', 'submitted', 'submittedBy', 'submittedNight',
+                          'updatedAt', 'updatedBy'
+                        ])
+                        && textOk()
+                        && (!touchesState() || stateOk('hr')))
+                    || (isCloser()
+                        && changedKeys().hasOnly([
+                          'submitted', 'submittedBy', 'submittedNight',
+                          'updatedAt', 'updatedBy'
+                        ])
+                        && stateOk('closer'));
+      allow delete: if isHr();
+    }
+
+    // What the settings screen decides. One document so far: `closingForm`,
+    // the boxes under Van issues. Read by every screen that shows the form,
+    // written only behind the settings passkey.
+    match /settings/{docId} {
+      allow read: if signedIn() || isSettings();
+      allow create, update: if isSettings()
+                            && docId == 'closingForm'
+                            && request.resource.data.keys().hasOnly(['boxes', 'updatedAt', 'updatedBy'])
+                            && request.resource.data.boxes is list
+                            && request.resource.data.boxes.size() <= 12;
+      allow delete: if false;
     }
 
     // The morning's opener list: wave, name and van for every driver

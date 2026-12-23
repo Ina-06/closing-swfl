@@ -70,6 +70,11 @@ export type RosterEntry = {
    * where it reads as `wave`.
    */
   openerWave: string | null;
+  /**
+   * The opener's sheet had "❌ Post DVIC" against him: he did not complete it
+   * the night before, so the closer is told to remind him tonight.
+   */
+  postDvicMissed: boolean;
 };
 
 /**
@@ -134,6 +139,25 @@ export type Opening = {
    */
   extraVansAdded: string[];
   extraVansRemoved: string[];
+};
+
+/** One change to a driver's hours, open until it is submitted. See lib/timeEdits. */
+export type TimeEdit = {
+  id: string;
+  driverId: string;
+  /** Copied on, so an edit still names somebody no longer in the database. */
+  fullName: string;
+  /** As HR pasted it, line breaks and all. */
+  text: string;
+  /** The night it was written. */
+  nightKey: string;
+  /** When, in milliseconds, to order two from one night. */
+  writtenAt: number;
+  submitted: boolean;
+  /** Who said so, or "" while it is open. */
+  submittedBy: "" | "hr" | "closer";
+  /** The night it was marked, or "" while it is open. */
+  submittedNight: string;
 };
 
 export type SessionStatus = "open" | "allReturning" | "closed";
@@ -242,6 +266,11 @@ export type Entry = {
   bungees: boolean | null;
   doors: boolean | null;
   tires: boolean | null;
+  wiperFluid: boolean | null;
+  coolant: boolean | null;
+  sandBags: boolean | null;
+  /** Boxes added on the settings screen, by box id — see lib/formBoxes. */
+  extraChecks: Record<string, boolean>;
   /**
    * Turned up without being announced, and is not on tonight's roster either.
    *

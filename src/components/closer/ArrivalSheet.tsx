@@ -29,7 +29,6 @@ import {
   type YardFields,
 } from "@/lib/db/closer";
 import {
-  GEAR_CHECKS,
   VAN_CHECKS,
   METRICS,
   stationInstant,
@@ -47,9 +46,14 @@ import {
   offsetLabel,
   stationNowMinutes,
 } from "@/lib/eta";
+import { DispatchReminder } from "@/components/closer/DispatchReminder";
+import { TimeEditList } from "@/components/closer/TimeEditList";
+import { boxPatch, boxValue, type FormBox } from "@/lib/formBoxes";
+import { boxSpan } from "@/components/ui/boxSpan";
 import { withNotes, type VanFlags } from "@/lib/vanIssues";
 import { vanDigits } from "@/lib/vans";
-import type { Entry, VanRecord } from "@/lib/types";
+import { setTimeEditSubmitted } from "@/lib/db/timeEdits";
+import type { Entry, TimeEdit, VanRecord } from "@/lib/types";
 import { VanDetailsSheet } from "@/components/closer/VanDetailsSheet";
 import { lockScroll } from "@/lib/scrollLock";
 
@@ -65,7 +69,9 @@ import { lockScroll } from "@/lib/scrollLock";
 export function ArrivalSheet({
   nightKey,
   entry,
-  timeEdit,
+  timeEdits,
+  postDvicMissed,
+  boxes,
   broadcast,
   scorecard,
   scorecardWeek,
@@ -82,13 +88,17 @@ export function ArrivalSheet({
   /** Read live from the snapshot, so a correction on the laptop lands here. */
   entry: Entry;
   /**
-   * What HR changed about his hours tonight, or "".
+   * HR's edits to his hours: still to submit, or submitted here tonight.
    *
-   * Passed in rather than read off the entry, because it was never put on one:
-   * it is keyed by driver, so a second trip carries the same edit as the first
-   * and a row removed in error does not take it away. See lib/timeEdits.
+   * Passed in rather than read off the entry, because they were never put on
+   * one: they are about the driver, so a second trip carries the same ones and
+   * a row removed in error does not take them away. See lib/timeEdits.
    */
-  timeEdit: string;
+  timeEdits: readonly TimeEdit[];
+  /** Off tonight's roster: he did not do his post-trip DVIC last night. */
+  postDvicMissed: boolean;
+  /** The boxes under Van issues, as the settings screen has them now. */
+  boxes: readonly FormBox[];
   /**
    * The one line the whole yard is being told tonight, or "".
    *
@@ -403,6 +413,8 @@ export function ArrivalSheet({
             </button>
           </header>
 
+          {postDvicMissed ? <DispatchReminder /> : null}
+
           {/* First, because it is what he reads before he opens his mouth.
               The note, HR's time edit and the broadcast used to be three
               strips above this; they are the last three rows of it now, in
@@ -411,7 +423,13 @@ export function ArrivalSheet({
             entry={entry}
             scorecard={scorecard}
             scorecardWeek={scorecardWeek}
-            timeEdit={timeEdit}
+            timeEdits={timeEdits}
+            onSubmitted={(edit, submitted) =>
+              write(
+                setTimeEditSubmitted(edit.id, submitted, "closer", nightKey, uid),
+                "The time edit did not save.",
+              )
+            }
             broadcast={broadcast}
           />
 
@@ -467,6 +485,7 @@ export function ArrivalSheet({
           {/* Straight under what dispatch knows: one form, no Arrived step. */}
           <VanPanel
               entry={entry}
+              boxes={boxes}
               lookupVan={lookupVan}
               onSave={writeYard}
               /* Only for a row just made from the roster or Add driver.
@@ -737,6 +756,7 @@ function ArrowRight() {
  */
 function VanPanel({
   entry,
+  boxes,
   lookupVan,
   onSave,
   focusVan,
@@ -744,6 +764,7 @@ function VanPanel({
   onConfirmed,
 }: {
   entry: Entry;
+  boxes: readonly FormBox[];
   lookupVan: (written: string) => VanRecord | null;
   onSave: (fields: YardFields) => void;
   /** Put the caret in the van number as this panel appears. See `arrive`. */
@@ -1175,12 +1196,16 @@ function VanPanel({
           Equal rows, so a check whose name runs to two lines does not make its
           row taller than the others and leave the grid looking like it
           slipped. */}
-      <CheckGrid
-        checks={VAN_CHECKS}
-        entry={entry}
-        onChange={setCheck}
-        className="mt-2.5"
-      />
+      <div className="mt-2.5 grid auto-rows-fr grid-cols-3 gap-2">
+        {VAN_CHECKS.map((check) => (
+          <CheckCycle
+            key={check.field}
+            label={check.label}
+            value={entry[check.field]}
+            onChange={(value) => setCheck(check.field, value)}
+          />
+        ))}
+      </div>
 
       {/* A rule, not a heading. "Van issues" was written twice here — once in
           grey above the bar and once inside it, where it is the instruction the
@@ -1271,54 +1296,27 @@ function VanPanel({
           a conversation with the driver, not a job for the morning — so these
           never write into the box above. Another dashed rule, because this is
           a different list rather than more of the same one. */}
-      <div
-        aria-hidden="true"
-        className="mt-5 border-t border-dashed border-line-strong"
-      />
-      <CheckGrid
-        checks={GEAR_CHECKS}
-        entry={entry}
-        onChange={setCheck}
-        className="mt-3"
-      />
+      {boxes.length > 0 ? (
+        <>
+          <div
+            aria-hidden="true"
+            className="mt-5 border-t border-dashed border-line-strong"
+          />
+          {/* Laid out on the settings screen, sizes and all. */}
+          <div className="mt-3 grid auto-rows-[minmax(74px,1fr)] grid-cols-3 gap-2">
+            {boxes.map((box) => (
+              <CheckCycle
+                key={box.id}
+                label={box.label}
+                value={boxValue(entry, box.id)}
+                onChange={(value) => onSave(boxPatch(box.id, value))}
+                className={boxSpan(box)}
+              />
+            ))}
+          </div>
+        </>
+      ) : null}
     </section>
-  );
-}
-
-/**
- * A block of tiles, three across.
- *
- * A last row holding one tile reads as a grid that slipped, so it takes the
- * whole row instead. Worked out from the count rather than named, so adding a
- * check is still one line in constants.
- */
-function CheckGrid({
-  checks,
-  entry,
-  onChange,
-  className = "",
-}: {
-  checks: readonly { field: CheckField; label: string }[];
-  entry: Entry;
-  onChange: (field: CheckField, value: Check) => void;
-  className?: string;
-}) {
-  return (
-    <div className={`grid auto-rows-fr grid-cols-3 gap-2 ${className}`}>
-      {checks.map((check, index) => (
-        <CheckCycle
-          key={check.field}
-          label={check.label}
-          value={entry[check.field]}
-          onChange={(value) => onChange(check.field, value)}
-          className={
-            index === checks.length - 1 && checks.length % 3 === 1
-              ? "col-span-3"
-              : ""
-          }
-        />
-      ))}
-    </div>
   );
 }
 
@@ -1353,20 +1351,21 @@ function FromDispatch({
   entry,
   scorecard,
   scorecardWeek,
-  timeEdit,
+  timeEdits,
+  onSubmitted,
   broadcast,
 }: {
   entry: Entry;
   scorecard: Scorecard | null;
   scorecardWeek: number | null;
-  timeEdit: string;
+  timeEdits: readonly TimeEdit[];
+  onSubmitted: (edit: TimeEdit, submitted: boolean) => void;
   broadcast: string;
 }) {
   const metric = METRICS.find((option) => option.value === entry.metric);
   const infraction = entry.infractions.trim();
   const quality = entry.quality.trim();
   const note = entry.notes.trim();
-  const edit = timeEdit.trim();
   const told = broadcast.trim();
 
   const dispatchBlank =
@@ -1447,12 +1446,8 @@ function FromDispatch({
         <Row
           term="Time edits"
           value={
-            edit ? (
-              /* Mono with its breaks kept: it is pasted out of a payroll
-                 system and half of it is clock times. */
-              <Tinted tone="whitespace-pre-line border-bud-line bg-bud-soft font-mono text-[14px] leading-relaxed text-bud">
-                {edit}
-              </Tinted>
+            timeEdits.length > 0 ? (
+              <TimeEditList edits={timeEdits} onSubmitted={onSubmitted} />
             ) : (
               <None />
             )

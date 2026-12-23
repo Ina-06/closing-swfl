@@ -101,6 +101,14 @@ function toEntry(data: DocumentData, id: string): Entry {
     bungees: check(data.bungees),
     doors: check(data.doors),
     tires: check(data.tires),
+    wiperFluid: check(data.wiperFluid),
+    coolant: check(data.coolant),
+    sandBags: check(data.sandBags),
+    extraChecks: Object.fromEntries(
+      Object.entries(data.extraChecks ?? {}).filter(
+        (pair): pair is [string, boolean] => typeof pair[1] === "boolean",
+      ),
+    ),
     addedByCloser: data.addedByCloser === true,
     secondTrip: data.secondTrip === true,
 
@@ -240,6 +248,9 @@ export async function addEntry(
     bungees: null,
     doors: null,
     tires: null,
+    wiperFluid: null,
+    coolant: null,
+    sandBags: null,
     addedByCloser: false,
     secondTrip: false,
 

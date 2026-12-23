@@ -50,6 +50,7 @@ function toSession(data: DocumentData, id: string): Session {
         van: typeof row?.van === "string" ? row.van : "",
         route: typeof row?.route === "string" ? row.route : "",
         openerName: typeof row?.openerName === "string" ? row.openerName : "",
+        postDvicMissed: row?.postDvicMissed === true,
       }))
     : [];
 
@@ -63,7 +64,7 @@ function toSession(data: DocumentData, id: string): Session {
     }
   }
 
-  /** The same shape and the same defensiveness, for HR's map. */
+  /** Time edits typed before they were records — see lib/timeEdits. */
   const timeEdits: Record<string, string> = {};
   if (data.timeEdits && typeof data.timeEdits === "object") {
     for (const [driverId, edit] of Object.entries(data.timeEdits)) {
@@ -453,32 +454,6 @@ export async function saveRosterNote(
 ) {
   await updateDoc(doc(getDb(), COLLECTION, nightKey), {
     [`rosterNotes.${driverId}`]: notes.trim() === "" ? deleteField() : notes,
-    updatedAt: serverTimestamp(),
-    updatedBy,
-  });
-}
-
-/**
- * HR's change to a driver's hours, pasted as they wrote it.
- *
- * One field path for the same reason the note above uses one: two edits typed a
- * second apart, on two drivers, must not overwrite each other. Clearing the box
- * deletes the key rather than storing a blank — an edit taken back has to
- * actually come off both screens, and a map of empty strings would leave a
- * "Time edit" tag on drivers who no longer have one.
- *
- * The text is stored verbatim, newlines and all. It is a paste out of whatever
- * HR keeps the hours in, and reformatting somebody's record on the way past is
- * not this app's business.
- */
-export async function saveTimeEdit(
-  nightKey: string,
-  driverId: string,
-  edit: string,
-  updatedBy: string,
-) {
-  await updateDoc(doc(getDb(), COLLECTION, nightKey), {
-    [`timeEdits.${driverId}`]: edit.trim() === "" ? deleteField() : edit,
     updatedAt: serverTimestamp(),
     updatedBy,
   });

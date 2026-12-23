@@ -17,9 +17,9 @@ import { openerVanFor } from "@/lib/db/openerVans";
 import { describeReturns, parseReturns } from "@/lib/returns";
 import { nameKey } from "@/lib/names";
 import { joinNotes, pendingNote } from "@/lib/notes";
-import { timeEditFor } from "@/lib/timeEdits";
+import { openEditText } from "@/lib/timeEdits";
 import type { Metric } from "@/lib/constants";
-import type { Driver, Entry, Session } from "@/lib/types";
+import type { Driver, Entry, Session, TimeEdit } from "@/lib/types";
 
 const BLANK = {
   eta: "",
@@ -43,12 +43,15 @@ const BLANK = {
 export function EntryForm({
   nightKey,
   session,
+  edits,
   entries,
   drivers,
   uid,
 }: {
   nightKey: string;
   session: Session;
+  /** HR's time edits, open ones shown for whoever is being entered. */
+  edits: readonly TimeEdit[];
   entries: Entry[];
   drivers: Driver[];
   uid: string;
@@ -108,14 +111,14 @@ export function EntryForm({
   const waitingNote = resolved ? pendingNote(session, resolved.driverId) : "";
 
   /**
-   * What HR changed about this driver's hours tonight.
+   * What HR has asked this driver to change about his hours.
    *
    * Unlike the note above, this one does not go away once he has a row — it
-   * never lived on the row in the first place, it is keyed by driver on the
-   * session. So it shows here whether he is new to the sheet or already on it,
+   * never lived on the row in the first place, it is a record
+   * of its own, keyed by driver. So it shows here whether he is new to the sheet or already on it,
    * which is right: the question it answers is being asked on this call.
    */
-  const waitingTimeEdit = resolved ? timeEditFor(session, resolved.driverId) : "";
+  const waitingTimeEdit = resolved ? openEditText(edits, resolved.driverId) : "";
 
   function reset() {
     setName("");

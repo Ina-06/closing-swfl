@@ -1,5 +1,6 @@
-import { CHECKS } from "@/lib/constants";
-import type { EntryChecks } from "@/lib/types";
+import { VAN_CHECKS } from "@/lib/constants";
+import { boxLetters, boxValue, type FormBox } from "@/lib/formBoxes";
+import type { Entry } from "@/lib/types";
 
 /**
  * The things that have to come back with the van, and the walk round it.
@@ -126,26 +127,61 @@ export function CheckBar({
  *
  * The dispatcher cannot write these — the rules see to that — so on their
  * screen this is a row of status lights, not controls someone switched off.
- * It takes the whole entry rather than six props so the order can only ever be
- * the order in CHECKS.
+ * It takes the whole entry rather than a prop each, so the order can only ever
+ * be the form's: the permanent checks on one line, the boxes under Van issues
+ * on the next.
  */
-export function CheckChips({ values }: { values: EntryChecks }) {
+export function CheckChips({
+  entry,
+  boxes,
+}: {
+  entry: Entry;
+  boxes: readonly FormBox[];
+}) {
+  return (
+    <span className="flex flex-col gap-0.5">
+      <ChipRow
+        chips={VAN_CHECKS.map((check) => ({
+          key: check.field,
+          label: check.label,
+          letter: check.letter,
+          value: entry[check.field],
+        }))}
+      />
+      {boxes.length > 0 ? (
+        <ChipRow
+          chips={boxes.map((box) => ({
+            key: box.id,
+            label: box.label,
+            letter: boxLetters(box.label),
+            value: boxValue(entry, box.id),
+          }))}
+        />
+      ) : null}
+    </span>
+  );
+}
+
+function ChipRow({
+  chips,
+}: {
+  chips: { key: string; label: string; letter: string; value: Check }[];
+}) {
   return (
     /* gap-0.5 rather than gap-1: twelve boxes and eleven gaps have to clear
        the column on a laptop, and a pixel of air between them is enough — they
        already carry their own borders. */
     <span className="flex gap-0.5">
-      {CHECKS.map((check) => {
-        const value = values[check.field];
+      {chips.map(({ key, label, letter, value }) => {
         const state = String(value);
 
         return (
           <span
-            key={check.field}
-            title={`${check.label} — ${WORD[state]}`}
+            key={key}
+            title={`${label} — ${WORD[state]}`}
             className={`grid size-5 shrink-0 place-items-center rounded-md border text-[10px] font-bold ${TONE[state]}`}
           >
-            {value === null ? check.letter : GLYPH[state]}
+            {value === null ? letter : GLYPH[state]}
           </span>
         );
       })}
