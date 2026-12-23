@@ -5,6 +5,7 @@ import {
   collection,
   deleteField,
   doc,
+  getDoc,
   getDocFromServer,
   limit,
   orderBy,
@@ -189,6 +190,12 @@ export function useTonightSession() {
     loading: !nightKey || settled === null,
     error,
   };
+}
+
+/** One past night's roster, read once. Empty when there was no night. */
+export async function readRoster(nightKey: string): Promise<RosterEntry[]> {
+  const document = await getDoc(doc(getDb(), COLLECTION, nightKey));
+  return document.exists() ? toSession(document.data(), document.id).roster : [];
 }
 
 type RosterInput = {

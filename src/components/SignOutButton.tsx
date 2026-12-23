@@ -14,7 +14,14 @@ import { useAuth } from "@/lib/auth/AuthProvider";
  * Small and out of the way, still: nobody should hit it by accident at 10pm
  * with half the wave out.
  */
-export function SignOutButton({ className = "" }: { className?: string }) {
+export function SignOutButton({
+  className = "",
+  compact = false,
+}: {
+  className?: string;
+  /** Just the icon where a phone's header has no room for the words. */
+  compact?: boolean;
+}) {
   const auth = useAuth();
   const router = useRouter();
 
@@ -46,7 +53,13 @@ export function SignOutButton({ className = "" }: { className?: string }) {
         <rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5" />
         <rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5" />
       </svg>
-      Main menu
+      <span
+        className={
+          !compact ? "" : auth.role === "repairs" ? "max-[374px]:sr-only" : "max-sm:sr-only"
+        }
+      >
+        Main menu
+      </span>
     </button>
   );
 }

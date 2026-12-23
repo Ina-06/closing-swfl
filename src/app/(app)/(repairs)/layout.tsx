@@ -5,6 +5,7 @@ import { RoleGate } from "@/components/RoleGate";
 import { SignOutButton } from "@/components/SignOutButton";
 import { StationDate } from "@/components/StationDate";
 import { Mark } from "@/components/Wordmark";
+import { FleetLastVans } from "@/components/repairs/FleetLastVans";
 import { AddJobButton, AddJobProvider } from "@/components/repairs/AddJob";
 
 export const metadata = { title: "Fleet — Closing SWFL" };
@@ -48,18 +49,19 @@ export default function RepairsLayout({
           <div className="mx-auto flex h-14 max-w-3xl lg:max-w-5xl items-center justify-between gap-2 px-4 sm:px-8">
             <Link href="/repairs" className="flex items-center gap-2.5 rounded-sm">
               <Mark className="size-7" />
-              <span className="leading-none">
+              <span className="leading-none max-[344px]:sr-only">
                 <span className="block text-[14px] font-bold tracking-tight">
                   Fleet
                 </span>
-                <StationDate className="tnum mt-1 block max-w-[9ch] font-mono text-[10px] text-ink-faint" />
+                <StationDate className="tnum mt-1 block max-w-[9ch] font-mono text-[10px] text-ink-faint max-[374px]:hidden" />
               </span>
             </Link>
 
             <div className="flex items-center gap-1 sm:gap-3">
               <PortalSwitch to="closing" />
               <PortalSwitch to="dispatch" />
-              <SignOutButton />
+              <FleetLastVans />
+              <SignOutButton compact />
               <AddJobButton />
             </div>
           </div>

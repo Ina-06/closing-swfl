@@ -17,6 +17,7 @@ import {
 } from "@/lib/db/timeEdits";
 import { stationDateLabel } from "@/lib/constants";
 import { nameKey } from "@/lib/names";
+import { enteredRows } from "@/lib/openedForms";
 import { byWritten, isOldEdit, timeEditTargets, type TimeEditTarget } from "@/lib/timeEdits";
 import type { Session, TimeEdit } from "@/lib/types";
 
@@ -69,7 +70,7 @@ export function TimeEditBoard({
   }, [old, uid]);
 
   const everyone = useMemo(
-    () => (session ? timeEditTargets(session, entries) : []),
+    () => (session ? timeEditTargets(session, enteredRows(entries, session.roster)) : []),
     [session, entries],
   );
 

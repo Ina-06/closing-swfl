@@ -5,6 +5,7 @@ import {
   collection,
   deleteDoc,
   doc,
+  getDocs,
   runTransaction,
   serverTimestamp,
   setDoc,
@@ -183,6 +184,12 @@ export function useOpenerRows(nightKey: string | null) {
     loading: !nightKey || settled === null,
     error,
   };
+}
+
+/** One past morning's list, read once. */
+export async function readOpenerRows(nightKey: string): Promise<OpenerRow[]> {
+  const snapshot = await getDocs(rowsCollection(nightKey));
+  return snapshot.docs.map((document) => toRow(document.data(), document.id));
 }
 
 /**

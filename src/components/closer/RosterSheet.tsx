@@ -174,8 +174,8 @@ export function RosterSheet({
               Open form
             </Button>
             <p className="text-center text-[12px] leading-relaxed text-ink-faint">
-              Adds him to tonight&rsquo;s sheet and opens his van form. Nothing
-              is written until you press it.
+              Opens the van form. Dispatch still has {row.fullName} to call in
+              until you clock them out.
             </p>
 
             <Button

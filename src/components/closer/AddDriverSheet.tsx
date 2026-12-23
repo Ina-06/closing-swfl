@@ -26,6 +26,7 @@ export function AddDriverSheet({
   nightKey,
   session,
   entries,
+  allEntries,
   uid,
   vanFor,
   onAdded,
@@ -34,6 +35,8 @@ export function AddDriverSheet({
   nightKey: string;
   session: Session;
   entries: Entry[];
+  /** With the forms opened and left, which `entries` leaves out. */
+  allEntries: Entry[];
   uid: string;
   /** The opener's van for a name, to start his row with. */
   vanFor: (fullName: string, fallback?: string) => string;
@@ -143,7 +146,7 @@ export function AddDriverSheet({
     try {
       const entryId = await addCloserEntry(
         nightKey,
-        entries,
+        allEntries,
         {
           ...driver,
           secondTrip,
@@ -186,7 +189,7 @@ export function AddDriverSheet({
       // him tonight — he did not exist to be picked from a list.
       const entryId = await addCloserEntry(
         nightKey,
-        entries,
+        allEntries,
         { driverId, fullName: typed, van: vanFor(typed) },
         uid,
       );

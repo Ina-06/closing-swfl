@@ -22,7 +22,10 @@ import { Summary } from "@/components/closer/Summary";
 import { BroadcastNote } from "@/components/BroadcastNote";
 import { NoteSheet } from "@/components/NoteSheet";
 import { ErrorNote } from "@/components/ui/Field";
-import { addCloserEntry } from "@/lib/db/closer";
+import { addCloserEntry, saveNote } from "@/lib/db/closer";
+import { giveDriverNote, useDriverNotes } from "@/lib/db/driverNotes";
+import { entryWithNotes, sessionWithNotes, waitingNote } from "@/lib/driverNotes";
+import { startedRows } from "@/lib/openedForms";
 import { useDrivers, useScorecardWeek } from "@/lib/db/drivers";
 import { useAvailable } from "@/lib/db/fleet";
 import { useEntries } from "@/lib/db/entries";
@@ -131,14 +134,29 @@ function useStationClock(): number | null {
 
 export function CloserBoard({
   nightKey,
-  session,
+  session: night,
   uid,
 }: {
   nightKey: string;
   session: Session;
   uid: string;
 }) {
-  const { entries, error } = useEntries(nightKey);
+  const { entries: stored, error } = useEntries(nightKey);
+  const { notes: driverNotes, error: notesError } = useDriverNotes(nightKey);
+  /** The opener's notes for tonight's drivers, on the names and rows they are for. */
+  const session = useMemo(
+    () => sessionWithNotes(night, driverNotes),
+    [night, driverNotes],
+  );
+  const allEntries = useMemo(
+    () => stored.map((entry) => entryWithNotes(entry, driverNotes)),
+    [stored, driverNotes],
+  );
+  /** Without the forms opened and left: those are still names on the roster. */
+  const entries = useMemo(
+    () => startedRows(allEntries, session.roster),
+    [allEntries, session.roster],
+  );
   /**
    * The opener's list, for the vans on it: a new row starts on the van the
    * opener launched him in, and the sheet follows when the opener changes it.
@@ -150,7 +168,7 @@ export function CloserBoard({
   useOpenerVanSync({
     nightKey,
     rows: openerRows,
-    entries,
+    entries: stored,
     roster: session.roster,
     uid,
     enabled: runsOpening(auth),
@@ -322,7 +340,7 @@ export function CloserBoard({
     session.totalExpected,
     entries.length + notEntered.length,
   );
-  const open = openId ? (entries.find((e) => e.id === openId) ?? null) : null;
+  const open = openId ? (allEntries.find((e) => e.id === openId) ?? null) : null;
 
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   const searching = words.length > 0;
@@ -418,7 +436,7 @@ export function CloserBoard({
     try {
       const entryId = await addCloserEntry(
         nightKey,
-        entries,
+        allEntries,
         {
           driverId: row.driverId,
           fullName: row.fullName,
@@ -442,6 +460,20 @@ export function CloserBoard({
     } finally {
       setArriving(false);
     }
+  }
+
+  /**
+   * Clocked out with the opener's note on the sheet, so it has been given. The
+   * words stay on this row for the record, and the note stops waiting.
+   */
+  function giveNotes(entry: Entry) {
+    const failed = (err: unknown) => console.warn("Could not finish a driver's note:", err);
+    const mine = waitingNote(driverNotes, entry);
+    if (!mine || entry.secondTrip) return;
+    if (stored.find((row) => row.id === entry.id)?.notes !== entry.notes) {
+      saveNote(nightKey, entry.id, entry.notes, uid).catch(failed);
+    }
+    giveDriverNote(mine.id, nightKey, uid).catch(failed);
   }
 
   return (
@@ -698,6 +730,9 @@ export function CloserBoard({
       {editsError ? (
         <ErrorNote>Could not read HR&rsquo;s time edits: {editsError}</ErrorNote>
       ) : null}
+      {notesError ? (
+        <ErrorNote>Could not read the opener&rsquo;s notes: {notesError}</ErrorNote>
+      ) : null}
       {addError ? <ErrorNote>{addError}</ErrorNote> : null}
       {fleetError ? <ErrorNote>{fleetError}</ErrorNote> : null}
 
@@ -854,8 +889,8 @@ export function CloserBoard({
                   {notEntered.length > 0 ? (
                     <p className="text-[12px] leading-relaxed text-ink-faint">
                       The dashed ones are on tonight&rsquo;s roster but dispatch
-                      hasn&rsquo;t entered them. Tap one when his van pulls in
-                      and it puts him in the yard.
+                      hasn&rsquo;t entered them. Tap one when the van pulls in
+                      to open the form.
                     </p>
                   ) : null}
                 </div>
@@ -935,6 +970,7 @@ export function CloserBoard({
           nightKey={nightKey}
           session={session}
           entries={entries}
+          allEntries={allEntries}
           uid={uid}
           vanFor={(fullName, fallback) =>
             openerVanFor(openerRows, fullName, fallback)
@@ -1010,7 +1046,10 @@ export function CloserBoard({
           /* Found, finished with: the next driver is somebody else, so the
              whole list comes back. Closing the sheet without clocking him out
              leaves the search alone. */
-          onClockedOut={() => setQuery("")}
+          onClockedOut={() => {
+            setQuery("");
+            giveNotes(open);
+          }}
           onClose={() => {
             setOpenId(null);
             setOpenOnVan(false);

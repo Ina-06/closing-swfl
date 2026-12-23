@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/Button";
+import { LastDrivenBox, NextShiftNote, type LastDriven } from "@/components/opener/LastDriver";
 import { VanSelect } from "@/components/opener/VanSelect";
 import { WaveBubble } from "@/components/ui/WaveBubble";
 import { lockScroll } from "@/lib/scrollLock";
@@ -10,6 +11,8 @@ import { useViewport } from "@/lib/viewport";
 import { BUD_WAVE, TRAINER_WAVE, WAVE_CHOICES } from "@/lib/waves";
 import type { PickableVan, VanOwners } from "@/lib/vanChoices";
 import type { OpenerRow } from "@/lib/types";
+
+type NoteFor = { driverId: string; fullName: string };
 
 export type OpenerRowDraft = {
   wave: string | null;
@@ -33,6 +36,10 @@ export function OpenerRowSheet({
   row,
   vans,
   owners,
+  nightKey,
+  lastDriven,
+  noteFor,
+  onNote,
   onSave,
   onDelete,
   onClose,
@@ -43,6 +50,12 @@ export function OpenerRowSheet({
   vans: readonly PickableVan[] | null;
   /** Who else on the list has each van. */
   owners: VanOwners;
+  nightKey: string;
+  /** Who had a van last, before today. */
+  lastDriven: (van: string) => LastDriven;
+  /** The note already waiting for a driver's next closing, or "". */
+  noteFor: (driver: NoteFor) => string;
+  onNote: (driver: NoteFor, text: string) => void;
   onSave: (draft: OpenerRowDraft) => void;
   onDelete?: () => void;
   onClose: () => void;
@@ -52,6 +65,8 @@ export function OpenerRowSheet({
   const [van, setVan] = useState(row?.van ?? "");
   const [route, setRoute] = useState(row?.route ?? "");
   const [task, setTask] = useState(row?.task ?? "");
+  /** The note being written for whoever had the van last, null when none is. */
+  const [noteDraft, setNoteDraft] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const nameField = useRef<HTMLInputElement>(null);
 
@@ -89,8 +104,16 @@ export function OpenerRowSheet({
               : Math.round(viewport.height * 0.9),
         };
 
+  const hasVan = wave !== TRAINER_WAVE && van.trim() !== "";
+  const last = hasVan ? lastDriven(van) : null;
+  /** Whoever had it last, for the note. */
+  const about: NoteFor | null =
+    last?.state === "found" ? { driverId: last.use.driverId, fullName: last.use.driver } : null;
+
   const ready = fullName.trim() !== "";
   const save = () => {
+    // A note still open is kept too: Save changes is pressed for all of it.
+    if (ready && about && noteDraft?.trim()) onNote(about, noteDraft);
     if (ready)
       onSave({
         wave,
@@ -226,9 +249,11 @@ export function OpenerRowSheet({
           {/* A trainer rides in his trainee's van — no van of his own. */}
           {wave === TRAINER_WAVE ? null : (
             <>
+              <div className="mt-4 flex items-start gap-2.5">
+              <div className={last ? "w-[10.25rem] shrink-0 sm:w-1/2" : "w-full"}>
               <label
                 htmlFor="opener-van"
-                className="mt-4 block text-[12px] font-semibold uppercase tracking-[0.1em] text-ink-faint"
+                className="block text-[12px] font-semibold uppercase tracking-[0.1em] text-ink-faint"
               >
                 Van
               </label>
@@ -239,8 +264,34 @@ export function OpenerRowSheet({
                 owners={owners}
                 driver={fullName.trim()}
                 variant="field"
-                onChange={setVan}
+                onChange={(next) => {
+                  setVan(next);
+                  // Another van, another driver: not a note for this one.
+                  setNoteDraft(null);
+                }}
               />
+              </div>
+              {last ? (
+                <div className="min-w-0 flex-1">
+                  <p className="whitespace-nowrap text-[12px] font-semibold uppercase tracking-[0.1em] text-ink-faint">
+                    Last driver
+                  </p>
+                  <LastDrivenBox last={last} nightKey={nightKey} />
+                </div>
+              ) : null}
+              </div>
+              {about ? (
+                <NextShiftNote
+                  driver={about.fullName}
+                  waiting={noteFor(about)}
+                  draft={noteDraft}
+                  onDraft={setNoteDraft}
+                  onSave={(text) => {
+                    onNote(about, text);
+                    setNoteDraft(null);
+                  }}
+                />
+              ) : null}
             </>
           )}
 

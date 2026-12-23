@@ -45,6 +45,7 @@ export function EntryForm({
   session,
   edits,
   entries,
+  allEntries,
   drivers,
   uid,
 }: {
@@ -53,6 +54,8 @@ export function EntryForm({
   /** HR's time edits, open ones shown for whoever is being entered. */
   edits: readonly TimeEdit[];
   entries: Entry[];
+  /** With the forms the closer has only opened, which `entries` leaves out. */
+  allEntries: Entry[];
   drivers: Driver[];
   uid: string;
 }) {
@@ -170,7 +173,7 @@ export function EntryForm({
     try {
       await addEntry(
         nightKey,
-        entries,
+        allEntries,
         {
           driverId: resolved.driverId,
           fullName: resolved.fullName,

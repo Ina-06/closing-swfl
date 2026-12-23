@@ -28,13 +28,16 @@ import {
 import { setOpenerDoor } from "@/lib/door";
 import { runsOpening, useAuth } from "@/lib/auth/AuthProvider";
 import { useEntries } from "@/lib/db/entries";
+import { saveDriverNote, useDriverNotes } from "@/lib/db/driverNotes";
+import { useLastVans } from "@/lib/db/lastVans";
 import { useOpenerVanSync } from "@/lib/db/openerVans";
 import { useTonightSession } from "@/lib/db/sessions";
 import { useVans } from "@/lib/db/vans";
 import { extraVans, vanOwners, type ExtraVan, type PickableVan, type VanOwners } from "@/lib/vanChoices";
 import { stationTimeLabel } from "@/lib/constants";
+import { waitingNote } from "@/lib/driverNotes";
 import { nameKey } from "@/lib/names";
-import { vanKey } from "@/lib/vans";
+import { findVan, vanKey } from "@/lib/vans";
 import {
   BUD_WAVE,
   compareVans,
@@ -159,6 +162,13 @@ export function OpenerBoard({
   const [sumOpen, setSumOpen] = useState(false);
   const [editing, setEditing] = useState<OpenerRow | "new" | null>(null);
   const [noting, setNoting] = useState(false);
+  /** Who had each van last, read the first time a driver is opened. */
+  const lastVans = useLastVans(nightKey, rows, vansDb);
+  const loadLastVans = lastVans.load;
+  useEffect(() => {
+    if (editing) void loadLastVans();
+  }, [editing, loadLastVans]);
+  const { notes: driverNotes } = useDriverNotes(nightKey);
   const [swapping, setSwapping] = useState(false);
   /** Clear list pressed, waiting on Are you sure. */
   const [clearing, setClearing] = useState(false);
@@ -622,6 +632,25 @@ export function OpenerBoard({
           row={editing === "new" ? null : editing}
           vans={pickable}
           owners={vanOwners(rows, editing === "new" ? null : editing.id)}
+          nightKey={nightKey}
+          lastDriven={(van) => {
+            if (lastVans.error) return { state: "error" };
+            if (!lastVans.vans) return { state: "loading" };
+            const key = findVan(van, vansDb.byKey, vansDb.byNumber)?.key ?? vanKey(van);
+            const use = lastVans.vans.find((known) => known.key === key)?.uses[0];
+            return use ? { state: "found", use } : { state: "nobody" };
+          }}
+          noteFor={(driver) => waitingNote(driverNotes, driver)?.text ?? ""}
+          onNote={(driver, text) => {
+            setError(null);
+            saveDriverNote(
+              waitingNote(driverNotes, driver),
+              driver,
+              text,
+              nightKey,
+              uid,
+            ).catch((err) => fail(err, `The note for ${driver.fullName} did not save.`));
+          }}
           onSave={(draft) => void saveDraft(draft)}
           onDelete={
             editing === "new"

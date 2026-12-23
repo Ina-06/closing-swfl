@@ -288,6 +288,8 @@ export type Entry = {
    * missing is the ETA the dispatcher has not typed yet.
    */
   addedByCloser: boolean;
+  /** The place the row was made with, when the closer opened it. See lib/openedForms. */
+  openedSeq: number | null;
   /**
    * A driver's second turn of the night, on a row of his own.
    *
@@ -380,6 +382,22 @@ export type RepairTask = {
   createdAt: Timestamp | null;
   updatedAt: Timestamp | null;
   updatedBy: string;
+};
+
+/**
+ * The opener's note for a driver's next shift. See lib/driverNotes.
+ *
+ * `givenNight` is "" while it waits, then the night the closer clocked the
+ * driver out with it on the sheet.
+ */
+export type DriverNote = {
+  id: string;
+  /** "" when only the name was on record; matched by `nameKey` then. */
+  driverId: string;
+  fullName: string;
+  nameKey: string;
+  text: string;
+  givenNight: string;
 };
 
 /**

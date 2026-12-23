@@ -9,6 +9,7 @@ import {
   updateDoc,
 } from "firebase/firestore";
 import { getDb } from "@/lib/firebase/client";
+import { openedAndLeft } from "@/lib/openedForms";
 import type { Entry, EntryChecks, RosterEntry } from "@/lib/types";
 
 /**
@@ -200,6 +201,26 @@ export async function addCloserEntry(
   },
   updatedBy: string,
 ): Promise<string> {
+  // His form was opened before and left with nothing on it: the same row again.
+  const opened = driver.secondTrip
+    ? undefined
+    : existing.find(
+        (entry) => entry.driverId === driver.driverId && openedAndLeft(entry),
+      );
+  if (opened) {
+    const notes = driver.notes ?? "";
+    const van = opened.van.trim() || opened.isTrainer ? opened.van : (driver.van ?? "").trim();
+    if (notes !== opened.notes || van !== opened.van) {
+      await updateDoc(entryRef(nightKey, opened.id), {
+        notes,
+        van,
+        updatedAt: serverTimestamp(),
+        updatedBy,
+      });
+    }
+    return opened.id;
+  }
+
   const seq =
     existing.reduce((highest, entry) => Math.max(highest, entry.seq), 0) + 1;
 
@@ -265,6 +286,8 @@ export async function addCloserEntry(
      * somebody has to work out why.
      */
     addedByCloser: driver.roster === undefined,
+    // On the roster, opening his form is not dispatch having entered him.
+    openedSeq: driver.roster && !driver.secondTrip ? seq : null,
     secondTrip: driver.secondTrip === true,
 
     updatedAt: serverTimestamp(),

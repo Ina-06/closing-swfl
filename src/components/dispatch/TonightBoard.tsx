@@ -21,6 +21,7 @@ import { useEntries } from "@/lib/db/entries";
 import { useTimeEdits } from "@/lib/db/timeEdits";
 import { reopenSession } from "@/lib/db/sessions";
 import { stationDateLabel, stationTimeLabel } from "@/lib/constants";
+import { enteredRows } from "@/lib/openedForms";
 import { nightTotals } from "@/lib/totals";
 import type { Driver, Session } from "@/lib/types";
 
@@ -47,7 +48,12 @@ export function TonightBoard({
   uid: string;
   onEditRoster: () => void;
 }) {
-  const { entries, error } = useEntries(nightKey);
+  /** Every row, and the ones that count: a form the closer only opened does not. */
+  const { entries: allEntries, error } = useEntries(nightKey);
+  const entries = useMemo(
+    () => enteredRows(allEntries, session.roster),
+    [allEntries, session.roster],
+  );
   const { edits, error: editsError } = useTimeEdits(nightKey, session);
   const { boxes } = useFormBoxes();
   const [reopening, setReopening] = useState(false);
@@ -136,6 +142,7 @@ export function TonightBoard({
         session={session}
         edits={edits}
         entries={entries}
+        allEntries={allEntries}
         drivers={drivers}
         uid={uid}
       />

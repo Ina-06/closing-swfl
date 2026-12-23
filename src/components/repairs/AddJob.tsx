@@ -50,7 +50,7 @@ export function AddJobButton() {
     <button
       type="button"
       onClick={() => setAdding(true)}
-      className="flex min-h-9 shrink-0 items-center gap-1 rounded-full border border-caution-line bg-caution-soft px-3 text-[12px] font-bold text-caution transition-[filter] active:brightness-[0.97]"
+      className="flex min-h-9 shrink-0 items-center gap-1 rounded-full border border-caution-line bg-caution-soft px-2.5 text-[12px] font-bold text-caution transition-[filter] active:brightness-[0.97] sm:px-3"
     >
       <span aria-hidden="true" className="text-[15px] leading-none">
         +

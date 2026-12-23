@@ -1,4 +1,5 @@
 import { VAN_CHECKS, stationTimeLabel, type VanCheckField } from "@/lib/constants";
+import { startedRows } from "@/lib/openedForms";
 import type { Entry, RosterEntry } from "@/lib/types";
 
 /**
@@ -143,9 +144,11 @@ function rescueCell(raw: unknown): Pick<SheetRow, "rescues" | "rescueSign"> {
  * is missing from it rather than quietly printing a shorter list.
  */
 export function sheetRows(
-  entries: Entry[],
+  all: Entry[],
   { closed = false, roster = [] }: SheetContext = {},
 ): SheetRow[] {
+  // A form opened and left has nothing on it: his line is "(not entered)".
+  const entries = startedRows(all, roster);
   const rows = entries.map((entry, index) => {
     const checks = {} as Record<VanCheckField, Mark>;
     for (const check of VAN_CHECKS) checks[check.field] = mark(entry[check.field]);

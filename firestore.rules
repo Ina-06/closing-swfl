@@ -363,6 +363,40 @@ service cloud.firestore {
       allow delete: if isHr();
     }
 
+    // The opener's note for a driver's next shift, one document each.
+    //
+    // Top-level because it waits for a night that does not exist yet. The
+    // opener writes it, corrects it and takes it back, until it is given. The
+    // closer does one thing: say which night it was given.
+    match /driverNotes/{noteId} {
+      function noteTextOk() {
+        return request.resource.data.text is string
+               && request.resource.data.text.size() > 0
+               && request.resource.data.text.size() <= 500;
+      }
+
+      allow read: if signedIn();
+      allow create: if isOpener()
+                    && request.resource.data.keys().hasOnly([
+                      'driverId', 'fullName', 'nameKey', 'text', 'nightKey',
+                      'givenNight', 'createdAt', 'updatedAt', 'updatedBy'
+                    ])
+                    && request.resource.data.driverId is string
+                    && request.resource.data.fullName is string
+                    && request.resource.data.fullName.size() > 0
+                    && request.resource.data.nameKey is string
+                    && request.resource.data.givenNight == ''
+                    && noteTextOk();
+      allow update: if (isOpener()
+                        && resource.data.givenNight == ''
+                        && changedKeys().hasOnly(['text', 'updatedAt', 'updatedBy'])
+                        && noteTextOk())
+                    || (isCloser()
+                        && changedKeys().hasOnly(['givenNight', 'updatedAt', 'updatedBy'])
+                        && request.resource.data.givenNight.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'));
+      allow delete: if isOpener() && resource.data.givenNight == '';
+    }
+
     // What the settings screen decides. One document so far: `closingForm`,
     // the boxes under Van issues. Read by every screen that shows the form,
     // written only behind the settings passkey.

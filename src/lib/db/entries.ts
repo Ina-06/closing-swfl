@@ -6,6 +6,7 @@ import {
   collection,
   deleteDoc,
   doc,
+  getDocs,
   orderBy,
   query,
   serverTimestamp,
@@ -16,6 +17,8 @@ import type { DocumentData } from "firebase/firestore";
 import { getDb } from "@/lib/firebase/client";
 import { setQueued } from "@/lib/sync";
 import { METRICS } from "@/lib/constants";
+import { joinNotes } from "@/lib/notes";
+import { openedAndLeft, openedOnly } from "@/lib/openedForms";
 import type { Entry, EntryDispatchFields, RosterEntry } from "@/lib/types";
 import type { ParsedReturns } from "@/lib/returns";
 
@@ -110,6 +113,7 @@ function toEntry(data: DocumentData, id: string): Entry {
       ),
     ),
     addedByCloser: data.addedByCloser === true,
+    openedSeq: typeof data.openedSeq === "number" ? data.openedSeq : null,
     secondTrip: data.secondTrip === true,
 
     updatedAt: data.updatedAt ?? null,
@@ -171,6 +175,12 @@ export function useEntries(nightKey: string | null) {
   };
 }
 
+/** One past night's entries, read once: nobody is working on them any more. */
+export async function readEntries(nightKey: string): Promise<Entry[]> {
+  const snapshot = await getDocs(entriesCollection(nightKey));
+  return snapshot.docs.map((document) => toEntry(document.data(), document.id));
+}
+
 /** Fold a parsed returns string into the three fields that store it. */
 export function returnsFields(parsed: ParsedReturns) {
   return {
@@ -195,6 +205,9 @@ export type NewEntry = EntryDispatchFields & {
  * seq is a sort key, not the row number: max+1 so two drivers can never share
  * one, even after a removal. What appears in the `#` column is the position in
  * the list, which stays contiguous no matter what has been removed.
+ *
+ * `existing` is every row, the closer's opened forms included: a driver whose
+ * form is already open has a row, and dispatch's half goes onto that one.
  */
 export async function addEntry(
   nightKey: string,
@@ -203,6 +216,35 @@ export async function addEntry(
   updatedBy: string,
 ) {
   const seq = existing.reduce((highest, entry) => Math.max(highest, entry.seq), 0) + 1;
+
+  const opened = existing.find(
+    (entry) => entry.driverId === input.driverId && openedOnly(entry),
+  );
+  if (opened) {
+    await updateDoc(doc(entriesCollection(nightKey), opened.id), {
+      seq,
+      eta: input.eta,
+      returnsRaw: input.returnsRaw,
+      returnsCount: input.returnsCount,
+      returnsReasons: input.returnsReasons,
+      returnsMismatch: input.returnsMismatch,
+      performance: input.performance,
+      metric: input.metric,
+      infractions: input.infractions,
+      quality: input.quality,
+      rescues: input.rescues,
+      // Nothing was written on a form that was only opened, so its note is the
+      // one waiting on the session, which `input` already carries.
+      notes: openedAndLeft(opened)
+        ? input.notes
+        : joinNotes(opened.notes, input.notes),
+      clockOutManual: input.clockOutManual,
+      status: input.status,
+      updatedAt: serverTimestamp(),
+      updatedBy,
+    });
+    return;
+  }
 
   await addDoc(entriesCollection(nightKey), {
     seq,

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { NoteSheet } from "@/components/NoteSheet";
 import { useAuth } from "@/lib/auth/AuthProvider";
 import { useEntries } from "@/lib/db/entries";
+import { startedRows } from "@/lib/openedForms";
 import { useTonightSession } from "@/lib/db/sessions";
 
 /**
@@ -30,7 +31,7 @@ import { useTonightSession } from "@/lib/db/sessions";
 export function DispatchNote() {
   const auth = useAuth();
   const { nightKey, session } = useTonightSession();
-  const { entries } = useEntries(nightKey);
+  const { entries: allEntries } = useEntries(nightKey);
   /** Which note is being written, or null. One value — see CloserBoard. */
   const [open, setOpen] = useState<"driver" | "everyone" | null>(null);
 
@@ -79,7 +80,7 @@ export function DispatchNote() {
           key={open}
           nightKey={nightKey}
           session={session}
-          entries={entries}
+          entries={startedRows(allEntries, session.roster)}
           uid={auth.uid}
           broadcast={open === "everyone"}
           onClose={() => setOpen(null)}
