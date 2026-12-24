@@ -6,8 +6,9 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { OpenerAlertSheet } from "@/components/opener/OpenerAlertSheet";
 import { OpenerRowSheet, type OpenerRowDraft } from "@/components/opener/OpenerRowSheet";
-import { SwapSheet, type SwapWith } from "@/components/opener/SwapSheet";
-import { SwapVansSheet, type VanSwapWith } from "@/components/opener/SwapVansSheet";
+import type { SwapWith } from "@/components/opener/SwapDriversForm";
+import { SwapSheet } from "@/components/opener/SwapSheet";
+import type { VanSwapWith } from "@/components/opener/SwapVansForm";
 import { VanSelect } from "@/components/opener/VanSelect";
 import { WavePicker } from "@/components/ui/WavePicker";
 import { Button } from "@/components/ui/Button";
@@ -263,7 +264,7 @@ export function OpenerBoard({
     }
   }
 
-  /** Drivers on the laptop, vans on the phone: both all or nothing, both need signal. */
+  /** Drivers or vans: both all or nothing, both need signal. */
   async function swap(write: () => Promise<void>) {
     setError(null);
     if (!navigator.onLine) throw new Error(NO_SIGNAL);
@@ -441,7 +442,7 @@ export function OpenerBoard({
             <button
               type="button"
               onClick={() => setSwapping(true)}
-              aria-label={laptop ? "Swap two drivers" : "Swap two vans"}
+              aria-label={laptop ? "Swap drivers or vans" : "Swap two vans"}
               className="flex min-h-10 shrink-0 items-center gap-1.5 rounded-full border border-line-strong bg-surface px-3.5 text-[13px] font-bold text-ink transition-colors hover:border-ink-faint active:bg-sunken sm:min-h-9"
             >
               <svg
@@ -608,34 +609,30 @@ export function OpenerBoard({
       ) : null}
 
       {swapping ? (
-        laptop ? (
-          <SwapSheet
-            rows={rows}
-            onSwap={(first: OpenerRow, second: SwapWith) =>
-              swap(() => swapOpenerRows(nightKey, first, second, uid))
-            }
-            onClose={closeSwap}
-          />
-        ) : (
-          <SwapVansSheet
-            rows={rows}
-            vans={pickable}
-            spares={
-              pickable
-                ? extraVans(
-                    pickable,
-                    rows,
-                    opening?.extraVansAdded ?? [],
-                    opening?.extraVansRemoved ?? [],
-                  )
-                : []
-            }
-            onSwap={(first: OpenerRow, second: VanSwapWith) =>
-              swap(() => swapOpenerVans(nightKey, first, second, uid))
-            }
-            onClose={closeSwap}
-          />
-        )
+        <SwapSheet
+          rows={rows}
+          vans={pickable}
+          spares={
+            pickable
+              ? extraVans(
+                  pickable,
+                  rows,
+                  opening?.extraVansAdded ?? [],
+                  opening?.extraVansRemoved ?? [],
+                )
+              : []
+          }
+          onSwapDrivers={
+            laptop
+              ? (first: OpenerRow, second: SwapWith) =>
+                  swap(() => swapOpenerRows(nightKey, first, second, uid))
+              : undefined
+          }
+          onSwapVans={(first: OpenerRow, second: VanSwapWith) =>
+            swap(() => swapOpenerVans(nightKey, first, second, uid))
+          }
+          onClose={closeSwap}
+        />
       ) : null}
 
       {noting ? (

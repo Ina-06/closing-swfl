@@ -7,8 +7,8 @@ import { useViewport } from "@/lib/viewport";
 
 /**
  * The frame every bottom sheet in the app has: handle, title, close button,
- * and a panel that keeps clear of the phone's keyboard. TaskSheet and
- * SwapSheet drew it themselves before this existed; new ones start here.
+ * and a panel that keeps clear of the phone's keyboard. TaskSheet
+ * drew it itself before this existed; new ones start here.
  */
 export function BottomSheet({
   title,
