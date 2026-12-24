@@ -4,6 +4,7 @@ import { useState } from "react";
 import { BackSheet, EditVisitSheet } from "@/components/repairs/DealershipSheet";
 import { Button } from "@/components/ui/Button";
 import { ErrorNote } from "@/components/ui/Field";
+import { Fold } from "@/components/ui/Fold";
 import { SearchClear } from "@/components/ui/SearchClear";
 import { stationDateLabel, stationTimeLabel } from "@/lib/constants";
 import { WORKSHOP_MAX, daysAway, matchesVisit, splitVisits } from "@/lib/dealership";
@@ -303,78 +304,57 @@ function Workshops({
   onAdd: (name: string) => void;
   onRemove: (name: string) => void;
 }) {
-  const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState("");
   const name = draft.trim().replace(/\s+/g, " ");
   const known = names.some((each) => each.toLowerCase() === name.toLowerCase());
 
   return (
-    <div>
-      <button
-        type="button"
-        onClick={() => setOpen((was) => !was)}
-        aria-expanded={open}
-        aria-controls="workshops"
-        className="-my-1.5 flex min-h-10 items-center gap-1 rounded-lg px-1 text-[13px] text-ink-muted transition-colors hover:text-ink"
-      >
-        Workshops · {names.length}
-        <svg
-          aria-hidden="true"
-          viewBox="0 0 20 20"
-          className={`size-4 text-ink-faint transition-transform duration-200 motion-reduce:transition-none ${open ? "rotate-180" : ""}`}
-        >
-          <path d="M5 7.5l5 5 5-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-      </button>
-      {open ? (
-        <div id="workshops" className="animate-fade mt-2.5 rounded-xl border border-line bg-surface p-3">
-          {names.length > 0 ? (
-            <ul className="mb-2.5 flex flex-wrap gap-1.5">
-              {names.map((each) => (
-                <li
-                  key={each}
-                  className="flex min-h-10 items-center rounded-lg border border-line pl-3 text-[14px] text-ink"
-                >
-                  <span className="break-words">{each}</span>
-                  <button
-                    type="button"
-                    onClick={() => onRemove(each)}
-                    aria-label={`Remove ${each}`}
-                    className="grid size-10 shrink-0 place-items-center rounded-lg text-ink-faint transition-colors hover:text-overdue"
-                  >
-                    <svg aria-hidden="true" viewBox="0 0 20 20" className="size-4">
-                      <path d="M6 6l8 8M14 6l-8 8" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-                    </svg>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          ) : null}
-          <form
-            className="flex gap-2"
-            onSubmit={(event) => {
-              event.preventDefault();
-              if (!name || known) return;
-              onAdd(name);
-              setDraft("");
-            }}
-          >
-            <input
-              value={draft}
-              onChange={(event) => setDraft(event.target.value)}
-              maxLength={WORKSHOP_MAX}
-              aria-label="Workshop name"
-              placeholder="Workshop name"
-              autoComplete="off"
-              autoCapitalize="words"
-              className="min-h-11 w-full min-w-0 rounded-lg border border-line-strong bg-surface px-3 text-[16px] text-ink outline-none transition-colors placeholder:text-ink-faint focus:border-brand md:text-[14px]"
-            />
-            <Button type="submit" className="min-h-11 shrink-0" disabled={!name || known}>
-              Add
-            </Button>
-          </form>
-        </div>
+    <Fold label="Workshops" count={names.length}>
+      {names.length > 0 ? (
+        <ul className="mb-2.5 flex flex-wrap gap-1.5">
+          {names.map((each) => (
+            <li
+              key={each}
+              className="flex min-h-10 items-center rounded-lg border border-line pl-3 text-[14px] text-ink"
+            >
+              <span className="break-words">{each}</span>
+              <button
+                type="button"
+                onClick={() => onRemove(each)}
+                aria-label={`Remove ${each}`}
+                className="grid size-10 shrink-0 place-items-center rounded-lg text-ink-faint transition-colors hover:text-overdue"
+              >
+                <svg aria-hidden="true" viewBox="0 0 20 20" className="size-4">
+                  <path d="M6 6l8 8M14 6l-8 8" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+                </svg>
+              </button>
+            </li>
+          ))}
+        </ul>
       ) : null}
-    </div>
+      <form
+        className="flex gap-2"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (!name || known) return;
+          onAdd(name);
+          setDraft("");
+        }}
+      >
+        <input
+          value={draft}
+          onChange={(event) => setDraft(event.target.value)}
+          maxLength={WORKSHOP_MAX}
+          aria-label="Workshop name"
+          placeholder="Workshop name"
+          autoComplete="off"
+          autoCapitalize="words"
+          className="min-h-11 w-full min-w-0 rounded-lg border border-line-strong bg-surface px-3 text-[16px] text-ink outline-none transition-colors placeholder:text-ink-faint focus:border-brand md:text-[14px]"
+        />
+        <Button type="submit" className="min-h-11 shrink-0" disabled={!name || known}>
+          Add
+        </Button>
+      </form>
+    </Fold>
   );
 }

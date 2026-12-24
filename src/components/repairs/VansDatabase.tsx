@@ -1,6 +1,7 @@
 "use client";
 
 import { SearchClear } from "@/components/ui/SearchClear";
+import { Fold } from "@/components/ui/Fold";
 import { Dropdown } from "@/components/ui/Dropdown";
 import { Segmented, type SegmentTone } from "@/components/ui/Segmented";
 import { useCallback, useMemo, useState } from "react";
@@ -260,6 +261,8 @@ export function VansDatabase({
 
   return (
     <section aria-label="Vans database" className="space-y-4">
+      {canManage ? <RegistrationEmails vans={inService} uid={uid} onError={onError} /> : null}
+
       {canManage ? (
         <div className="rounded-xl border border-line bg-surface p-3">
           <div className="mb-2.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
@@ -282,8 +285,6 @@ export function VansDatabase({
           />
         </div>
       ) : null}
-
-      {canManage ? <RegistrationEmails vans={inService} uid={uid} onError={onError} /> : null}
 
       {/* The dispatcher has no Add a van card to hang it on. */}
       {!canManage && canManageQr && inService.length > 0 ? (
@@ -1028,12 +1029,14 @@ function VanForm({
 
       {/* Open when changing a van, folded when adding one: the number and the
           VIN are what a new van needs, and these can follow. */}
-      <details open={initialStatus !== undefined} className="mt-2.5">
-        <summary className="w-fit cursor-pointer py-2.5 text-[12px] font-semibold text-ink-muted hover:text-ink">
-          More details
-          <span className="ml-1 font-normal text-ink-faint">· size, color, EZ Pass…</span>
-        </summary>
-        <div className="mt-1.5 grid grid-cols-2 items-end gap-2 md:grid-cols-4">
+      <Fold
+        label="More details"
+        note="size, color, EZ Pass…"
+        card={false}
+        startsOpen={initialStatus !== undefined}
+        className="mt-4"
+      >
+        <div className="grid grid-cols-2 items-end gap-2 md:grid-cols-4">
           {VAN_SPECS.map((spec) => (
             <div key={spec.key} className="min-w-0">
               <label
@@ -1068,7 +1071,7 @@ function VanForm({
             </div>
           ))}
         </div>
-      </details>
+      </Fold>
 
       {initialStatus ? (
         <div className="mt-2.5 flex md:justify-end">

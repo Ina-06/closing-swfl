@@ -11,6 +11,7 @@ import {
   useVendorContacts,
   type VendorContact,
 } from "@/lib/db/emailContacts";
+import { Fold } from "@/components/ui/Fold";
 import { parseEmails, vendorKey } from "@/lib/registration";
 import type { VanRecord } from "@/lib/types";
 
@@ -21,10 +22,9 @@ import type { VanRecord } from "@/lib/types";
  * gets the reminders for its own vans, matched by the Vendor column of the
  * vans database. The daily job reads both — see registrationReminders.ts.
  *
- * Folded by default under Add a van: it is set up once and changed rarely,
- * and sixty vans should not be pushed down the page by it every visit. The
- * folded line still says how many addresses there are and which vendors have
- * none, because a vendor with no address is a reminder that never arrives.
+ * Folded at the top of the tab, where Dealership has its workshops: it is set
+ * up once and changed rarely. The folded line still says when somebody has no
+ * address, because that is a reminder that never arrives.
  */
 
 const INPUT =
@@ -42,7 +42,6 @@ export function RegistrationEmails({
   uid: string;
   onError: (message: string | null) => void;
 }) {
-  const [open, setOpen] = useState(false);
   const team = useRegistrationTeam();
   const vendors = useVendorContacts();
 
@@ -70,74 +69,46 @@ export function RegistrationEmails({
   const loadError = team.error ?? vendors.error;
 
   return (
-    <section
-      aria-label="Registration emails"
-      className="rounded-xl border border-line bg-surface"
-    >
-      <button
-        type="button"
-        onClick={() => setOpen((was) => !was)}
-        aria-expanded={open}
-        aria-controls="registration-emails"
-        className="flex min-h-12 w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors hover:bg-sunken/40"
-      >
-        <span className="min-w-0 flex-1">
-          <span className={`block ${HEADING}`}>Registration emails</span>
-          <span className="mt-0.5 block text-[13px] text-ink-muted">
-            {loading
-              ? "Loading…"
-              : loadError
-                ? "Could not load the email lists"
-                : `${team.team.length} on the SWFL team · ${vendors.vendors.length} ${
-                    vendors.vendors.length === 1 ? "vendor" : "vendors"
-                  }`}
-            {!loading && missing.length > 0 ? (
-              <span className="font-semibold text-caution">
-                {" "}
-                · {missing.length} {missing.length === 1 ? "vendor has" : "vendors have"} no email
-              </span>
-            ) : null}
-            {!loading && !loadError && team.team.length === 0 ? (
-              <span className="font-semibold text-overdue"> · nobody on the team gets reminders</span>
-            ) : null}
+    <Fold
+      label="Registration emails"
+      count={loading || loadError ? undefined : team.team.length + vendors.vendors.length}
+      note={
+        loading ? null : loadError ? (
+          <span className="font-semibold text-overdue">could not load</span>
+        ) : team.team.length === 0 ? (
+          <span className="font-semibold text-overdue">nobody on the team gets reminders</span>
+        ) : missing.length > 0 ? (
+          <span className="font-semibold text-caution">
+            {missing.length} {missing.length === 1 ? "vendor has" : "vendors have"} no email
           </span>
-        </span>
-        <svg
-          aria-hidden="true"
-          viewBox="0 0 20 20"
-          className={`size-5 shrink-0 text-ink-faint transition-transform duration-200 ${open ? "rotate-180" : ""}`}
-        >
-          <path d="M5 7.5l5 5 5-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-      </button>
+        ) : null
+      }
+    >
+      <div className="space-y-5">
+        {loadError ? (
+          <p className="text-[13px] text-overdue">
+            Could not read the email lists: {loadError}. If it says permissions, the
+            Firestore rules need publishing.
+          </p>
+        ) : null}
 
-      {open ? (
-        <div id="registration-emails" className="space-y-5 border-t border-line px-3 pb-4 pt-3.5">
-          {loadError ? (
-            <p className="text-[13px] text-overdue">
-              Could not read the email lists: {loadError}. If it says permissions, the
-              Firestore rules need publishing.
-            </p>
-          ) : null}
+        <TeamList
+          team={team.team}
+          onAdd={(emails) => run("Adding that address", addTeamEmails(emails, uid))}
+          onRemove={(email) => run("Removing that address", removeTeamEmail(email, uid))}
+        />
 
-          <TeamList
-            team={team.team}
-            onAdd={(emails) => run("Adding that address", addTeamEmails(emails, uid))}
-            onRemove={(email) => run("Removing that address", removeTeamEmail(email, uid))}
-          />
-
-          <VendorList
-            vendors={vendors.vendors}
-            missing={missing}
-            onAdd={(name, emails) => run("Adding that vendor", addVendorContact(name, emails, uid))}
-            onEdit={(id, name, emails) =>
-              run("That change", editVendorContact(id, name, emails, uid))
-            }
-            onRemove={(id) => run("Removing that vendor", removeVendorContact(id))}
-          />
-        </div>
-      ) : null}
-    </section>
+        <VendorList
+          vendors={vendors.vendors}
+          missing={missing}
+          onAdd={(name, emails) => run("Adding that vendor", addVendorContact(name, emails, uid))}
+          onEdit={(id, name, emails) =>
+            run("That change", editVendorContact(id, name, emails, uid))
+          }
+          onRemove={(id) => run("Removing that vendor", removeVendorContact(id))}
+        />
+      </div>
+    </Fold>
   );
 }
 

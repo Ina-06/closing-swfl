@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { freeVans, vanProblem, type PickableVan, type VanOwners } from "@/lib/vanChoices";
 import { vanKey } from "@/lib/vans";
 
@@ -37,6 +38,13 @@ export function VanSelect({
   onChange: (van: string) => void;
 }) {
   const current = value.trim();
+  /**
+   * In a row, the list of vans is filled in when somebody reaches for it. Every
+   * row carrying every van was thousands of options, and drawing them and
+   * taking them away again froze the switch to and from this screen.
+   */
+  const [reached, setReached] = useState(false);
+  const reach = () => setReached(true);
   const label = driver ? `Van for ${driver}` : "Van";
 
   if (vans === null) {
@@ -61,7 +69,8 @@ export function VanSelect({
 
   // An empty database is one still loading: nothing to hold the van against yet.
   const problem = vans.length > 0 ? vanProblem(current, vans, owners) : null;
-  const options = freeVans(vans, owners, vanKey(current));
+  const options =
+    variant === "field" || reached ? freeVans(vans, owners, vanKey(current)) : [];
   /** The picked van's recall note — a warning, never a problem. */
   const currentKey = vanKey(current);
   const note =
@@ -159,6 +168,9 @@ export function VanSelect({
         <select
           id={id}
           value={current}
+          onPointerEnter={reach}
+          onPointerDown={reach}
+          onFocus={reach}
           onChange={(event) => onChange(event.target.value)}
           aria-label={label}
           aria-invalid={problem ? true : undefined}

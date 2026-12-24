@@ -147,11 +147,6 @@
 }
 
 @layer base {
-  /* The slider's row under the header, when this login has one. */
-  :root:has([data-portal-switch]) {
-    --portal-row: 3.25rem;
-  }
-
   html {
     -webkit-text-size-adjust: 100%;
     -webkit-tap-highlight-color: transparent;
@@ -191,6 +186,59 @@
   }
   .pb-safe {
     padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  /* The slider between screens (PortalSwitch): a row of its own under the header
+     on a phone. Where the header has the room, on the header's own line. */
+  [data-portal] {
+    --portal-row: 3.25rem;
+    --portal-top: 3.5rem;
+    --portal-height: 2.75rem;
+    --portal-width: 24rem;
+    --portal-text: 14px;
+  }
+  @media (min-width: 1024px) {
+    [data-portal="closer"] {
+      --portal-row: 0rem;
+      --portal-top: 0.625rem;
+      --portal-height: 2.25rem;
+      --portal-width: 17rem;
+      --portal-text: 13px;
+    }
+    /* One width for every header, so the logo and Main menu stay where they are.
+       Of the whole window, scrollbar included: a long screen has one and a
+       short one does not, and that moved everything on each switch. */
+    [data-portal] .portal-bar {
+      width: 100vw;
+      max-width: none;
+      margin-inline: 0;
+      padding-inline: max(2rem, calc((100vw - 1600px) / 2 + 2rem));
+    }
+    [data-portal] header:has(> .portal-bar) {
+      overflow-x: clip;
+    }
+  }
+  /* Dispatch has its own links in the header, so it needs more room. */
+  @media (min-width: 1200px) {
+    [data-portal="dispatch"] {
+      --portal-row: 0rem;
+      --portal-top: 0.625rem;
+      --portal-height: 2.25rem;
+      --portal-width: 17rem;
+      --portal-text: 13px;
+    }
+  }
+  .portal-sticky {
+    overflow-x: clip;
+  }
+  .portal-slot {
+    width: 100vw;
+    top: calc(var(--portal-top) + env(safe-area-inset-top));
+  }
+  .portal-nav {
+    height: var(--portal-height);
+    max-width: var(--portal-width);
+    font-size: var(--portal-text);
   }
 
   /* Sticks directly beneath the closer's header, notch included, so the

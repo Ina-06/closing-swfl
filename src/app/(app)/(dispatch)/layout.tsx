@@ -2,7 +2,7 @@ import Link from "next/link";
 import { BuildTag } from "@/components/BuildTag";
 import { DispatchNote } from "@/components/dispatch/DispatchNote";
 import { NavLink } from "@/components/dispatch/NavLink";
-import { PortalSwitch } from "@/components/PortalSwitch";
+import { PortalRow } from "@/components/PortalSwitch";
 import { RoleGate } from "@/components/RoleGate";
 import { SignOutButton } from "@/components/SignOutButton";
 import { StationDate } from "@/components/StationDate";
@@ -18,7 +18,7 @@ export default function DispatchLayout({
   return (
     <div className="min-h-dvh">
       <header className="sticky top-0 z-20 border-b border-line bg-surface/85 backdrop-blur-md">
-        <div className="mx-auto flex h-14 max-w-[1600px] items-center justify-between gap-4 px-5 sm:px-8">
+        <div className="portal-bar mx-auto flex h-14 max-w-[1600px] items-center justify-between gap-4 px-5 sm:px-8">
           <div className="flex items-center gap-6">
             <Link href="/dispatch" className="rounded-sm">
               <Wordmark />
@@ -44,7 +44,7 @@ export default function DispatchLayout({
             </span>
           </div>
         </div>
-        <PortalSwitch />
+        <PortalRow />
       </header>
 
       <main className="mx-auto max-w-[1600px] px-5 py-8 sm:px-8 sm:py-12">

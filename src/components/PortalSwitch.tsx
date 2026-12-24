@@ -10,8 +10,12 @@ import { setOpenerDoor } from "@/lib/door";
  * One slider between the screens a login works: opening, closing and Fleet for
  * the closer's key, opening, dispatch and Fleet for the dispatcher's.
  *
- * The same control in the same spot under every header, so crossing over moves
- * the thumb and nothing else. Each option is a real link.
+ * Every screen has its own header, so this sits above them all, in the root
+ * layout, and stays put while the screen under it changes. Inside the headers
+ * it was built again on every switch, and could not move until the new screen
+ * had. On a laptop it is on the header's own line, between the logo and Main
+ * menu; on a phone, where there is no room, on a row of its own below. The
+ * headers leave that row with `PortalRow`, and globals.css says when.
  *
  * It follows the login and not the size of the screen, because each key only
  * opens its own screens. A code issued for both opening and closing gets those
@@ -37,60 +41,68 @@ function screensFor(auth: AuthState): readonly Screen[] {
   return [];
 }
 
-/**
- * Where the thumb was last. Each screen has its own header, so the slider on
- * the new one starts from here and slides across.
- */
-let last: Screen | null = null;
+/** The room a header leaves for the slider: a row on a phone, nothing on a laptop. */
+export function PortalRow() {
+  return <div aria-hidden="true" className="h-(--portal-row,0px)" />;
+}
 
-export function PortalSwitch() {
+export function PortalShell({ children }: { children: React.ReactNode }) {
   const auth = useAuth();
   const pathname = usePathname();
   const screens = screensFor(auth);
   const here = screens.find((screen) => pathname.startsWith(SCREENS[screen].href)) ?? null;
-  const [shown, setShown] = useState<Screen | null>(last);
   const closer = auth.status === "signedIn" && auth.role === "closer";
+  /** Tapped, and on its way: the thumb goes at once, not when the screen is ready. */
+  const [going, setGoing] = useState<Screen | null>(null);
+  const [at, setAt] = useState(pathname);
+  // Arrived, or gone elsewhere with Back: the screen says where the thumb is.
+  if (at !== pathname) {
+    setAt(pathname);
+    setGoing(null);
+  }
+  const shown = going ?? here;
 
+  // A reload brings this phone back to the screen it was on.
   useEffect(() => {
-    if (!here) return;
-    // A frame at the old spot first, or there is nothing to slide from.
-    const frame = requestAnimationFrame(() => setShown(here));
-    last = here;
-    // A reload brings this phone back to the screen it was on.
-    if (closer) setOpenerDoor(here === "opening");
-    return () => cancelAnimationFrame(frame);
+    if (closer && here) setOpenerDoor(here === "opening");
   }, [here, closer]);
 
-  if (!here) return null;
-  const at = Math.max(0, screens.indexOf(shown && screens.includes(shown) ? shown : here));
-
   return (
-    <div data-portal-switch="" className="h-[3.25rem] px-4">
-      <nav
-        aria-label="Switch screen"
-        className="relative isolate mx-auto grid h-11 max-w-sm auto-cols-fr grid-flow-col rounded-xl bg-sunken p-1"
-      >
-        <span
-          aria-hidden="true"
-          style={{
-            width: `calc((100% - 0.5rem) / ${screens.length})`,
-            transform: `translateX(${at * 100}%)`,
-          }}
-          className="absolute inset-y-1 left-1 -z-10 rounded-lg bg-surface shadow-[0_1px_3px_rgb(14_20_25/0.16),0_0_0_0.5px_rgb(14_20_25/0.05)] transition-transform duration-[380ms] ease-[cubic-bezier(0.22,0.9,0.24,1)] motion-reduce:transition-none"
-        />
-        {screens.map((screen) => (
-          <Link
-            key={screen}
-            href={SCREENS[screen].href}
-            aria-current={screen === here ? "page" : undefined}
-            className={`relative flex select-none items-center justify-center rounded-lg text-[14px] font-semibold transition-[color,opacity] duration-200 after:absolute after:-inset-y-1 after:inset-x-0 active:opacity-60 ${
-              screen === here ? "text-ink" : "text-ink-muted hover:text-ink"
-            }`}
-          >
-            {SCREENS[screen].label}
-          </Link>
-        ))}
-      </nav>
+    <div data-portal={here ? (screens.includes("dispatch") ? "dispatch" : "closer") : undefined}>
+      {here && shown ? (
+        // No height of its own, and stuck to the top exactly as the headers are.
+        <div className="portal-sticky sticky top-0 z-[21] h-0">
+          <div className="portal-slot pointer-events-none absolute left-0 px-4">
+            <nav
+              aria-label="Switch screen"
+              className="portal-nav pointer-events-auto relative isolate mx-auto grid auto-cols-fr grid-flow-col rounded-xl bg-sunken p-1"
+            >
+              <span
+                aria-hidden="true"
+                style={{
+                  width: `calc((100% - 0.5rem) / ${screens.length})`,
+                  transform: `translateX(${screens.indexOf(shown) * 100}%)`,
+                }}
+                className="absolute inset-y-1 left-1 -z-10 rounded-lg bg-surface shadow-[0_1px_3px_rgb(14_20_25/0.16),0_0_0_0.5px_rgb(14_20_25/0.05)] transition-transform duration-300 ease-[cubic-bezier(0.22,0.9,0.24,1)] will-change-transform motion-reduce:transition-none"
+              />
+              {screens.map((screen) => (
+                <Link
+                  key={screen}
+                  href={SCREENS[screen].href}
+                  onNavigate={() => setGoing(screen)}
+                  aria-current={screen === here ? "page" : undefined}
+                  className={`relative flex select-none items-center justify-center rounded-lg font-semibold transition-colors duration-200 after:absolute after:-inset-y-1.5 after:inset-x-0 ${
+                    screen === shown ? "text-ink" : "text-ink-muted hover:text-ink"
+                  }`}
+                >
+                  {SCREENS[screen].label}
+                </Link>
+              ))}
+            </nav>
+          </div>
+        </div>
+      ) : null}
+      {children}
     </div>
   );
 }

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { BuildTag } from "@/components/BuildTag";
-import { PortalSwitch } from "@/components/PortalSwitch";
+import { PortalRow } from "@/components/PortalSwitch";
 import { RoleGate } from "@/components/RoleGate";
 import { SignOutButton } from "@/components/SignOutButton";
 import { StationDate } from "@/components/StationDate";
@@ -45,7 +45,7 @@ export default function RepairsLayout({
     <AddJobProvider>
       <div className="min-h-dvh">
         <header className="sticky top-0 z-20 border-b border-line bg-surface/90 pt-safe backdrop-blur-md">
-          <div className="mx-auto flex h-14 max-w-3xl lg:max-w-5xl items-center justify-between gap-2 px-4 sm:px-8">
+          <div className="portal-bar mx-auto flex h-14 max-w-3xl lg:max-w-5xl items-center justify-between gap-2 px-4 sm:px-8">
             <Link href="/repairs" className="flex items-center gap-2.5 rounded-sm">
               <Mark className="size-7" />
               <span className="leading-none max-[344px]:sr-only">
@@ -62,7 +62,7 @@ export default function RepairsLayout({
               <AddJobButton />
             </div>
           </div>
-          <PortalSwitch />
+          <PortalRow />
         </header>
 
         <main className="mx-auto max-w-3xl lg:max-w-5xl px-4 py-4 pb-safe sm:px-8 sm:py-8">
