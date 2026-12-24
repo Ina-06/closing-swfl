@@ -9,8 +9,8 @@ import type { CodeAccess, Role } from "@/lib/constants";
  * straight into the close — so the role alone cannot say which of the two
  * screens this phone was last on. This remembers it, per device.
  *
- * Signing in through the Opener door sets it; "Done with opening — go to
- * Closing" clears it. Anything that reads it treats a missing or blocked
+ * Signing in through the Opener door sets it, and the slider at the top keeps
+ * it in step with the screen. Anything that reads it treats a missing or blocked
  * localStorage as "the close", which is where the closer role always went.
  */
 

@@ -19,9 +19,12 @@
  * A broadcast that was typed as two lines was typed as two lines on purpose.
  */
 export function BroadcastNote({
+  label = "Broadcast note",
   children,
   className = "",
 }: {
+  /** "W1 note" when it is only for one wave. */
+  label?: string;
   children: React.ReactNode;
   /** Where it sits on the screen that is showing it. */
   className?: string;
@@ -31,7 +34,7 @@ export function BroadcastNote({
       className={`flex gap-2.5 rounded-lg border border-brand-line bg-brand-soft px-3 py-2.5 ${className}`}
     >
       <span className="shrink-0 pt-px text-[10px] font-bold uppercase leading-[1.5] tracking-wider text-brand">
-        Broadcast note
+        {label}
       </span>
       <span className="min-w-0 flex-1 whitespace-pre-line text-[14px] leading-snug text-brand">
         {children}

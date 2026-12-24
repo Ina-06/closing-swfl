@@ -1,4 +1,4 @@
-import { BUD_WAVE, RESCUE_WAVE, TRAINER_WAVE, waveTone } from "@/lib/waves";
+import { BUD_WAVE, CRASH_WAVE, RESCUE_WAVE, TRAINER_WAVE, waveTone } from "@/lib/waves";
 
 /**
  * A driver's wave, as a small coloured bubble in front of his name.
@@ -22,7 +22,7 @@ export function WaveBubble({
       className={`tnum inline-flex shrink-0 items-center justify-center rounded-full border font-mono font-bold leading-none ${
         size === "md"
           ? "h-7 min-w-10 px-2 text-[12px]"
-          : "h-5 min-w-8 px-1.5 text-[10px]"
+          : `h-5 min-w-8 text-[10px] ${wave === CRASH_WAVE ? "px-1" : "px-1.5"}`
       } ${waveTone(wave)}`}
       title={
         wave === TRAINER_WAVE
@@ -31,6 +31,8 @@ export function WaveBubble({
             ? "BUD — leaves early"
             : wave === RESCUE_WAVE
               ? "On rescues"
+            : wave === CRASH_WAVE
+              ? "Crash wave — launches last"
             : wave.startsWith("C")
               ? `Cycle ${wave.slice(1)}`
               : `Wave ${wave.slice(1)}`

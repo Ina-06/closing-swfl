@@ -12,6 +12,7 @@ import { useAddJob } from "@/components/repairs/AddJob";
 import { AvailableList, splitFleet } from "@/components/repairs/Fleet";
 import { TaskSheet } from "@/components/repairs/TaskSheet";
 import { VansDatabase } from "@/components/repairs/VansDatabase";
+import { Dealership } from "@/components/repairs/Dealership";
 import { VanStatusList } from "@/components/repairs/VanStatusList";
 import { Segmented } from "@/components/ui/Segmented";
 import { Inventory } from "@/components/repairs/Inventory";
@@ -115,8 +116,8 @@ function matches(task: RepairTask, words: string[]): boolean {
  */
 const LINGER_MS = 2200;
 
-/** The board's three views, one tab each — on a phone and a laptop alike. */
-type View = "jobs" | "available" | "vans" | "status" | "inventory";
+/** The board's views, one tab each — on a phone and a laptop alike. */
+type View = "jobs" | "available" | "vans" | "status" | "dealership" | "inventory";
 
 /**
  * What a job card can say about its van.
@@ -351,6 +352,7 @@ export function RepairsBoard({ uid }: { uid: string }) {
             ? null
             : vanDb.vans.filter((van) => vanStatusOf(van) === "issue").length
         }
+        away={vanDb.loading ? null : vanDb.vans.filter((van) => van.dealership !== "").length}
         inventory={
           inventory.loading
             ? null
@@ -421,6 +423,16 @@ export function RepairsBoard({ uid }: { uid: string }) {
             onError={setFailure}
           />
         </>
+      ) : null}
+
+      {view === "dealership" ? (
+        <Dealership
+          vans={vanDb.vans}
+          canMove={canNote}
+          canManage={canManage}
+          uid={uid}
+          onError={setFailure}
+        />
       ) : null}
 
       {view === "inventory" ? (
@@ -989,8 +1001,8 @@ function VanFact({
 }
 
 /**
- * Jobs, Available Vans & Fuel Cards, Vans Database, MT Inventory — the
- * board's four views.
+ * Jobs, Available Vans & Fuel Cards, Vans Database, Status, Dealership, MT Inventory — the
+ * board's views.
  *
  * The same switch on a phone and a laptop. Each option carries the number its
  * list is read for: jobs still to do, spares not yet used today, and vans in
@@ -1004,6 +1016,7 @@ function ViewSwitch({
   available,
   vans,
   issues,
+  away,
   inventory,
 }: {
   view: View;
@@ -1013,6 +1026,8 @@ function ViewSwitch({
   vans: number | null;
   /** Vans with us marked "Yes, (van issue)". */
   issues: number | null;
+  /** Vans at the dealership. */
+  away: number | null;
   /** Already worded — "3 low" or "12 items". */
   inventory: string | null;
 }) {
@@ -1050,6 +1065,12 @@ function ViewSwitch({
           : `${issues} ${issues === 1 ? "issue" : "issues"}`,
     },
     {
+      key: "dealership",
+      label: "Dealership",
+      short: "Dealership",
+      count: away === null ? null : `${away} away`,
+    },
+    {
       key: "inventory",
       label: "MT Inventory",
       short: "MT Inv.",
@@ -1060,10 +1081,11 @@ function ViewSwitch({
   return (
     <Segmented
       role="tablist"
-      ariaLabel="Repairs, available vans and fuel cards, the vans database, van status, or the MT inventory"
+      ariaLabel="Repairs, available vans and fuel cards, the vans database, van status, the dealership, or the MT inventory"
       tone="caution"
       size="lg"
       fill
+      phoneColumns={3}
       stacked
       value={view}
       onChange={onChange}

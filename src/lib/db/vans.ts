@@ -58,6 +58,7 @@ function toVan(data: DocumentData, id: string): VanRecord {
     // Only an explicit false is a returned van — see VanRecord.active.
     active: data.active !== false,
     issue: data.active !== false ? string(data.issue).trim() : "",
+    dealership: string(data.dealership),
     qrPath: typeof data.qrPath === "string" && data.qrPath ? data.qrPath : null,
     qrText: typeof data.qrText === "string" && data.qrText ? data.qrText : null,
     qrUpdatedAt: data.qrUpdatedAt ?? null,
@@ -233,11 +234,6 @@ export function statusCounts(
     for (const filter of STATUS_FILTERS) if (matchesStatus(van, filter)) counts[filter] += 1;
   }
   return counts;
-}
-
-/** A van the opener may hand out: with us and nothing wrong with it. */
-export function vanAssignable(van: Pick<VanRecord, "active" | "issue">): boolean {
-  return vanStatusOf(van) === "yes";
 }
 
 export async function editVan(

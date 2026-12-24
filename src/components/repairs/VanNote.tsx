@@ -10,7 +10,11 @@ import { useState } from "react";
  * One note a van. The Fleet login and the closer add, change and clear it.
  */
 
-/** "+ Recall", or "Recall" once there is one. Smaller than Edit, still a thumb's width. */
+/** The small buttons on a van's row. */
+export const ROW_BUTTON =
+  "min-h-10 shrink-0 whitespace-nowrap rounded-lg border border-line-strong bg-surface px-3 text-[13px] font-semibold text-ink transition-colors hover:border-ink-faint hover:bg-sunken active:bg-sunken";
+
+/** "+ Recall", or "Recall" once there is one. */
 export function NoteButton({
   van,
   note,
@@ -25,11 +29,11 @@ export function NoteButton({
       type="button"
       onClick={onClick}
       aria-label={note ? `Change the recall on ${van}` : `Add a recall to ${van}`}
-      className={`min-h-8 shrink-0 rounded-md border px-2.5 text-[12px] font-semibold transition-colors ${
+      className={
         note
-          ? "border-warn-line bg-warn-soft text-warn hover:brightness-[0.98]"
-          : "border-line text-ink-muted hover:bg-sunken hover:text-ink"
-      }`}
+          ? "min-h-10 shrink-0 whitespace-nowrap rounded-lg border border-warn-line bg-warn-soft px-3 text-[13px] font-semibold text-warn transition-[filter] hover:brightness-[0.98]"
+          : ROW_BUTTON
+      }
     >
       {note ? "Recall" : "+ Recall"}
     </button>
@@ -41,6 +45,15 @@ export function PmBadge() {
   return (
     <span className="inline-flex min-h-6 items-center whitespace-nowrap rounded-md border border-warn-line bg-warn-soft px-1.5 text-[11px] font-bold text-warn">
       Recall
+    </span>
+  );
+}
+
+/** The van is away at the dealership, whatever its status. */
+export function DealershipTag() {
+  return (
+    <span className="inline-flex min-h-8 items-center whitespace-nowrap rounded-lg border border-line-strong bg-surface px-2.5 text-[12px] font-bold text-ink">
+      Dealership
     </span>
   );
 }

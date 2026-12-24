@@ -32,6 +32,7 @@ export function RosterSheet({
   timeEdits,
   onSubmitted,
   broadcast,
+  waveNote,
   busy,
   error,
   onArrived,
@@ -51,6 +52,8 @@ export function RosterSheet({
    * no row yet is a fact about dispatch, not about whether he needs telling.
    */
   broadcast: string;
+  /** The same for his wave alone. */
+  waveNote: string;
   busy: boolean;
   error: string | null;
   onArrived: () => void;
@@ -147,6 +150,12 @@ export function RosterSheet({
               </h3>
               <TimeEditList edits={timeEdits} onSubmitted={onSubmitted} />
             </section>
+          ) : null}
+
+          {waveNote ? (
+            <BroadcastNote label={`${row.wave} note`} className="mt-3">
+              {waveNote}
+            </BroadcastNote>
           ) : null}
 
           {broadcast ? (

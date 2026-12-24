@@ -5,8 +5,8 @@ import { vanKey } from "@/lib/vans";
  * already has.
  *
  * Pure, so the rules can be tested without Firestore: a van goes out only when
- * it is Yes in the vans database (with us, nothing wrong with it) and nobody
- * else on the list has it.
+ * it is Yes in the vans database (with us, nothing wrong with it), is not away
+ * at the dealership, and nobody else on the list has it.
  */
 
 /** What the picker needs of a van in the database. */
@@ -17,7 +17,14 @@ export type PickableVan = {
   issue: string;
   /** A recall note: the van still goes out, but the opener is warned. */
   note: string;
+  /** Its open visit while it is away at the dealership, or "". */
+  dealership: string;
 };
+
+/** Whether a van may be handed out at all: with us, here, nothing wrong with it. */
+export function vanReady(van: Pick<PickableVan, "active" | "issue" | "dealership">): boolean {
+  return van.active && !van.issue && !van.dealership;
+}
 
 /** Who already has each van, by vanKey: another driver's name. */
 export type VanOwners = ReadonlyMap<string, string>;
@@ -46,7 +53,7 @@ export function freeVans(
   return vans.filter((van) => {
     if (!van.key || seen.has(van.key)) return false;
     seen.add(van.key);
-    return van.active && !van.issue && !owners.has(van.key) && van.key !== currentKey;
+    return vanReady(van) && !owners.has(van.key) && van.key !== currentKey;
   });
 }
 
@@ -67,6 +74,7 @@ export function vanProblem(
   if (owner) return `also given to ${owner}`;
   const record = vans.find((van) => van.key === key);
   if (!record) return "not in the vans database";
+  if (record.dealership) return "at the dealership";
   if (!record.active) return "returned (No)";
   if (record.issue) return `issue: ${record.issue}`;
   return null;
@@ -101,13 +109,15 @@ export function extraVans(
 
   const list = new Map<string, ExtraVan>();
   for (const van of byKey.values()) {
-    if (!van.active || van.issue || taken.has(van.key) || off.has(van.key)) continue;
+    if (!vanReady(van) || taken.has(van.key) || off.has(van.key)) continue;
     list.set(van.key, { van: van.van, key: van.key, note: van.note, added: false });
   }
   for (const written of added) {
     const key = vanKey(written);
     if (!key || taken.has(key) || list.has(key)) continue;
     const record = byKey.get(key);
+    // Put on by hand, then sent away: it is not on the lot to be spare.
+    if (record?.dealership) continue;
     list.set(key, { van: record?.van ?? written.trim(), key, note: record?.note ?? "", added: true });
   }
   return [...list.values()].sort((a, b) =>

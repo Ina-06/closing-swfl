@@ -355,7 +355,7 @@ function ImportSheet({ vans, uid, onClose }: { vans: VanRecord[]; uid: string; o
             ) : null}
 
             {plan.tooLong.length > 0 ? (
-              <Section title="Can’t be filled in" count={plan.tooLong.length} hint="Type a shorter version in the van’s Edit form.">
+              <Section title="Can’t be filled in" count={plan.tooLong.length} hint="Change these in the van’s Edit form.">
                 {plan.tooLong.map((item) => (
                   <Question key={item.id} item={item} />
                 ))}

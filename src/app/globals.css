@@ -92,6 +92,10 @@
   --color-wave-w2-line: #ec8a3e;
   --color-wave-w2-ink: #7a3300;
 
+  /* The crash wave: solid red, so it is not W1's pink. White clears 4.5:1. */
+  --color-wave-crash: #cc2436;
+  --color-wave-crash-ink: #ffffff;
+
   /* TRN as a wave: bright cyan, so it never reads as the blue route tag
      beside it. Ink clears 4.5:1 on the face. */
   --color-wave-trn: #c5f6fc;
@@ -143,6 +147,11 @@
 }
 
 @layer base {
+  /* The slider's row under the header, when this login has one. */
+  :root:has([data-portal-switch]) {
+    --portal-row: 3.25rem;
+  }
+
   html {
     -webkit-text-size-adjust: 100%;
     -webkit-tap-highlight-color: transparent;
@@ -187,7 +196,7 @@
   /* Sticks directly beneath the closer's header, notch included, so the
      arrived counter is on screen no matter how far down the list he is. */
   .top-below-header {
-    top: calc(3.5rem + env(safe-area-inset-top));
+    top: calc(3.5rem + var(--portal-row, 0px) + env(safe-area-inset-top));
   }
 
   /* The closer's sheet comes up from the bottom edge it was dragged from.

@@ -103,6 +103,7 @@ function Signals({
 export function WaitingCard({
   entry,
   wave = null,
+  waveNote = "",
   late,
   timeEdit,
   onOpen,
@@ -110,6 +111,8 @@ export function WaitingCard({
   entry: Entry;
   /** His wave off tonight's roster — see waveFor. */
   wave?: string | null;
+  /** What his whole wave is being told tonight, or "". */
+  waveNote?: string;
   /** Minutes past the ETA, or null if he is not late. */
   late: number | null;
   /** What HR changed about his hours tonight, or "". */
@@ -168,6 +171,7 @@ export function WaitingCard({
         <Chevron />
       </span>
 
+      {waveNote ? <WaveNoteStrip wave={wave}>{waveNote}</WaveNoteStrip> : null}
       {entry.notes ? <NoteStrip>{entry.notes}</NoteStrip> : null}
       {timeEdit ? <TimeEditStrip>{timeEdit}</TimeEditStrip> : null}
     </button>
@@ -195,6 +199,7 @@ export function WaitingCard({
 export function RosterCard({
   row,
   note,
+  waveNote = "",
   timeEdit,
   van = "",
   onOpen,
@@ -202,6 +207,7 @@ export function RosterCard({
   row: RosterEntry;
   /** Written before he had a row. Stored on the session — see lib/notes. */
   note: string;
+  waveNote?: string;
   /**
    * HR's edit to his hours. Reaches a dashed card for free, because it was
    * never kept on the row in the first place — see lib/timeEdits.
@@ -252,6 +258,7 @@ export function RosterCard({
         <Chevron />
       </span>
 
+      {waveNote ? <WaveNoteStrip wave={row.wave}>{waveNote}</WaveNoteStrip> : null}
       {note ? <NoteStrip>{note}</NoteStrip> : null}
       {timeEdit ? <TimeEditStrip>{timeEdit}</TimeEditStrip> : null}
     </button>
@@ -270,11 +277,13 @@ export function RosterCard({
 export function YardCard({
   entry,
   wave = null,
+  waveNote = "",
   timeEdit,
   onOpen,
 }: {
   entry: Entry;
   wave?: string | null;
+  waveNote?: string;
   timeEdit: string;
   onOpen: () => void;
 }) {
@@ -310,6 +319,7 @@ export function YardCard({
           useful in the ninety seconds this card describes: he is stood at the
           van with the driver in front of him. It used to disappear the moment
           the van pulled in, which is exactly when it was needed. */}
+      {waveNote ? <WaveNoteStrip wave={wave}>{waveNote}</WaveNoteStrip> : null}
       {entry.notes ? <NoteStrip>{entry.notes}</NoteStrip> : null}
       {/* The ninety seconds this card describes is the whole reason a time edit
           is on his phone at all: the driver is stood at the van, and if his
@@ -409,6 +419,16 @@ export function DoneCard({
           against the hours. */}
       {timeEdit ? <TimeEditStrip>{timeEdit}</TimeEditStrip> : null}
     </button>
+  );
+}
+
+/** What the whole wave is being told. Blue, like the broadcast: it is not about him. */
+function WaveNoteStrip({ wave, children }: { wave: string | null; children: React.ReactNode }) {
+  return (
+    <span className="mt-2.5 flex gap-2 rounded-lg border border-brand-line bg-brand-soft px-2.5 py-2 text-brand">
+      <span className="shrink-0 text-[10px] font-bold uppercase tracking-wider">{wave} note</span>
+      <span className="whitespace-pre-line text-[13px] leading-snug">{children}</span>
+    </span>
   );
 }
 

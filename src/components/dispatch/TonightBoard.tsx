@@ -131,11 +131,18 @@ export function TonightBoard({
       {/* The same strip the closer has at the top of his phone, in the same blue,
           reading the same words. It is here rather than only on his screen so
           that whoever typed it can see it went out — a broadcast you cannot
-          confirm is a broadcast you type twice. Written from Note all in the
+          confirm is a broadcast you type twice. Written from + Note in the
           bar above; clearing that box takes this away. */}
       {session.broadcastNote ? (
         <BroadcastNote>{session.broadcastNote}</BroadcastNote>
       ) : null}
+      {Object.entries(session.waveNotes)
+        .sort(([a], [b]) => waveRank(a) - waveRank(b))
+        .map(([wave, note]) => (
+          <BroadcastNote key={wave} label={`${wave} note`}>
+            {note}
+          </BroadcastNote>
+        ))}
 
       <EntryForm
         nightKey={nightKey}

@@ -181,12 +181,14 @@ service cloud.firestore {
       // it, and half of what everybody needs to hear is only discovered once
       // somebody is stood in the yard.
       //
+      // `waveNotes` is the same thing for one wave, keyed by the wave.
+      //
       // `closedBy` is here because End Day says who closed the night. What it
       // may say is checked below in serverOwnedIntact(), for every role.
       function closerSessionFields() {
         return changedKeys().hasOnly([
           'status', 'closedAt', 'closedBy', 'rosterNotes', 'broadcastNote',
-          'updatedAt', 'updatedBy'
+          'waveNotes', 'updatedAt', 'updatedBy'
         ]);
       }
 
@@ -367,8 +369,8 @@ service cloud.firestore {
     // The opener's note for a driver's next shift, one document each.
     //
     // Top-level because it waits for a night that does not exist yet. The
-    // opener writes it, corrects it and takes it back, until it is given. The
-    // closer does one thing: say which night it was given.
+    // opener, the closer and the dispatcher write it, correct it and take it
+    // back, until it is given. Only the closer says which night that was.
     match /driverNotes/{noteId} {
       function noteTextOk() {
         return request.resource.data.text is string
@@ -376,8 +378,12 @@ service cloud.firestore {
                && request.resource.data.text.size() <= 500;
       }
 
+      function writesNotes() {
+        return isOpener() || isCloser() || isDispatcher();
+      }
+
       allow read: if signedIn();
-      allow create: if isOpener()
+      allow create: if writesNotes()
                     && request.resource.data.keys().hasOnly([
                       'driverId', 'fullName', 'nameKey', 'text', 'nightKey',
                       'givenNight', 'createdAt', 'updatedAt', 'updatedBy'
@@ -388,14 +394,14 @@ service cloud.firestore {
                     && request.resource.data.nameKey is string
                     && request.resource.data.givenNight == ''
                     && noteTextOk();
-      allow update: if (isOpener()
+      allow update: if (writesNotes()
                         && resource.data.givenNight == ''
                         && changedKeys().hasOnly(['text', 'updatedAt', 'updatedBy'])
                         && noteTextOk())
                     || (isCloser()
                         && changedKeys().hasOnly(['givenNight', 'updatedAt', 'updatedBy'])
                         && request.resource.data.givenNight.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'));
-      allow delete: if isOpener() && resource.data.givenNight == '';
+      allow delete: if writesNotes() && resource.data.givenNight == '';
     }
 
     // What the settings screen decides. One document so far: `closingForm`,
@@ -568,7 +574,7 @@ service cloud.firestore {
           'van', 'vendor', 'vin', 'vendorNumber', 'registrationExpires', 'key',
           'plate', 'make', 'model', 'note',
           'size', 'type', 'type2', 'year', 'color', 'fuelType', 'telematics',
-          'ezPass', 'odometerReceived', 'snowTires',
+          'ezPass', 'odometerReceived', 'snowTires', 'partitioned', 'damages',
           'active', 'issue', 'createdAt', 'updatedAt', 'updatedBy'
         ];
       }
@@ -610,17 +616,45 @@ service cloud.firestore {
                    || (request.resource.data.model is string && request.resource.data.model.size() <= 60));
       }
 
-      // The ten details of lib/vanSpecs.ts: short text when present.
+      // The details of lib/vanSpecs.ts: short text when present, or one of
+      // its dropdown's answers.
       function specOk(key) {
         return !(key in request.resource.data)
                || (request.resource.data[key] is string
                    && request.resource.data[key].size() <= 60);
       }
+      function pickedOk(key, answers) {
+        return !(key in request.resource.data) || request.resource.data[key] in answers;
+      }
       function specsOk() {
         return specOk('size') && specOk('type') && specOk('type2')
                && specOk('year') && specOk('color') && specOk('fuelType')
                && specOk('telematics') && specOk('ezPass')
-               && specOk('odometerReceived') && specOk('snowTires');
+               && specOk('odometerReceived') && specOk('snowTires')
+               && pickedOk('partitioned', ['', 'Yes', 'No', 'Removed'])
+               && pickedOk('damages', ['', 'Yes', 'No', 'Repaired']);
+      }
+
+      // `dealership` is the van's open visit, "" when it is here. It is only
+      // ever set together with the visit it names, on a van that is not away
+      // already, and only ever cleared after that.
+      function dealershipOk() {
+        let was = resource.data.get('dealership', '');
+        let now = request.resource.data.get('dealership', '');
+        return was == now
+               || (was != '' && now == '')
+               || (was == '' && now is string
+                   && getAfter(/databases/$(database)/documents/dealershipVisits/$(now)).data.vanId == vanId
+                   && getAfter(/databases/$(database)/documents/dealershipVisits/$(now)).data.inAt == null);
+      }
+
+      // Sending a van out touches nothing else on it. Bringing it back may
+      // clear its issue, when that is what was repaired.
+      function movesDealership() {
+        return changedKeys().hasOnly(['dealership', 'issue', 'updatedAt', 'updatedBy'])
+               && changedKeys().hasAny(['dealership'])
+               && (!changedKeys().hasAny(['issue'])
+                   || (request.resource.data.dealership == '' && request.resource.data.issue == ''));
       }
 
       allow read: if isRepairs() || isCloser() || isOpener() || isDispatcher();
@@ -634,7 +668,8 @@ service cloud.firestore {
                     && registrationOk()
                     && activeOk();
       allow update: if (isRepairs()
-                        && changedKeys().hasOnly(vanFields())
+                        && changedKeys().hasOnly(vanFields().concat(['dealership']))
+                        && dealershipOk()
                         && registrationOk()
                         && activeOk()
                         && noteOk()
@@ -642,8 +677,60 @@ service cloud.firestore {
                         && specsOk())
                     || (isPermanentCloser()
                         && changedKeys().hasOnly(['note', 'updatedAt', 'updatedBy'])
-                        && noteOk());
+                        && noteOk())
+                    || (isPermanentCloser() && movesDealership() && dealershipOk());
       allow delete: if isRepairs();
+    }
+
+    // Vans away for a big repair: one document a visit, open until `inAt`.
+    //
+    // The Fleet login and the closer send a van out and bring it back; the
+    // dispatcher reads. A finished visit is the record of where the van went
+    // and is never deleted. An open one can be, for the wrong van.
+    match /dealershipVisits/{visitId} {
+      function sendsVans() {
+        return isRepairs() || isPermanentCloser();
+      }
+
+      function visitOk() {
+        let data = request.resource.data;
+        return data.workshop is string && data.workshop.size() > 0 && data.workshop.size() <= 80
+               && data.po is string && data.po.size() <= 40
+               && data.issue is string && data.issue.size() <= 200
+               && data.outAt is timestamp
+               && (data.inAt == null || (data.inAt is timestamp && data.inAt >= data.outAt))
+               && (data.resolved == null || data.resolved is bool);
+      }
+
+      allow read: if sendsVans() || isDispatcher();
+      allow create: if sendsVans()
+                    && request.resource.data.keys().hasOnly([
+                      'vanId', 'van', 'workshop', 'po', 'issue', 'outAt', 'inAt',
+                      'resolved', 'createdAt', 'updatedAt', 'updatedBy'
+                    ])
+                    && visitOk()
+                    && request.resource.data.van is string
+                    && request.resource.data.inAt == null
+                    && getAfter(/databases/$(database)/documents/vans/$(request.resource.data.vanId)).data.dealership == visitId;
+      allow update: if sendsVans()
+                    && changedKeys().hasOnly([
+                      'workshop', 'po', 'issue', 'outAt', 'inAt', 'resolved',
+                      'updatedAt', 'updatedBy'
+                    ])
+                    && visitOk()
+                    && (resource.data.inAt == null || request.resource.data.inAt != null);
+      allow delete: if sendsVans() && resource.data.inAt == null;
+    }
+
+    // The workshops in the Dealership form's dropdown. One document, one list.
+    match /dealershipSettings/{docId} {
+      allow read: if isRepairs() || isPermanentCloser() || isDispatcher();
+      allow create, update: if isRepairs()
+                            && docId == 'workshops'
+                            && request.resource.data.keys().hasOnly(['names', 'updatedAt', 'updatedBy'])
+                            && request.resource.data.names is list
+                            && request.resource.data.names.size() <= 60;
+      allow delete: if false;
     }
 
     // Who the registration reminders go to: each vendor's addresses, typed in

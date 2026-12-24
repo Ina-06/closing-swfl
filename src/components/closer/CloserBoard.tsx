@@ -3,7 +3,7 @@
 import { SearchClear } from "@/components/ui/SearchClear";
 import { Segmented } from "@/components/ui/Segmented";
 import Link from "next/link";
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
 import { AddDriverSheet } from "@/components/closer/AddDriverSheet";
 import { AllReturningBanner } from "@/components/closer/AllReturningBanner";
 import { ArrivalSheet } from "@/components/closer/ArrivalSheet";
@@ -41,7 +41,7 @@ import { pendingNote } from "@/lib/notes";
 import { useClosingForm } from "@/lib/db/closingForm";
 import { setTimeEditSubmitted, useTimeEdits } from "@/lib/db/timeEdits";
 import { editsForCloser, openEditText } from "@/lib/timeEdits";
-import { rosterNotEntered, waveFor, waveRank } from "@/lib/waves";
+import { rosterNotEntered, waveFor, waveNoteFor, waveRank } from "@/lib/waves";
 import {
   infractionsByDriver,
   nightTotals,
@@ -186,13 +186,8 @@ export function CloserBoard({
   const [query, setQuery] = useState("");
   const [openId, setOpenId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
-  /**
-   * The note sheet is open, and whether it is about one driver or everybody.
-   *
-   * One piece of state rather than two booleans, because the sheet is one sheet
-   * and two flags could both be true — which is a state that has no rendering.
-   */
-  const [noting, setNoting] = useState<"driver" | "everyone" | null>(null);
+  const [noting, setNoting] = useState(false);
+  const closeNotes = useCallback(() => setNoting(false), []);
   /** The dashed name whose sheet is open. Opening it writes nothing. */
   const [openRoster, setOpenRoster] = useState<RosterEntry | null>(null);
   const [arriving, setArriving] = useState(false);
@@ -668,7 +663,7 @@ export function CloserBoard({
               ) : null}
             </div>
 
-            {/* All three live in the sticky header rather than under the list. A
+            {/* Both live in the sticky header rather than under the list. A
                 van turns up unannounced, something worth writing down about a
                 driver occurs to him, the gate code turns out to have changed —
                 all at moments when there are still twenty names between the closer and
@@ -676,26 +671,14 @@ export function CloserBoard({
             <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-1.5">
               <button
                 type="button"
-                onClick={() => setNoting("driver")}
+                onClick={() => setNoting(true)}
+                aria-label="Add a note for a driver, a wave or everyone"
                 className="flex min-h-11 items-center gap-0.5 whitespace-nowrap rounded-full border border-line-strong bg-surface px-2 text-[12px] font-bold sm:gap-1 sm:px-3 sm:text-[13px] text-ink active:brightness-[0.97]"
               >
                 <span aria-hidden="true" className="text-[14px] leading-none max-[374px]:hidden sm:text-[16px]">
                   +
                 </span>
                 Note
-              </button>
-              {/* Blue, like the strip it writes, so the two are obviously the
-                  same thing seen from either end. */}
-              <button
-                type="button"
-                onClick={() => setNoting("everyone")}
-                aria-label="Add a note for everyone tonight"
-                className="flex min-h-11 items-center gap-0.5 whitespace-nowrap rounded-full border border-brand-line bg-surface px-2 text-[12px] font-bold sm:gap-1 sm:px-3 sm:text-[13px] text-brand active:brightness-[0.97]"
-              >
-                <span aria-hidden="true" className="text-[14px] leading-none max-[374px]:hidden sm:text-[16px]">
-                  +
-                </span>
-                Note all
               </button>
               <button
                 type="button"
@@ -810,6 +793,7 @@ export function CloserBoard({
                   <WaitingCard
                     entry={entry}
                     wave={waveFor(session, entry.driverId)}
+                    waveNote={waveNoteFor(session, waveFor(session, entry.driverId))}
                     late={minutesLate(entry.eta, now)}
                     timeEdit={openEditText(edits, entry.driverId)}
                     onOpen={() => setOpenId(entry.id)}
@@ -865,6 +849,7 @@ export function CloserBoard({
                           <WaitingCard
                             entry={row.entry}
                             wave={waveFor(session, row.entry.driverId)}
+                            waveNote={waveNoteFor(session, waveFor(session, row.entry.driverId))}
                             late={null}
                             timeEdit={openEditText(edits, row.entry.driverId)}
                             onOpen={() => setOpenId(row.entry.id)}
@@ -875,6 +860,7 @@ export function CloserBoard({
                           <RosterCard
                             row={row.roster}
                             note={pendingNote(session, row.roster.driverId)}
+                            waveNote={waveNoteFor(session, row.roster.wave)}
                             timeEdit={openEditText(edits, row.roster.driverId)}
                             van={openerVanForRoster(openerRows, row.roster)}
                             onOpen={() => {
@@ -911,6 +897,7 @@ export function CloserBoard({
                     <YardCard
                       entry={entry}
                       wave={waveFor(session, entry.driverId)}
+                      waveNote={waveNoteFor(session, waveFor(session, entry.driverId))}
                       timeEdit={openEditText(edits, entry.driverId)}
                       onOpen={() => setOpenId(entry.id)}
                     />
@@ -989,15 +976,12 @@ export function CloserBoard({
 
       {noting ? (
         <NoteSheet
-          /* Keyed by which kind it is, so switching between them starts the box
-             from the right text rather than from the last one's. */
-          key={noting}
           nightKey={nightKey}
           session={session}
           entries={entries}
           uid={uid}
-          broadcast={noting === "everyone"}
-          onClose={() => setNoting(null)}
+          driverNotes={driverNotes}
+          onClose={closeNotes}
         />
       ) : null}
 
@@ -1013,6 +997,7 @@ export function CloserBoard({
             );
           }}
           broadcast={session.broadcastNote}
+          waveNote={waveNoteFor(session, openRoster.wave)}
           busy={arriving}
           error={addError}
           onArrived={() => void addFromRoster(openRoster)}
@@ -1033,6 +1018,8 @@ export function CloserBoard({
           )}
           form={form}
           broadcast={session.broadcastNote}
+          wave={waveFor(session, open.driverId)}
+          waveNote={waveNoteFor(session, waveFor(session, open.driverId))}
           scorecard={scorecards.get(open.driverId) ?? null}
           scorecardWeek={scorecardWeek}
           /* The clock itself, not a lateness worked out from it. The sheet

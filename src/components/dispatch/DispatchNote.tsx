@@ -1,11 +1,14 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { NoteSheet } from "@/components/NoteSheet";
 import { useAuth } from "@/lib/auth/AuthProvider";
 import { useEntries } from "@/lib/db/entries";
+import { useDriverNotes } from "@/lib/db/driverNotes";
+import { entryWithNotes, sessionWithNotes } from "@/lib/driverNotes";
 import { startedRows } from "@/lib/openedForms";
 import { useTonightSession } from "@/lib/db/sessions";
+import type { Session } from "@/lib/types";
 
 /**
  * The dispatcher's way into the same note sheet the closer has.
@@ -31,9 +34,8 @@ import { useTonightSession } from "@/lib/db/sessions";
 export function DispatchNote() {
   const auth = useAuth();
   const { nightKey, session } = useTonightSession();
-  const { entries: allEntries } = useEntries(nightKey);
-  /** Which note is being written, or null. One value — see CloserBoard. */
-  const [open, setOpen] = useState<"driver" | "everyone" | null>(null);
+  const [open, setOpen] = useState(false);
+  const close = useCallback(() => setOpen(false), []);
 
   /**
    * Nothing at all until there is a night to write on.
@@ -50,42 +52,50 @@ export function DispatchNote() {
     <>
       <button
         type="button"
-        onClick={() => setOpen("driver")}
-        className="flex items-center gap-1 rounded-full border border-line-strong bg-surface px-2.5 py-1 text-[12px] font-semibold text-ink transition-colors hover:bg-sunken"
+        onClick={() => setOpen(true)}
+        aria-label="Add a note for a driver, a wave or everyone"
+        className="flex min-h-9 items-center gap-1 rounded-full border border-line-strong bg-surface px-3 text-[12px] font-semibold text-ink transition-colors hover:bg-sunken"
       >
         <span aria-hidden="true" className="text-[14px] leading-none">
           +
         </span>
         Note
       </button>
-
-      {/* Beside it rather than inside the note sheet, because it is a different
-          decision made at a different moment: one is about a driver they have
-          just thought of, the other is something the whole yard needs told and
-          usually gets typed once, early. Blue, like the strip it writes. */}
-      <button
-        type="button"
-        onClick={() => setOpen("everyone")}
-        aria-label="Add a note for everyone tonight"
-        className="flex items-center gap-1 rounded-full border border-brand-line bg-surface px-2.5 py-1 text-[12px] font-semibold text-brand transition-colors hover:bg-brand-soft"
-      >
-        <span aria-hidden="true" className="text-[14px] leading-none">
-          +
-        </span>
-        Note all
-      </button>
-
       {open ? (
-        <NoteSheet
-          key={open}
-          nightKey={nightKey}
-          session={session}
-          entries={startedRows(allEntries, session.roster)}
-          uid={auth.uid}
-          broadcast={open === "everyone"}
-          onClose={() => setOpen(null)}
-        />
+        <Notes nightKey={nightKey} session={session} uid={auth.uid} onClose={close} />
       ) : null}
     </>
+  );
+}
+
+/** Its own component, so the rows and the waiting notes are read only while it is open. */
+function Notes({
+  nightKey,
+  session,
+  uid,
+  onClose,
+}: {
+  nightKey: string;
+  session: Session;
+  uid: string;
+  onClose: () => void;
+}) {
+  const { entries, loading } = useEntries(nightKey);
+  const { notes } = useDriverNotes(nightKey);
+  const night = useMemo(() => sessionWithNotes(session, notes), [session, notes]);
+  const rows = useMemo(
+    () => startedRows(entries.map((entry) => entryWithNotes(entry, notes)), session.roster),
+    [entries, notes, session.roster],
+  );
+  if (loading) return null;
+  return (
+    <NoteSheet
+      nightKey={nightKey}
+      session={night}
+      entries={rows}
+      driverNotes={notes}
+      uid={uid}
+      onClose={onClose}
+    />
   );
 }

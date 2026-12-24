@@ -28,6 +28,14 @@ export const BUD_WAVE = "BUD";
 /** "Resc" on its own — on rescues, not training. The RES tag's colour. */
 export const RESCUE_WAVE = "RES";
 
+/**
+ * The crash wave: the late one, out around 1 PM. The sheet writes the word
+ * where the wave goes, usually on its very first rows, so it is read wherever
+ * it is and listed last. A launch wave like any other, not a tag: it has its
+ * own count and its own start time.
+ */
+export const CRASH_WAVE = "Crash";
+
 /** Not a launch wave: a trainer or a BUD. Neither opens a wave group. */
 export function isTagWave(wave: string | null | undefined): boolean {
   return wave === TRAINER_WAVE || wave === BUD_WAVE || wave === RESCUE_WAVE;
@@ -51,6 +59,7 @@ export function normalizeWave(input: string): string | null {
     return /\b(?:trn|trainer|trnr)\b/.test(plain) ? TRAINER_WAVE : RESCUE_WAVE;
   }
   if (/^(?:bud|buds)$/.test(plain)) return BUD_WAVE;
+  if (/^crash(?: (?:route|wave))?$/.test(plain)) return CRASH_WAVE;
 
   const cycle = /^(?:c|cycle|cyc) ?(\d{1,2})$/.exec(plain);
   if (cycle) return `C${Number(cycle[1])}`;
@@ -64,7 +73,7 @@ export function normalizeWave(input: string): string | null {
 /**
  * Where a wave sorts, the same everywhere in the app: trainers first, then
  * every cycle before every wave, then by number — TRN, C0, W0, W1, W2 … —
- * then RES and BUD. A missing wave goes last, because a driver nobody has put
+ * then RES and BUD, then Crash, the last out. A missing wave goes last, because a driver nobody has put
  * in a wave yet is the one to sort out, not the one to launch first.
  */
 export function waveRank(wave: string | null | undefined): number {
@@ -73,17 +82,18 @@ export function waveRank(wave: string | null | undefined): number {
   if (wave === TRAINER_WAVE) return -1;
   if (wave === RESCUE_WAVE) return 5_500;
   if (wave === BUD_WAVE) return 6_000;
+  if (wave === CRASH_WAVE) return 7_000;
   const number = Number(wave.slice(1)) || 0;
   return (wave[0] === "C" ? 0 : 1_000) + number;
 }
 
 /** Every wave the add-a-name picker offers, in launch order. */
-export const WAVE_CHOICES = ["TRN", "C0", "W0", "W1", "W2", "W3", "RES", "BUD"] as const;
+export const WAVE_CHOICES = ["TRN", "C0", "W0", "W1", "W2", "W3", "RES", "BUD", CRASH_WAVE] as const;
 
 /**
  * The bubble's colours, as Tailwind classes off the tokens in globals.css.
  *
- * C0 white, W0 green, W1 pink, W2 orange, TRN cyan, BUD purple — the colours the station already
+ * C0 white, W0 green, W1 pink, W2 orange, TRN cyan, BUD purple, Crash red — the colours the station already
  * calls them by. Anything past W2 is plain, so a new wave still shows its name
  * without pretending to a colour nobody chose for it.
  */
@@ -97,6 +107,9 @@ export function waveTone(wave: string): string {
       return "border-wave-w1-line bg-wave-w1 text-wave-w1-ink";
     case "W2":
       return "border-wave-w2-line bg-wave-w2 text-wave-w2-ink";
+    // Solid, so it is never taken for W1's pink.
+    case CRASH_WAVE:
+      return "border-wave-crash bg-wave-crash text-wave-crash-ink";
     // Cyan, apart from the blue route tag beside it.
     case TRAINER_WAVE:
       return "border-wave-trn-line bg-wave-trn text-wave-trn-ink";
@@ -248,6 +261,7 @@ function isHeader(cells: string[]): boolean {
  *   - A blank wave cell takes the wave from the line above, which is how a
  *     sheet that writes each wave once per group reads.
  *   - The same name twice is kept once, first one wins.
+ *   - "Crash" beside another wave, in the route column say, is a Crash.
  *
  * Names get the same cleanup the dispatch paste does (ALL CAPS, numbering).
  */
@@ -266,6 +280,8 @@ export function parseOpenerPaste(text: string): OpenerLine[] {
     if (cells.length === 0 || isHeader(cells)) continue;
 
     let wave: string | null = null;
+    /** The wave a Crash was written beside, which the lines under it are on. */
+    let beside: string | null = null;
     let van = "";
     let route = "";
     const nameParts: string[] = [];
@@ -273,7 +289,13 @@ export function parseOpenerPaste(text: string): OpenerLine[] {
     const faults: string[] = [];
 
     for (const cell of cells) {
-      let asWave: string | null = wave === null ? normalizeWave(cell) : null;
+      const plainWave = normalizeWave(cell);
+      if (wave !== null && plainWave !== null && (wave === CRASH_WAVE || plainWave === CRASH_WAVE)) {
+        beside ??= wave === CRASH_WAVE ? plainWave : wave;
+        wave = CRASH_WAVE;
+        continue;
+      }
+      let asWave: string | null = wave === null ? plainWave : null;
       if (!asWave && wave === null) {
         const labelled = waveWithLabel(cell);
         if (labelled) {
@@ -300,7 +322,8 @@ export function parseOpenerPaste(text: string): OpenerLine[] {
     // A wave written on a row of its own still opens a group below it. A
     // trainer does not: he is one line in the middle of somebody's wave, and
     // the blank cells under him still belong to that wave.
-    if (wave && !isTagWave(wave)) lastWave = wave;
+    const group = beside ?? wave;
+    if (group && !isTagWave(group)) lastWave = group;
     if (!name) continue;
 
     const key = nameKey(name);
@@ -332,6 +355,14 @@ export function waveFor(
   driverId: string,
 ): string | null {
   return session.roster.find((row) => row.driverId === driverId)?.wave ?? null;
+}
+
+/** What a driver's wave is being told tonight, or "". */
+export function waveNoteFor(
+  session: { waveNotes: Record<string, string> },
+  wave: string | null | undefined,
+): string {
+  return (wave && session.waveNotes[wave]) || "";
 }
 
 /**

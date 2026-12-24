@@ -2,7 +2,16 @@
 
 import { useMemo, useState } from "react";
 import { matchesStatus, setVanNote, setVanStatus, statusCounts, vanStatusOf } from "@/lib/db/vans";
-import { NoteButton, NoteEditor, NoteLine, PmBadge } from "@/components/repairs/VanNote";
+import { SendSheet } from "@/components/repairs/DealershipSheet";
+import { sendToDealership, useWorkshops } from "@/lib/db/dealership";
+import {
+  DealershipTag,
+  NoteButton,
+  NoteEditor,
+  NoteLine,
+  PmBadge,
+  ROW_BUTTON,
+} from "@/components/repairs/VanNote";
 import { vanNumber } from "@/lib/vans";
 import { compareVans } from "@/lib/waves";
 import { SearchClear } from "@/components/ui/SearchClear";
@@ -21,7 +30,8 @@ import type { VanRecord } from "@/lib/types";
  * The vans database with everything but the answer taken away, for walking
  * the lot and checking vans off one after another: the van, its status, and
  * Edit. Only the Fleet login edits the status. The Fleet login and the closer
- * add a recall note (+ Recall); the dispatcher crossing over reads it.
+ * add a recall note (+ Recall) and send a van out for a big repair
+ * (+ Dealership); the dispatcher crossing over reads both.
  */
 export function VanStatusList({
   vans,
@@ -42,6 +52,9 @@ export function VanStatusList({
   const [filter, setFilter] = useState<StatusFilter>("all");
   const [editing, setEditing] = useState<string | null>(null);
   const [noting, setNoting] = useState<string | null>(null);
+  /** The van whose dealership form is open. */
+  const [sending, setSending] = useState<VanRecord | null>(null);
+  const workshops = useWorkshops();
 
   const sorted = useMemo(
     () => [...vans].sort((a, b) => compareVans(a.van, b.van)),
@@ -133,6 +146,7 @@ export function VanStatusList({
                 setEditing(null);
                 setNoting((was) => (was === van.id ? null : van.id));
               }}
+              onSend={() => setSending(van)}
               onClose={() => setEditing(null)}
               onCloseNote={() => setNoting(null)}
               onSaveNote={(note) => {
@@ -165,6 +179,25 @@ export function VanStatusList({
           ))}
         </ul>
       )}
+
+      {sending ? (
+        <SendSheet
+          van={sending}
+          workshops={workshops.names}
+          onSend={(draft) => {
+            setSending(null);
+            onError(null);
+            sendToDealership(sending, draft, uid).catch((err: unknown) =>
+              onError(
+                err instanceof Error
+                  ? `Sending ${sending.van}: ${err.message}`
+                  : `${sending.van} was not sent.`,
+              ),
+            );
+          }}
+          onClose={() => setSending(null)}
+        />
+      ) : null}
     </div>
   );
 }
@@ -177,6 +210,7 @@ function StatusRow({
   noting,
   onEdit,
   onNote,
+  onSend,
   onClose,
   onCloseNote,
   onSave,
@@ -189,6 +223,7 @@ function StatusRow({
   noting: boolean;
   onEdit: () => void;
   onNote: () => void;
+  onSend: () => void;
   onClose: () => void;
   onCloseNote: () => void;
   onSave: (choice: StatusChoice, issue: string) => void;
@@ -198,12 +233,13 @@ function StatusRow({
 
   return (
     <li className={editing ? "bg-caution-soft/35" : ""}>
-      <div className="flex min-h-14 items-center gap-3 px-4 py-2.5">
+      <div className="flex min-h-14 gap-x-3 gap-y-2.5 px-4 py-2.5 max-sm:flex-col sm:items-center">
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
           <span className="tnum w-[7.5rem] shrink-0 font-mono text-[15px] font-bold text-ink">
             {van.van}
           </span>
           <StatusChip van={van} />
+          {van.dealership ? <DealershipTag /> : null}
           {van.note ? <PmBadge /> : null}
           {status === "issue" ? (
             <span className="min-w-0 basis-full break-words text-[13px] leading-snug text-ink-muted md:basis-auto md:flex-1">
@@ -212,18 +248,28 @@ function StatusRow({
           ) : null}
         </div>
         {(canEdit && !editing) || canNote ? (
-          <div className="flex shrink-0 flex-col items-end gap-1">
+          <div className="flex shrink-0 flex-row-reverse items-center gap-1.5 max-sm:*:flex-auto">
             {canEdit && !editing ? (
               <button
                 type="button"
                 onClick={onEdit}
                 aria-label={`Edit the status of ${van.van}`}
-                className="min-h-10 shrink-0 rounded-lg border border-line-strong bg-surface px-3.5 text-[13px] font-semibold text-ink transition-colors hover:border-ink-faint hover:bg-sunken"
+                className={ROW_BUTTON}
               >
                 Edit
               </button>
             ) : null}
             {canNote ? <NoteButton van={van.van} note={van.note} onClick={onNote} /> : null}
+            {canNote && !van.dealership ? (
+              <button
+                type="button"
+                onClick={onSend}
+                aria-label={`Send ${van.van} to the dealership`}
+                className={ROW_BUTTON}
+              >
+                + Dealership
+              </button>
+            ) : null}
           </div>
         ) : null}
       </div>

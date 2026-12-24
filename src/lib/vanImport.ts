@@ -1,5 +1,5 @@
 import { vanKey } from "@/lib/vans";
-import { VAN_SPECS, VAN_SPEC_MAX, type VanSpecKey } from "@/lib/vanSpecs";
+import { VAN_SPECS, VAN_SPEC_MAX, specOptions, type VanSpecKey } from "@/lib/vanSpecs";
 import type { VanRecord } from "@/lib/types";
 
 /**
@@ -8,7 +8,7 @@ import type { VanRecord } from "@/lib/types";
  * Pure, so what gets filled, asked about and left alone can be checked without
  * a browser or Firestore. The rules:
  *
- *  - Only the plate, make, model and the ten details of lib/vanSpecs.ts. The
+ *  - Only the plate, make, model and the details of lib/vanSpecs.ts. The
  *    sheet's vendor, status, notes and the rest are never read into a van.
  *  - Empty in the app: filled. The same in both: skipped. Different: asked.
  *  - Empty in the sheet never empties the app.
@@ -38,7 +38,12 @@ export type SheetRow = {
   vin: string;
   cells: Partial<Record<ImportKey, SheetCell>>;
 };
-type SheetCell = { value: string; doubt?: string };
+type SheetCell = {
+  value: string;
+  doubt?: string;
+  /** Why the app cannot hold it at all. */
+  refused?: string;
+};
 
 export type VanSheet = {
   rows: SheetRow[];
@@ -91,6 +96,14 @@ export function parseCsv(text: string): string[][] {
   return rows;
 }
 
+/** A sheet's "yes", "Y" or "REMOVED" as the dropdown says it, or null. */
+function optionOf(value: string, options: readonly string[]): string | null {
+  const said = value.toLowerCase();
+  return (
+    options.find((option) => option.toLowerCase() === said || (said.length === 1 && "yn".includes(said) && option.toLowerCase().startsWith(said))) ?? null
+  );
+}
+
 /** The plate as the app keeps it: the new plate with its state straight after, 5565671NH. */
 function plateOf(plate: string, state: string): SheetCell | undefined {
   const number = tidy(plate).replace(/\s/g, "").toUpperCase();
@@ -122,7 +135,10 @@ export function readVanSheet(table: readonly (readonly string[])[]): VanSheet | 
   const vinAt = column(VIN_HEADING);
   const stateAt = column(STATE_HEADING);
   const fields = IMPORT_FIELDS.map((field) => ({ ...field, at: column(field.heading) }));
-  const missing = fields.filter((field) => field.at < 0).map((field) => field.heading);
+  // The dropdown details are the app's own; most sheets have no column for them.
+  const missing = fields
+    .filter((field) => field.at < 0 && !specOptions(field.key))
+    .map((field) => field.heading);
   if (stateAt < 0) missing.push(STATE_HEADING);
 
   const rows: SheetRow[] = [];
@@ -141,6 +157,14 @@ export function readVanSheet(table: readonly (readonly string[])[]): VanSheet | 
       }
       let value = tidy(line[at]);
       if (!value) continue;
+      const options = specOptions(key);
+      if (options) {
+        const option = optionOf(value, options);
+        cells[key] = option
+          ? { value: option }
+          : { value, refused: `It has to be ${options.slice(0, -1).join(", ")} or ${options.at(-1)}` };
+        continue;
+      }
       // Kept as bare digits, as it is typed in the form; specText puts the commas back.
       if (key === "odometerReceived" && /^[\d,]+$/.test(value)) value = value.replace(/,/g, "");
       cells[key] = looksLikeVin(value) ? { value, doubt: "That looks like a VIN" } : { value };
@@ -185,7 +209,7 @@ export type ImportPlan = {
   differ: ImportItem[];
   /** Looks like a mistake in the sheet: left out unless told otherwise. */
   check: ImportItem[];
-  /** Longer than the app keeps. */
+  /** What the app cannot hold: too long, or not one of a dropdown's answers. */
   tooLong: ImportItem[];
   /** Same number, different VIN: probably an earlier van that had the number. */
   otherVehicle: { van: VanRecord; excelVin: string }[];
@@ -276,7 +300,8 @@ export function planImport(
         id: `${van.id}|${key}|${app}`,
         van, key, label, app, excel: cell.value, why: cell.doubt,
       };
-      if (cell.value.length > max) {
+      if (cell.refused) plan.tooLong.push({ ...item, why: cell.refused });
+      else if (cell.value.length > max) {
         plan.tooLong.push({ ...item, why: `Over the ${max} characters the app keeps` });
       } else if (cell.doubt) plan.check.push(item);
       else if (app) plan.differ.push(item);

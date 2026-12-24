@@ -38,15 +38,13 @@ export default function DispatchLayout({
                 remembers a driver needs a word is not a moment they are
                 looking at tonight's table. */}
             <DispatchNote />
-            {/* The same door the closer has, beside +Note: over to the repairs
-                board and back with one tap each way. */}
-            <PortalSwitch to="repairs" />
             <SignOutButton />
             <span className="rounded-full border border-brand-line bg-brand-soft px-2.5 py-1 text-[11px] font-semibold text-brand">
               Dispatcher
             </span>
           </div>
         </div>
+        <PortalSwitch />
       </header>
 
       <main className="mx-auto max-w-[1600px] px-5 py-8 sm:px-8 sm:py-12">

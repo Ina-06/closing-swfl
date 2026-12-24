@@ -12,58 +12,56 @@ import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/Button";
 import { ErrorNote } from "@/components/ui/Field";
 import { FlagTag } from "@/components/ui/FlagToggle";
+import { Segmented } from "@/components/ui/Segmented";
+import { WaveBubble } from "@/components/ui/WaveBubble";
 import { saveNote } from "@/lib/db/closer";
-import { saveBroadcastNote, saveRosterNote } from "@/lib/db/sessions";
+import { saveDriverNote } from "@/lib/db/driverNotes";
+import { useDrivers } from "@/lib/db/drivers";
+import { saveBroadcastNote, saveRosterNote, saveWaveNote } from "@/lib/db/sessions";
+import { waitingNote } from "@/lib/driverNotes";
 import { nameKey } from "@/lib/names";
 import { pendingNote } from "@/lib/notes";
 import { useViewport } from "@/lib/viewport";
-import type { Entry, RosterEntry, Session } from "@/lib/types";
+import { waveRank } from "@/lib/waves";
+import type { DriverNote, Entry, RosterEntry, Session } from "@/lib/types";
 import { lockScroll } from "@/lib/scrollLock";
 
 /**
- * A note about a driver, for when the van pulls in.
+ * Every note anybody writes about tonight, or a driver's next shift.
  *
- * Opened from both screens, which is why it lives out here rather than under
- * closer/. One note per driver, one amber strip, whoever wrote it — the closer in
- * the yard at eleven at night, or the dispatcher at the desk hours before the
- * wave goes out. The editor opens with what is already there, so a second
- * writer adds to the note rather than over it.
+ * Opened from both sides, which is why it lives out here rather than under
+ * closer/. First who it is for: one driver, one wave, or everyone. Then the
+ * box, which opens with whatever is there already, so a second writer adds to
+ * the note rather than over it.
  *
- * Each side reaches it from a different direction. The closer's is what he has just
- * been told at the van — take his badge off him, the ramp is jammed. Dispatch's
- * is what they already know and will not be awake to say: this one is on his
- * last warning, this one needs his route looked at. Both end up on the same
- * card at the same moment, which is the only moment either of them is any use.
- *
- * Two screens in one sheet, because that is the shape of the job: find the name,
- * then say the thing.
- *
- * Unless it is not about a driver at all, which is what `broadcast` is. Then
- * there is no name to find — the thing is true of everybody tonight — so the
- * picker is skipped and the sheet opens on the box. Same sheet, same editor,
- * same two buttons, because it is the same act: somebody has something to say
- * and wants it in front of the yard. Only who it lands on differs, and the
- * strip it turns into is blue rather than amber so nobody goes looking for
- * whose it was. See lib/db/sessions.
+ *   - A driver on tonight: amber, on their card and at the top of their sheet.
+ *   - A driver who is not: the same note the opener leaves for a next shift
+ *     (lib/driverNotes). It waits, and shows the next night they are on.
+ *   - A wave: blue, on every card in that wave. Kept once, on the night.
+ *   - Everyone: the blue strip at the top of both screens.
  */
+type Audience = "driver" | "wave" | "everyone";
+
 export function NoteSheet({
   nightKey,
   session,
   entries,
+  driverNotes,
   uid,
-  broadcast = false,
   onClose,
 }: {
   nightKey: string;
+  /** The night and its rows, with the waiting notes on them — see lib/driverNotes. */
   session: Session;
   entries: Entry[];
+  driverNotes: readonly DriverNote[];
   uid: string;
-  /** Writing the one note that covers everyone, rather than one driver's. */
-  broadcast?: boolean;
   onClose: () => void;
 }) {
   /** The row he is writing about, or null while he is still looking for it. */
   const [picked, setPicked] = useState<Target | null>(null);
+  const [audience, setAudience] = useState<Audience>("driver");
+  const [wave, setWave] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -100,6 +98,8 @@ export function NoteSheet({
   }, [onClose]);
 
   const everyone = useTonight(session, entries);
+  const others = useNotOnToday(everyone, driverNotes);
+  const waves = useMemo(() => wavesTonight(session), [session]);
 
   /**
    * The sheet sizes itself to the glass that is left, not to the whole screen.
@@ -117,13 +117,7 @@ export function NoteSheet({
    */
   const viewport = useViewport();
   const lifted = viewport.height !== null && viewport.inset > 0;
-  /**
-   * The box is on screen rather than the list of names.
-   *
-   * A broadcast is never anything else — there is nobody to pick — so it is in
-   * this state from the moment the sheet opens.
-   */
-  const writing = broadcast || picked !== null;
+  const choosingDriver = audience === "driver" && picked === null;
   const panelStyle =
     viewport.height === null
       ? undefined
@@ -137,14 +131,15 @@ export function NoteSheet({
             : Math.round(viewport.height * 0.88),
           // The editor is a textarea and two buttons and should stay the size
           // it is; only the list he searches is held open.
-          height: writing || !lifted ? undefined : Math.round(viewport.height * 0.86),
+          height: !choosingDriver || !lifted ? undefined : Math.round(viewport.height * 0.86),
         };
 
   const key = nameKey(query);
-  const matches = useMemo(
-    () => everyone.filter((row) => !key || nameKey(row.fullName).includes(key)),
-    [everyone, key],
-  );
+  const named = (row: Target) => !key || nameKey(row.fullName).includes(key);
+  const sections = [
+    { title: "On today", rows: everyone.filter(named) },
+    { title: "Not on today", rows: others.filter(named) },
+  ].filter((section) => section.rows.length > 0);
 
   /**
    * Write it, whether or not there is a row to write it on.
@@ -162,19 +157,27 @@ export function NoteSheet({
    */
   async function save(text: string) {
     if (busy) return;
-    if (!broadcast && !picked) return;
     setBusy(true);
     setError(null);
 
     try {
-      // Which of the three places it goes is decided by who it is about and
-      // whether he has a row, and by nothing else.
-      if (broadcast) {
+      if (audience === "everyone") {
         await saveBroadcastNote(nightKey, text, uid);
-      } else if (picked?.entry) {
-        await saveNote(nightKey, picked.entry.id, text, uid);
+      } else if (audience === "wave") {
+        if (wave) await saveWaveNote(nightKey, wave, text, uid);
       } else if (picked) {
-        await saveRosterNote(nightKey, picked.driverId, text, uid);
+        const waiting = waitingNote(driverNotes, picked);
+        if (!picked.tonight) {
+          await saveDriverNote(waiting, picked, text, nightKey, uid);
+        } else {
+          if (picked.entry) await saveNote(nightKey, picked.entry.id, text, uid);
+          else await saveRosterNote(nightKey, picked.driverId, text, uid);
+          // A note left for this shift is part of what was in the box. Taken
+          // out of it, it is finished with, or it would come straight back.
+          if (waiting && !text.includes(waiting.text.trim())) {
+            await saveDriverNote(waiting, picked, "", nightKey, uid);
+          }
+        }
       }
       onClose();
     } catch (err) {
@@ -215,11 +218,7 @@ export function NoteSheet({
         role="dialog"
         aria-modal="true"
         aria-label={
-          broadcast
-            ? "Broadcast note for everyone tonight"
-            : picked
-              ? `Note for ${picked.fullName}`
-              : "Add a note"
+          picked ? `Note for ${picked.fullName}` : "Add a note"
         }
         style={panelStyle}
         className="animate-sheet absolute inset-x-0 bottom-0 flex max-h-[88dvh] flex-col rounded-t-2xl border-t border-line bg-surface pb-safe"
@@ -233,20 +232,24 @@ export function NoteSheet({
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <h2 className="text-[20px] font-bold leading-tight tracking-tight">
-                {broadcast
-                  ? "Note for everyone"
-                  : picked
-                    ? picked.fullName
+                {audience === "driver" && picked
+                  ? picked.fullName
+                  : audience === "wave" && wave
+                    ? `Note for ${wave}`
                     : "Add a note"}
               </h2>
               <p className="mt-1 text-[13px] leading-snug text-ink-muted">
-                {broadcast
-                  ? "One line the whole yard sees tonight — dispatch and the closer both. It is not about any one driver."
-                  : !picked
-                    ? "Pick a driver. The note pops up on his card the moment he is back."
-                    : picked.entry
-                      ? "It shows on his card and at the top of his sheet when he comes in."
-                      : "Nobody has entered him yet. The note sits on his card and stays with him when dispatch does."}
+                {audience === "everyone"
+                  ? "Shows at the top of closing and dispatch tonight."
+                  : audience === "wave"
+                    ? wave
+                      ? `Shows on every driver in ${wave} tonight.`
+                      : "Which wave is it for?"
+                    : !picked
+                      ? "Who is it for?"
+                      : picked.tonight
+                        ? "Shows on their card and at the top of their form tonight."
+                        : "Not on today. It waits and shows at closing the next time they work."}
               </p>
             </div>
 
@@ -277,7 +280,27 @@ export function NoteSheet({
           ) : null}
         </div>
 
-        {broadcast ? (
+        {picked === null && wave === null ? (
+          <div className="mx-auto w-full max-w-lg px-4 pt-4">
+            <Segmented
+              ariaLabel="Who the note is for"
+              tone="brand"
+              fill
+              value={audience}
+              onChange={(next) => {
+                setError(null);
+                setAudience(next);
+              }}
+              options={[
+                { key: "driver", label: "Driver" },
+                { key: "wave", label: "Wave" },
+                { key: "everyone", label: "Everyone" },
+              ]}
+            />
+          </div>
+        ) : null}
+
+        {audience === "everyone" ? (
           <NoteEditor
             who="everyone tonight"
             existing={session.broadcastNote}
@@ -289,12 +312,61 @@ export function NoteSheet({
             backLabel="Cancel"
             onBack={onClose}
           />
+        ) : audience === "wave" ? (
+          wave ? (
+            <NoteEditor
+              key={wave}
+              who={wave}
+              existing={session.waveNotes[wave] ?? ""}
+              placeholder={`What ${wave} needs to know tonight`}
+              busy={busy}
+              onSave={(text) => void save(text)}
+              backLabel="Back"
+              onBack={() => {
+                setError(null);
+                setWave(null);
+              }}
+            />
+          ) : (
+            <div className="mx-auto w-full max-w-lg overflow-y-auto px-4 pb-6 pt-3">
+              {waves.length > 0 ? (
+                <ul className="space-y-1.5">
+                  {waves.map(({ name, drivers }) => (
+                    <li key={name}>
+                      <button
+                        type="button"
+                        onClick={() => setWave(name)}
+                        className={PICK}
+                      >
+                        <span className="w-14 shrink-0">
+                          <WaveBubble wave={name} size="md" />
+                        </span>
+                        <span className="min-w-0 flex-1 text-[15px] font-semibold">
+                          {drivers} {drivers === 1 ? "driver" : "drivers"}
+                        </span>
+                        {session.waveNotes[name] ? <HasNote /> : null}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="px-1 py-6 text-center text-[13px] text-ink-faint">
+                  Nobody has a wave tonight.
+                </p>
+              )}
+            </div>
+          )
         ) : picked ? (
           <NoteEditor
             key={picked.key}
             who={picked.fullName}
             existing={picked.note}
-            placeholder="What you need to remember when he pulls in"
+            max={picked.tonight ? undefined : 500}
+            placeholder={
+              picked.tonight
+                ? "What to remember when they pull in"
+                : "What to tell them next time they work"
+            }
             busy={busy}
             onSave={(text) => void save(text)}
             backLabel="Back"
@@ -312,7 +384,7 @@ export function NoteSheet({
               {/* Not focused on open. The list is tonight's wave and the name he
                   wants is usually on the first screen of it — raising the
                   keyboard would push it off. */}
-              <div className="relative mt-4">
+              <div className="relative mt-3">
               <input
                 id="note-search"
                 value={query}
@@ -328,56 +400,58 @@ export function NoteSheet({
             </div>
 
             <div className="mt-3 min-h-0 flex-1 overflow-y-auto">
-              <ul className="mx-auto w-full max-w-lg space-y-1.5 px-4 pb-5">
-                {matches.map((row) => (
-                  <li key={row.key}>
-                    <button
-                      type="button"
-                      onClick={() => setPicked(row)}
-                      className="flex min-h-14 w-full items-center gap-2.5 rounded-xl border border-line bg-surface px-3.5 py-2.5 text-left transition-colors active:brightness-[0.97]"
-                    >
-                      <span className="min-w-0 flex-1">
-                        <span className="flex items-center gap-1.5">
-                          <span className="min-w-0 truncate text-[16px] font-semibold">
-                            {row.fullName}
-                          </span>
-                          {/* Two rows under one name. Without this he cannot
-                              tell which trip he is writing about. */}
-                          {row.entry?.secondTrip ? (
-                            <span className="shrink-0 rounded-full border border-brand-line bg-brand-soft px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-brand">
-                              2nd
+              <div className="mx-auto w-full max-w-lg px-4 pb-5">
+                {sections.map((section) => (
+                  <section key={section.title} aria-label={section.title} className="mb-4">
+                    <h3 className="px-1 pb-1.5 text-[11px] font-semibold uppercase tracking-[0.1em] text-ink-faint">
+                      {section.title}
+                    </h3>
+                    <ul className="space-y-1.5">
+                      {section.rows.map((row) => (
+                        <li key={row.key}>
+                          <button type="button" onClick={() => setPicked(row)} className={PICK}>
+                            <span className="min-w-0 flex-1">
+                              <span className="flex items-center gap-1.5">
+                                <span className="min-w-0 truncate text-[16px] font-semibold">
+                                  {row.fullName}
+                                </span>
+                                {/* Two rows under one name: which trip this is. */}
+                                {row.entry?.secondTrip ? (
+                                  <span className="shrink-0 rounded-full border border-brand-line bg-brand-soft px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-brand">
+                                    2nd
+                                  </span>
+                                ) : null}
+                              </span>
+                              {row.tonight ? (
+                                <span className="mt-0.5 block text-[11px] font-medium text-ink-faint">
+                                  {whereHeIs(row)}
+                                </span>
+                              ) : null}
                             </span>
-                          ) : null}
-                        </span>
-                        <span className="mt-0.5 block text-[11px] font-medium text-ink-faint">
-                          {whereHeIs(row)}
-                        </span>
-                      </span>
 
-                      {row.roster?.isBud ? <FlagTag flag="bud" /> : null}
-                      {row.roster?.isTrainer ? <FlagTag flag="trn" /> : null}
-                      {row.roster?.isRescuer ? <FlagTag flag="res" /> : null}
-
-                      {/* He has one already. Tapping adds to it rather than
-                          starting again, and this is what says so before he
-                          taps. */}
-                      {row.note.trim() ? (
-                        <span className="shrink-0 rounded-full border border-warn-line bg-warn-soft px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-warn">
-                          Note
-                        </span>
-                      ) : null}
-                    </button>
-                  </li>
+                            {row.roster?.wave ? (
+                              <WaveBubble wave={row.roster.wave} />
+                            ) : (
+                              <>
+                                {row.roster?.isBud ? <FlagTag flag="bud" /> : null}
+                                {row.roster?.isTrainer ? <FlagTag flag="trn" /> : null}
+                                {row.roster?.isRescuer ? <FlagTag flag="res" /> : null}
+                              </>
+                            )}
+                            {row.note.trim() ? <HasNote /> : null}
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
                 ))}
 
-                {matches.length === 0 ? (
-                  <li className="px-1 py-6 text-center text-[13px] text-ink-faint">
-                    {everyone.length === 0
-                      ? "Nobody on tonight's sheet yet."
-                      : "Nobody by that name tonight."}
-                  </li>
+                {sections.length === 0 ? (
+                  <p className="px-1 py-6 text-center text-[13px] text-ink-faint">
+                    {key ? "Nobody by that name." : "No drivers yet."}
+                  </p>
                 ) : null}
-              </ul>
+              </div>
             </div>
           </>
         )}
@@ -387,14 +461,50 @@ export function NoteSheet({
   );
 }
 
+const PICK =
+  "flex min-h-14 w-full items-center gap-2.5 rounded-xl border border-line bg-surface px-3.5 py-2.5 text-left transition-colors hover:border-line-strong active:brightness-[0.97]";
+
+/** There is one already: tapping adds to it rather than starting again. */
+function HasNote() {
+  return (
+    <span className="shrink-0 rounded-full border border-warn-line bg-warn-soft px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-warn">
+      Note
+    </span>
+  );
+}
+
+/** Every wave on tonight's roster, tags too, and any that still has a note. */
+function wavesTonight(session: Session): { name: string; drivers: number }[] {
+  const counts = new Map(Object.keys(session.waveNotes).map((wave) => [wave, 0]));
+  for (const { wave } of session.roster) {
+    if (wave) counts.set(wave, (counts.get(wave) ?? 0) + 1);
+  }
+  return [...counts]
+    .map(([name, drivers]) => ({ name, drivers }))
+    .sort((a, b) => waveRank(a.name) - waveRank(b.name));
+}
+
+/** Everybody in the drivers database who is not on tonight. */
+function useNotOnToday(tonight: readonly Target[], notes: readonly DriverNote[]): Target[] {
+  const { drivers } = useDrivers();
+  return useMemo(() => {
+    const ids = new Set(tonight.map((row) => row.driverId));
+    const names = new Set(tonight.map((row) => nameKey(row.fullName)));
+    return (drivers ?? [])
+      .filter((driver) => !ids.has(driver.id) && !names.has(driver.nameKey))
+      .map((driver) => ({
+        key: `driver:${driver.id}`,
+        driverId: driver.id,
+        fullName: driver.fullName,
+        note: waitingNote(notes, { driverId: driver.id, fullName: driver.fullName })?.text ?? "",
+        tonight: false,
+      }));
+  }, [drivers, tonight, notes]);
+}
+
 /**
- * Somebody he can write a note about — a row on the sheet, or a name on the
- * roster that has not become one yet.
- *
- * Both are on this list because from where the closer is standing they are the same
- * thing: a driver who is out and coming back. Whether dispatch has typed him in
- * yet is not something he should have to know before he can leave himself a
- * note.
+ * Somebody a note can be about: a row on the sheet, a name on the roster that
+ * has not become one yet, or a driver who is not on tonight at all.
  */
 type Target = {
   key: string;
@@ -403,8 +513,9 @@ type Target = {
   roster?: RosterEntry;
   /** Whatever is already written about him, from wherever it is stored. */
   note: string;
-  /** Absent exactly when nobody has entered him yet. */
+  /** Absent when nobody has entered him yet, or he is not on. */
   entry?: Entry;
+  tonight: boolean;
 };
 
 /** Everyone on tonight, in one alphabet, rows and roster names together. */
@@ -423,6 +534,7 @@ function useTonight(session: Session, entries: Entry[]): Target[] {
         roster: rosterByDriver.get(entry.driverId),
         note: entry.notes,
         entry,
+        tonight: true,
       })),
       ...session.roster
         .filter((row) => !entered.has(row.driverId))
@@ -432,6 +544,7 @@ function useTonight(session: Session, entries: Entry[]): Target[] {
           fullName: row.fullName,
           roster: row,
           note: pendingNote(session, row.driverId),
+          tonight: true,
         })),
     ];
 
@@ -462,7 +575,7 @@ function whereHeIs(row: Target): string {
  * makes one shared field safe: the dispatcher's line is in front of him, so
  * adding to it is the natural thing to do and wiping it has to be deliberate.
  *
- * Takes the text rather than the driver, so the broadcast uses the same box.
+ * Takes the text rather than the driver, so a wave and everyone use the same box.
  * Whose note it is is the caller's business; from in here it is one string that
  * came from somewhere and goes back to it.
  */
@@ -471,6 +584,7 @@ function NoteEditor({
   existing,
   placeholder,
   busy,
+  max,
   backLabel,
   onSave,
   onBack,
@@ -480,6 +594,8 @@ function NoteEditor({
   existing: string;
   placeholder: string;
   busy: boolean;
+  /** The longest it may be, where the rules hold it to one. */
+  max?: number;
   backLabel: string;
   onSave: (text: string) => void;
   onBack: () => void;
@@ -505,6 +621,7 @@ function NoteEditor({
         value={text}
         onChange={(event) => setText(event.target.value)}
         rows={3}
+        maxLength={max}
         placeholder={placeholder}
         className="mt-4 w-full resize-y rounded-xl border border-line-strong bg-surface px-3.5 py-3 text-[16px] leading-snug text-ink outline-none transition-colors placeholder:text-ink-faint focus:border-brand"
       />

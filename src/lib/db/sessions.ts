@@ -67,6 +67,13 @@ function toSession(data: DocumentData, id: string): Session {
     }
   }
 
+  const waveNotes: Record<string, string> = {};
+  if (data.waveNotes && typeof data.waveNotes === "object") {
+    for (const [wave, note] of Object.entries(data.waveNotes)) {
+      if (typeof note === "string" && note.trim() !== "") waveNotes[wave] = note.trim();
+    }
+  }
+
   /** Time edits typed before they were records — see lib/timeEdits. */
   const timeEdits: Record<string, string> = {};
   if (data.timeEdits && typeof data.timeEdits === "object") {
@@ -93,6 +100,7 @@ function toSession(data: DocumentData, id: string): Session {
     // blank one is the same as none at all — see saveBroadcastNote.
     broadcastNote:
       typeof data.broadcastNote === "string" ? data.broadcastNote.trim() : "",
+    waveNotes,
     allReturningAt: data.allReturningAt ?? null,
     closedAt: data.closedAt ?? null,
     closedBy:
@@ -493,6 +501,20 @@ export async function saveBroadcastNote(
 ) {
   await updateDoc(doc(getDb(), COLLECTION, nightKey), {
     broadcastNote: note.trim(),
+    updatedAt: serverTimestamp(),
+    updatedBy,
+  });
+}
+
+/** The broadcast, for one wave tonight. "" takes it off. */
+export async function saveWaveNote(
+  nightKey: string,
+  wave: string,
+  note: string,
+  updatedBy: string,
+) {
+  await updateDoc(doc(getDb(), COLLECTION, nightKey), {
+    [`waveNotes.${wave}`]: note.trim() === "" ? deleteField() : note.trim(),
     updatedAt: serverTimestamp(),
     updatedBy,
   });

@@ -71,6 +71,8 @@ export function ArrivalSheet({
   postDvicMissed,
   form,
   broadcast,
+  wave,
+  waveNote,
   scorecard,
   scorecardWeek,
   now,
@@ -107,6 +109,9 @@ export function ArrivalSheet({
    * a driver in front of him, which is when he has to remember to say it.
    */
   broadcast: string;
+  /** His wave tonight, and what it is being told, or "". */
+  wave: string | null;
+  waveNote: string;
   /**
    * His last scorecard tier, off the driver record, or null if none is set.
    *
@@ -429,6 +434,8 @@ export function ArrivalSheet({
               )
             }
             broadcast={broadcast}
+            wave={wave}
+            waveNote={waveNote}
           />
 
           {entry.secondTrip || done ? (
@@ -1349,6 +1356,8 @@ function FromDispatch({
   timeEdits,
   onSubmitted,
   broadcast,
+  wave,
+  waveNote,
 }: {
   entry: Entry;
   scorecard: Scorecard | null;
@@ -1356,6 +1365,8 @@ function FromDispatch({
   timeEdits: readonly TimeEdit[];
   onSubmitted: (edit: TimeEdit, submitted: boolean) => void;
   broadcast: string;
+  wave: string | null;
+  waveNote: string;
 }) {
   const metric = METRICS.find((option) => option.value === entry.metric);
   const infraction = entry.infractions.trim();
@@ -1448,6 +1459,16 @@ function FromDispatch({
             )
           }
         />
+        {waveNote ? (
+          <Row
+            term={`${wave} note`}
+            value={
+              <Tinted tone="whitespace-pre-line border-brand-line bg-brand-soft text-brand">
+                {waveNote}
+              </Tinted>
+            }
+          />
+        ) : null}
         <Row
           term="Broadcast"
           value={

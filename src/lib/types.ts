@@ -450,7 +450,7 @@ export type InventoryItem = {
   updatedBy: string;
 };
 
-/** The ten details in lib/vanSpecs.ts are on here too, "" for not typed yet. */
+/** The details in lib/vanSpecs.ts are on here too, "" for not typed yet. */
 export type VanRecord = VanSpecs & {
   id: string;
   /** "BR.03", as written. */
@@ -492,6 +492,12 @@ export type VanRecord = VanSpecs & {
    */
   issue: string;
   /**
+   * The open visit in `dealershipVisits` while the van is away for a repair,
+   * or "" when it is here. Its status is untouched, but it cannot be given
+   * out until somebody fills in when it came back. See lib/dealership.ts.
+   */
+  dealership: string;
+  /**
    * The van's QR image in Storage, `vans/{id}/qr.{ext}`, or null for none.
    * Written only by /api/vans/qr — see lib/vanQr.ts.
    */
@@ -509,6 +515,24 @@ export type VanRecord = VanSpecs & {
   createdAt: Timestamp | null;
   updatedAt: Timestamp | null;
   updatedBy: string;
+};
+
+/** One van's trip to a dealership or workshop. See lib/dealership.ts. */
+export type DealershipVisit = {
+  id: string;
+  vanId: string;
+  /** As it was written the day it left, so the record outlives the van. */
+  van: string;
+  workshop: string;
+  /** Often not known until later; "" until then. */
+  po: string;
+  /** What was wrong with it, kept here once it is cleared off the van. */
+  issue: string;
+  outAt: Timestamp | null;
+  /** Null while it is away. */
+  inAt: Timestamp | null;
+  /** Whether the issue was resolved; null when there was none to ask about. */
+  resolved: boolean | null;
 };
 
 export type RegistrationDoc = {
@@ -594,6 +618,11 @@ export type Session = {
    * clearing the box takes it off both screens at once.
    */
   broadcastNote: string;
+  /**
+   * The same for one wave, by wave. Read off the roster's waves, so a driver
+   * moved into the wave gets it and one moved out loses it.
+   */
+  waveNotes: Record<string, string>;
   allReturningAt: Timestamp | null;
   closedAt: Timestamp | null;
   /**

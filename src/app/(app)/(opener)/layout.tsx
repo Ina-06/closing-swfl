@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { BuildTag } from "@/components/BuildTag";
+import { PortalSwitch } from "@/components/PortalSwitch";
 import { RoleGate } from "@/components/RoleGate";
 import { SignOutButton } from "@/components/SignOutButton";
 import { StationDate } from "@/components/StationDate";
@@ -40,6 +41,7 @@ export default function OpenerLayout({
             </span>
           </div>
         </div>
+        <PortalSwitch />
       </header>
 
       <main className="mx-auto max-w-3xl px-4 py-6 pb-safe">

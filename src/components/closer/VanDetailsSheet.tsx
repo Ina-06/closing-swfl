@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import { QrIcon, QrModal } from "@/components/repairs/VanQr";
 import { RegIcon, RegistrationModal } from "@/components/repairs/VanRegistration";
 import { StatusChip } from "@/components/repairs/VansDatabase";
-import { NoteLine, PmBadge } from "@/components/repairs/VanNote";
+import { DealershipTag, NoteLine, PmBadge } from "@/components/repairs/VanNote";
 import { activeRegistration } from "@/lib/regDocs";
 import { stationDateKey } from "@/lib/constants";
 import { daysLeftPhrase, daysUntil, registrationLabel, registrationState } from "@/lib/registration";
@@ -96,6 +96,7 @@ export function VanDetailsSheet({
                 {van ? (
                   <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                     <StatusChip van={van} />
+                    {van.dealership ? <DealershipTag /> : null}
                     {van.note ? <PmBadge /> : null}
                   </div>
                 ) : null}

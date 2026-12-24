@@ -28,10 +28,9 @@ export const metadata = { title: "Fleet — Closing SWFL" };
  * no. The three lists it does have are inside the board, where they belong,
  * because they are one list filtered three ways rather than three screens.
  *
- * The one exception is the way back to the close, and it is an exception that
- * proves the rule: it only appears for somebody who came from there. A repairs
- * session still sees no navigation at all, because there is still nowhere it
- * can go. See PortalSwitch.
+ * The one exception is the slider between screens, which only the closer and
+ * the dispatcher have. A repairs session still sees no navigation at all,
+ * because there is still nowhere it can go. See PortalSwitch.
  *
  * Top left is the closer's own logo — the same mark, the same type, the date
  * underneath — with "Repairs" where it says "Closing", so the two sides of
@@ -58,13 +57,12 @@ export default function RepairsLayout({
             </Link>
 
             <div className="flex items-center gap-1 sm:gap-3">
-              <PortalSwitch to="closing" />
-              <PortalSwitch to="dispatch" />
               <FleetLastVans />
               <SignOutButton compact />
               <AddJobButton />
             </div>
           </div>
+          <PortalSwitch />
         </header>
 
         <main className="mx-auto max-w-3xl lg:max-w-5xl px-4 py-4 pb-safe sm:px-8 sm:py-8">

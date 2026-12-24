@@ -357,6 +357,34 @@ export async function swapOpenerRows(
   });
 }
 
+/**
+ * Two drivers trade vans, or one takes a spare. Nothing else on either line
+ * moves. Like a driver swap it is a transaction, and it stops when a van is
+ * not what this screen showed: somebody else changed it first.
+ */
+export async function swapOpenerVans(
+  nightKey: string,
+  first: { id: string; fullName: string; van: string },
+  second: { id: string; fullName: string; van: string } | { spare: string },
+  updatedBy: string,
+) {
+  const rows = rowsCollection(nightKey);
+  const stamp = { updatedAt: serverTimestamp(), updatedBy };
+  await runTransaction(getDb(), async (transaction) => {
+    const onList = "spare" in second ? [first] : [first, second];
+    const docs = await Promise.all(onList.map((row) => transaction.get(doc(rows, row.id))));
+    docs.forEach((snapshot, index) => {
+      const { fullName, van } = onList[index];
+      if (!snapshot.exists()) throw new Error(`${fullName} is no longer on the list.`);
+      if (str(snapshot.data().van) !== van) {
+        throw new Error(`${fullName}’s van was just changed. Check the list and try again.`);
+      }
+    });
+    transaction.update(docs[0].ref, { van: "spare" in second ? second.spare : second.van, ...stamp });
+    if (!("spare" in second)) transaction.update(docs[1].ref, { van: first.van, ...stamp });
+  });
+}
+
 /** Tick a driver off as launched, or bring him back up. */
 export async function setLaunched(
   nightKey: string,

@@ -17,7 +17,7 @@ export function WavePicker({
   onChange: (wave: string | null) => void;
 }) {
   return (
-    <span className="group relative inline-flex w-[3.25rem] shrink-0 items-center gap-0.5 rounded-full pr-0.5 transition-shadow hover:ring-2 hover:ring-brand/25 focus-within:ring-2 focus-within:ring-brand/40">
+    <span className="group relative inline-flex w-[3.625rem] shrink-0 items-center gap-0.5 rounded-full pr-0.5 transition-shadow hover:ring-2 hover:ring-brand/25 focus-within:ring-2 focus-within:ring-brand/40">
       {wave ? (
         <WaveBubble wave={wave} />
       ) : (

@@ -3,10 +3,11 @@
 import { SearchClear } from "@/components/ui/SearchClear";
 import { Segmented } from "@/components/ui/Segmented";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { OpenerAlertSheet } from "@/components/opener/OpenerAlertSheet";
 import { OpenerRowSheet, type OpenerRowDraft } from "@/components/opener/OpenerRowSheet";
 import { SwapSheet, type SwapWith } from "@/components/opener/SwapSheet";
+import { SwapVansSheet, type VanSwapWith } from "@/components/opener/SwapVansSheet";
 import { VanSelect } from "@/components/opener/VanSelect";
 import { WavePicker } from "@/components/ui/WavePicker";
 import { Button } from "@/components/ui/Button";
@@ -22,10 +23,10 @@ import {
   setOpenerAlert,
   setOpenerTask,
   swapOpenerRows,
+  swapOpenerVans,
   useOpenerRows,
   useOpening,
 } from "@/lib/db/openings";
-import { setOpenerDoor } from "@/lib/door";
 import { runsOpening, useAuth } from "@/lib/auth/AuthProvider";
 import { useEntries } from "@/lib/db/entries";
 import { saveDriverNote, useDriverNotes } from "@/lib/db/driverNotes";
@@ -33,7 +34,7 @@ import { useLastVans } from "@/lib/db/lastVans";
 import { useOpenerVanSync } from "@/lib/db/openerVans";
 import { useTonightSession } from "@/lib/db/sessions";
 import { useVans } from "@/lib/db/vans";
-import { extraVans, vanOwners, type ExtraVan, type PickableVan, type VanOwners } from "@/lib/vanChoices";
+import { extraVans, vanOwners, vanReady, type ExtraVan, type PickableVan, type VanOwners } from "@/lib/vanChoices";
 import { stationTimeLabel } from "@/lib/constants";
 import { waitingNote } from "@/lib/driverNotes";
 import { nameKey } from "@/lib/names";
@@ -150,10 +151,10 @@ export function OpenerBoard({
    */
   const vansDb = useVans();
   const pickable: PickableVan[] | null = vansDb.error ? null : vansDb.vans;
-  /** A van's recall note, for the warning on the phone's read-only row. */
+  /** What to warn about on the phone's read-only row: the van is away, or its recall note. */
   const vanNoteOf = (van: string) => {
-    const key = vanKey(van);
-    return key ? (vansDb.byKey.get(key)?.note ?? "") : "";
+    const record = vansDb.byKey.get(vanKey(van));
+    return record?.dealership ? "At the dealership. Pick another van." : (record?.note ?? "");
   };
 
   const [sort, setSort] = useState<SortKey>("wave");
@@ -170,6 +171,7 @@ export function OpenerBoard({
   }, [editing, loadLastVans]);
   const { notes: driverNotes } = useDriverNotes(nightKey);
   const [swapping, setSwapping] = useState(false);
+  const closeSwap = useCallback(() => setSwapping(false), []);
   /** Clear list pressed, waiting on Are you sure. */
   const [clearing, setClearing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -261,11 +263,12 @@ export function OpenerBoard({
     }
   }
 
-  async function swap(first: OpenerRow, second: SwapWith) {
+  /** Drivers on the laptop, vans on the phone: both all or nothing, both need signal. */
+  async function swap(write: () => Promise<void>) {
     setError(null);
     if (!navigator.onLine) throw new Error(NO_SIGNAL);
     try {
-      await swapOpenerRows(nightKey, first, second, uid);
+      await write();
     } catch (err) {
       const code = (err as { code?: unknown } | null)?.code;
       throw code === "unavailable" ? new Error(NO_SIGNAL) : err;
@@ -438,6 +441,7 @@ export function OpenerBoard({
             <button
               type="button"
               onClick={() => setSwapping(true)}
+              aria-label={laptop ? "Swap two drivers" : "Swap two vans"}
               className="flex min-h-10 shrink-0 items-center gap-1.5 rounded-full border border-line-strong bg-surface px-3.5 text-[13px] font-bold text-ink transition-colors hover:border-ink-faint active:bg-sunken sm:min-h-9"
             >
               <svg
@@ -560,56 +564,78 @@ export function OpenerBoard({
         </>
       )}
 
-      <div className="pt-4">
-        {/* Back to the main menu, where he picks the next screen — usually
-            Repairs. Signs out: the main menu is the door picker, and the
-            opener's key is the closer's, which is not the screen he wants. */}
-        <button
-          type="button"
-          disabled={leaving}
-          onClick={async () => {
-            setLeaving(true);
-            // A code for both goes on to the close, still signed in. A code
-            // for opening only has no close to go to: it signs out below.
-            if (codeAccess === "both") {
-              router.push("/closer");
-              return;
-            }
-            setOpenerDoor(false);
-            try {
-              await auth.signOut();
-            } finally {
-              router.replace("/");
-            }
-          }}
-          className="flex min-h-14 w-full items-center justify-center gap-2 rounded-xl bg-arrived px-5 text-[16px] font-bold text-ink-inverse transition-[filter] hover:brightness-110 active:brightness-95 disabled:opacity-60"
-        >
-          Done with opening
-          <svg
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2.25"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            className="size-5"
-            aria-hidden="true"
+      {/* Only for a one-time code. The station key has the slider at the top. */}
+      {codeAccess ? (
+        <div className="pt-4">
+          <button
+            type="button"
+            disabled={leaving}
+            onClick={async () => {
+              setLeaving(true);
+              // A code for both goes on to the close, still signed in. A code
+              // for opening only has no close to go to: it signs out below.
+              if (codeAccess === "both") {
+                router.push("/closer");
+                return;
+              }
+              try {
+                await auth.signOut();
+              } finally {
+                router.replace("/");
+              }
+            }}
+            className="flex min-h-14 w-full items-center justify-center gap-2 rounded-xl bg-arrived px-5 text-[16px] font-bold text-ink-inverse transition-[filter] hover:brightness-110 active:brightness-95 disabled:opacity-60"
           >
-            <path d="M5 12h14M13 6l6 6-6 6" />
-          </svg>
-        </button>
-        <p className="mt-2 text-center text-[12px] text-ink-faint">
-          {codeAccess === "both"
-            ? "Goes to Closing."
-            : codeAccess === "opener"
-              ? "Back to the main menu."
-              : "Back to the main menu to pick where next."}{" "}
-          The list stays here until 4 AM.
-        </p>
-      </div>
+            Done with opening
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.25"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className="size-5"
+              aria-hidden="true"
+            >
+              <path d="M5 12h14M13 6l6 6-6 6" />
+            </svg>
+          </button>
+          <p className="mt-2 text-center text-[12px] text-ink-faint">
+            {codeAccess === "both" ? "Goes to Closing." : "Back to the main menu."}{" "}
+            The list stays here until 4 AM.
+          </p>
+        </div>
+      ) : null}
 
       {swapping ? (
-        <SwapSheet rows={rows} onSwap={swap} onClose={() => setSwapping(false)} />
+        laptop ? (
+          <SwapSheet
+            rows={rows}
+            onSwap={(first: OpenerRow, second: SwapWith) =>
+              swap(() => swapOpenerRows(nightKey, first, second, uid))
+            }
+            onClose={closeSwap}
+          />
+        ) : (
+          <SwapVansSheet
+            rows={rows}
+            vans={pickable}
+            spares={
+              pickable
+                ? extraVans(
+                    pickable,
+                    rows,
+                    opening?.extraVansAdded ?? [],
+                    opening?.extraVansRemoved ?? [],
+                  )
+                : []
+            }
+            onSwap={(first: OpenerRow, second: VanSwapWith) =>
+              swap(() => swapOpenerVans(nightKey, first, second, uid))
+            }
+            onClose={closeSwap}
+          />
+        )
       ) : null}
 
       {noting ? (
@@ -716,7 +742,7 @@ function OpenerItem({
         onClick={onOpen}
         className="flex min-h-14 min-w-0 flex-1 items-center gap-2.5 py-2.5 pr-3 text-left active:bg-sunken sm:gap-3 sm:pr-4"
       >
-        <span className="w-9 shrink-0 sm:w-11">
+        <span className="w-10 shrink-0 sm:w-11">
           <WaveBubble wave={row.wave} />
         </span>
         <span className="min-w-0 flex-1">
@@ -737,7 +763,7 @@ function OpenerItem({
             >
               <span aria-hidden="true">⚠</span>
               <span className="min-w-0 break-words">
-                <span className="sr-only">{row.van} Recall: </span>
+                <span className="sr-only">{row.van}: </span>
                 {vanNote}
               </span>
             </span>
@@ -1101,7 +1127,7 @@ function LaunchedItem({
         onClick={onOpen}
         className="flex min-h-12 min-w-0 flex-1 items-center gap-2.5 py-2 text-left sm:gap-3"
       >
-        <span className="w-9 shrink-0 sm:w-11">
+        <span className="w-10 shrink-0 sm:w-11">
           <WaveBubble wave={row.wave} />
         </span>
         <span className="min-w-0 flex-1">
@@ -1316,6 +1342,7 @@ function OpeningNote({
     const addable = (vans ?? []).filter(
       (van, index, all) =>
         van.key &&
+        !van.dealership &&
         !listed.has(van.key) &&
         !taken.has(van.key) &&
         all.findIndex((other) => other.key === van.key) === index,
@@ -1332,7 +1359,7 @@ function OpeningNote({
       setDraftRemoved((was) => was.filter((other) => other !== key));
       // A Yes van he had taken off comes back on its own; anything else is his.
       const record = vans?.find((van) => van.key === key);
-      if (wasRemoved && record && record.active && !record.issue) return;
+      if (wasRemoved && record && vanReady(record)) return;
       setDraftAdded((was) => [...was, written]);
     };
 

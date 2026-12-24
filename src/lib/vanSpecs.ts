@@ -1,12 +1,13 @@
 /**
- * What a van is, past the columns of the vans database: the ten details that
+ * What a van is, past the columns of the vans database: the details that
  * fold out under its row in Fleet and show in the closer's van details.
  *
  * One list, so the form, the row and the closer's sheet cannot drift apart. A
  * new one goes here, on VanRecord, and in specsOk() in firestore.rules.
  *
- * All plain text, "" for not typed yet. The station's own sheet is where these
- * come from, and it says "Yes", "N/A" or a tag number as it likes.
+ * Plain text, "" for not typed yet: the station's own sheet is where these
+ * come from, and it says "Yes", "N/A" or a tag number as it likes. The ones
+ * with `options` are picked from a dropdown and are one of those or "".
  */
 export const VAN_SPECS = [
   { key: "size", label: "Size" },
@@ -19,10 +20,23 @@ export const VAN_SPECS = [
   { key: "ezPass", label: "EZ Pass" },
   { key: "odometerReceived", label: "Odometer when received", numeric: true },
   { key: "snowTires", label: "Snow Tires" },
-] as const satisfies readonly { key: string; label: string; numeric?: boolean }[];
+  { key: "partitioned", label: "Partitioned", options: ["Yes", "No", "Removed"] },
+  { key: "damages", label: "Damages", options: ["Yes", "No", "Repaired"] },
+] as const satisfies readonly {
+  key: string;
+  label: string;
+  numeric?: boolean;
+  options?: readonly string[];
+}[];
 
 export type VanSpecKey = (typeof VAN_SPECS)[number]["key"];
 export type VanSpecs = Record<VanSpecKey, string>;
+
+/** What a detail may be picked from, or null for one that is typed. */
+export function specOptions(key: string): readonly string[] | null {
+  const spec = VAN_SPECS.find((each) => each.key === key);
+  return spec && "options" in spec ? spec.options : null;
+}
 
 /** The longest one may be. firestore.rules holds the same line. */
 export const VAN_SPEC_MAX = 60;

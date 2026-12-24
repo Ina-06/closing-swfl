@@ -1,6 +1,7 @@
 "use client";
 
 import { SearchClear } from "@/components/ui/SearchClear";
+import { Dropdown } from "@/components/ui/Dropdown";
 import { Segmented, type SegmentTone } from "@/components/ui/Segmented";
 import { useCallback, useMemo, useState } from "react";
 import {
@@ -15,7 +16,7 @@ import {
   type VanFields,
   type VanStatus,
 } from "@/lib/db/vans";
-import { NoteButton, NoteEditor, NoteLine, PmBadge } from "@/components/repairs/VanNote";
+import { DealershipTag, NoteButton, NoteEditor, NoteLine, ROW_BUTTON } from "@/components/repairs/VanNote";
 import { removeVanQr, uploadVanQr } from "@/lib/db/vanQr";
 import { removeAllRegistrations } from "@/lib/db/vanRegistration";
 import { RegIcon, RegistrationModal } from "@/components/repairs/VanRegistration";
@@ -54,10 +55,9 @@ import type { VanRecord } from "@/lib/types";
  * VIN, vendor and vendor number under it, looked up live, so a correction here
  * shows on every card at once.
  *
- * A table on a laptop, because columns are what a table is for. Cards on a
- * phone, because five columns at 390px is a table nobody can read. The ten
- * details of lib/vanSpecs.ts would not fit as columns anywhere, so tapping the
- * van number folds them out under its row.
+ * One quiet row a van, the same on a phone and a laptop: its number, whether
+ * it is good to go, and any recall. Everything else about it folds out under
+ * the row when the van is tapped, as one plain list.
  *
  * Each van is Yes (with us), "Yes, (issue)" (with us, but something is wrong
  * with it, so the opener cannot hand it out) or No (returned). The Repairs
@@ -78,28 +78,9 @@ const EMPTY: VanFields = {
   ...vanSpecs(() => ""),
 };
 
-/**
- * One grid for the heading, the rows and the form, so the columns line up.
- * The Repairs login gets one more column at the end, for the With us switch.
- */
-const COLUMNS = "md:grid md:grid-cols-[92px_minmax(0,1fr)_minmax(0,0.8fr)_minmax(0,0.9fr)_92px_minmax(0,2fr)_minmax(0,0.9fr)_130px_40px_40px_128px] md:items-center md:gap-2.5";
-const COLUMNS_MANAGED = "md:grid md:grid-cols-[92px_minmax(0,1fr)_minmax(0,0.8fr)_minmax(0,0.9fr)_92px_minmax(0,2fr)_minmax(0,0.9fr)_130px_40px_40px_124px_92px] md:items-center md:gap-2.5";
-/**
- * Eleven columns need room: under this the laptop table scrolls sideways
- * inside its card rather than crushing the VIN into three lines.
- */
-const TABLE_MIN = "md:min-w-[1160px]";
-/**
- * From xl up the database steps out past the page's 64rem column, to 80rem at
- * most, so all eleven columns fit without scrolling on a laptop screen.
- */
-const WIDE = "xl:-mx-[calc((min(100vw-1rem,80rem)-64rem)/2)]";
-
 const FIELDS: {
   key: keyof VanFields;
   label: string;
-  /** The column heading, when it is shorter than the label. */
-  heading?: string;
   placeholder: string;
   mono?: boolean;
   type?: "date";
@@ -114,7 +95,6 @@ const FIELDS: {
   {
     key: "registrationExpires",
     label: "Registration expires",
-    heading: "Registration",
     placeholder: "Registration",
     type: "date",
   },
@@ -170,7 +150,6 @@ export function VansDatabase({
   const inService = useMemo(() => vans.filter((van) => van.active), [vans]);
   const returnedCount = vans.length - inService.length;
   const missingQr = useMemo(() => inService.filter((van) => !van.qrPath).length, [inService]);
-  const columns = canManage ? COLUMNS_MANAGED : COLUMNS;
   /** Today at the station, for how close each registration is. */
   const today = stationDateKey();
 
@@ -280,7 +259,7 @@ export function VansDatabase({
   }
 
   return (
-    <section aria-label="Vans database" className={`space-y-4 ${WIDE}`}>
+    <section aria-label="Vans database" className="space-y-4">
       {canManage ? (
         <div className="rounded-xl border border-line bg-surface p-3">
           <div className="mb-2.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
@@ -444,26 +423,6 @@ export function VansDatabase({
         </p>
       ) : (
         <div className="overflow-hidden rounded-xl border border-line bg-surface">
-         <div className="md:overflow-x-auto">
-         <div className={TABLE_MIN}>
-          {/* Column headings — laptop only; a phone card labels each value. */}
-          <div
-            className={`hidden border-b border-line bg-sunken px-3 py-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-ink-faint ${columns}`}
-          >
-            {FIELDS.map((field, index) => (
-              <span
-                key={field.key}
-                className={index === 0 ? "md:sticky md:left-0 md:z-[1] md:-ml-3 md:-mr-2.5 md:bg-sunken md:pl-3 md:pr-2.5" : undefined}
-              >
-                {field.heading ?? field.label}
-              </span>
-            ))}
-            <span className="text-center">QR</span>
-            <span className="text-center">Reg</span>
-            <span className="sr-only">Actions</span>
-            {canManage ? <span className="text-right">With us</span> : null}
-          </div>
-
           <ul className="divide-y divide-line">
             {[...showing.active, ...showing.returned].map((van, index) => (
               <li key={van.id}>
@@ -514,8 +473,6 @@ export function VansDatabase({
                     van={van}
                     today={today}
                     onNote={canNote ? () => setNotingId((was) => (was === van.id ? null : van.id)) : undefined}
-                    columns={columns}
-                    showStatus={canManage}
                     qrBusy={qrBusy.has(van.id)}
                     onView={() => setViewingId(van.id)}
                     onReg={() => setRegId(van.id)}
@@ -548,8 +505,6 @@ export function VansDatabase({
               </li>
             ))}
           </ul>
-         </div>
-         </div>
         </div>
       )}
 
@@ -559,11 +514,10 @@ export function VansDatabase({
   );
 }
 
-/** One van, read-only. */
+/** One van, read-only: a row, and everything about it under the row when tapped. */
 function VanRow({
   van,
   today,
-  columns,
   qrBusy,
   onView,
   onReg,
@@ -571,16 +525,11 @@ function VanRow({
   onAddQr,
   onEdit,
   onNote,
-  showStatus,
 }: {
   van: VanRecord;
   /** Opens the note under the row; absent for whoever cannot write one. */
   onNote?: () => void;
   today: string;
-  /** The grid this row sits on — one column wider for the Repairs login. */
-  columns: string;
-  /** The With us column: the Repairs login's only. */
-  showStatus: boolean;
   /** Its QR is uploading or being removed. */
   qrBusy: boolean;
   onView: () => void;
@@ -594,165 +543,169 @@ function VanRow({
 }) {
   /** Greyed, so the eye skips it; the chip and Edit stay full strength. */
   const faded = van.active ? "" : "opacity-50";
-  /** The ten details, folded away until the van number is tapped. */
   const [open, setOpen] = useState(false);
-  const specsId = `van-specs-${van.id}`;
+  const detailsId = `van-details-${van.id}`;
   return (
-    <div className={`relative px-3 py-3 ${van.active ? "" : "bg-sunken/40"} ${columns}`}>
-      {/* Pinned on the left while the table scrolls sideways below xl. */}
-      <p className={`tnum pr-16 font-mono text-[16px] font-bold text-ink md:sticky md:left-0 md:z-[1] md:-ml-3 md:-mr-2.5 md:self-stretch md:bg-surface md:pl-3 md:pr-2.5 md:text-[15px] md:flex md:items-center ${faded}`}>
-        <button
-          type="button"
-          onClick={() => setOpen((was) => !was)}
-          aria-expanded={open}
-          aria-controls={specsId}
-          aria-label={`${van.van}: ${open ? "hide" : "show"} details`}
-          title={open ? "Hide details" : "Show details"}
-          className="-mx-1.5 -my-1.5 inline-flex min-h-11 max-w-full items-center gap-1 rounded-lg px-1.5 text-left transition-colors hover:bg-sunken"
-        >
-          <span className="min-w-0 break-words">{van.van}</span>
-          <svg
-            aria-hidden="true"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="3"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            className={`size-3 shrink-0 text-ink-faint transition-transform ${open ? "rotate-90" : ""}`}
+    <div className="px-3 py-2 sm:px-4">
+      <div className="relative flex min-h-11 items-center gap-2">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1 sm:gap-x-3">
+          {/* Its tap area is the whole row; the buttons beside it sit on top. */}
+          <button
+            type="button"
+            onClick={() => setOpen((was) => !was)}
+            aria-expanded={open}
+            aria-controls={detailsId}
+            aria-label={`${van.van}: ${open ? "hide" : "show"} details`}
+            className={`tnum inline-flex min-w-0 items-center gap-2 text-left font-mono text-[15px] font-bold text-ink after:absolute after:inset-0 after:rounded-lg sm:min-w-[8.5rem] ${faded}`}
           >
-            <path d="M9 5l7 7-7 7" />
-          </svg>
-        </button>
-      </p>
-      <dl className={`mt-1.5 grid grid-cols-[72px_minmax(0,1fr)] items-center gap-x-3 gap-y-1.5 text-[13px] md:contents ${faded}`}>
-        <Value label="Vendor" value={van.vendor} />
-        <Value label="Make" value={van.make} />
-        <Value label="Model" value={van.model} />
-        <Value label="Plate" value={van.plate} mono />
-        <Value label="VIN #" value={van.vin} mono />
-        <Value label="Vendor #" value={van.vendorNumber} mono />
-        <dt className="text-ink-faint md:sr-only">Registration</dt>
-        <dd className="min-w-0 md:text-[14px]">
-          {van.active ? (
-            <Registration expires={van.registrationExpires} today={today} />
-          ) : (
-            <span className="tnum text-ink-faint">
-              {van.registrationExpires ? registrationLabel(van.registrationExpires) : "—"}
-            </span>
-          )}
-        </dd>
-        <dt className="text-ink-faint md:sr-only">QR</dt>
-        <dd className="min-w-0 md:flex md:justify-center">
-          {!van.active ? (
-            <span className="text-ink-faint">—</span>
-          ) : qrBusy ? (
-            <span className="inline-flex items-center gap-1.5 text-[12px] text-ink-muted" role="status">
-              <span
-                aria-hidden="true"
-                className="size-3.5 animate-spin rounded-full border-2 border-line-strong border-t-caution motion-reduce:animate-none"
-              />
-              <span className="md:sr-only">Saving…</span>
-            </span>
-          ) : van.qrPath ? (
-            <button
-              type="button"
-              onClick={onView}
-              aria-label={`Show QR for ${van.van}`}
-              title="Show QR"
-              className="md:-my-1 inline-grid size-9 place-items-center rounded-lg border border-line text-ink transition-colors hover:border-line-strong hover:bg-sunken active:bg-sunken"
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="3"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className={`size-3 shrink-0 text-ink-faint transition-transform duration-200 motion-reduce:transition-none ${open ? "rotate-90" : ""}`}
             >
-              <QrIcon className="size-[18px]" />
-            </button>
-          ) : onAddQr ? (
-            <button
-              type="button"
-              onClick={onAddQr}
-              aria-label={`Add a QR for ${van.van}`}
-              className="md:-my-1 -ml-1.5 min-h-9 rounded-md px-1.5 text-[12px] md:ml-0 font-semibold text-ink-faint underline decoration-line-strong underline-offset-2 transition-colors hover:text-ink hover:decoration-ink-faint"
-            >
-              Add
-            </button>
-          ) : (
-            <span className="text-ink-faint">—</span>
-          )}
-        </dd>
-        <dt className="text-ink-faint md:sr-only">Reg doc</dt>
-        <dd className="min-w-0 md:flex md:justify-center">
-          {!van.active ? (
-            <span className="text-ink-faint">—</span>
-          ) : activeRegistration(van.registrationDocs) ? (
-            <button
-              type="button"
-              onClick={onReg}
-              aria-label={`Registration for ${van.van}`}
-              title="Registration"
-              className="md:-my-1 inline-grid size-9 place-items-center rounded-lg border border-line text-ink transition-colors hover:border-line-strong hover:bg-sunken active:bg-sunken"
-            >
-              <RegIcon className="size-[18px]" />
-            </button>
-          ) : canManageReg ? (
-            <button
-              type="button"
-              onClick={onReg}
-              aria-label={`Add a registration for ${van.van}`}
-              className="md:-my-1 -ml-1.5 min-h-9 rounded-md px-1.5 text-[12px] font-semibold text-overdue underline decoration-overdue-line underline-offset-2 transition-colors hover:decoration-overdue md:ml-0"
-            >
-              Add
-            </button>
-          ) : (
-            <span className="text-ink-faint">—</span>
-          )}
-        </dd>
-      </dl>
-      {onEdit || onNote ? (
-        <div className="absolute right-2 top-2 flex flex-col items-end gap-1 md:static md:flex-row md:items-center md:justify-end">
-          {onEdit ? (
-            <button
-              type="button"
-              onClick={onEdit}
-              aria-label={`Edit ${van.van}`}
-              className="min-h-9 rounded-lg border border-line px-3 text-[12px] font-semibold text-ink-muted transition-colors hover:bg-sunken active:bg-sunken"
-            >
-              Edit
-            </button>
-          ) : null}
-          {onNote ? <NoteButton van={van.van} note={van.note} onClick={onNote} /> : null}
-        </div>
-      ) : showStatus ? (
-        <span aria-hidden="true" className="hidden md:block" />
-      ) : null}
-      {showStatus ? (
-        <div className="mt-2 flex items-center justify-between gap-3 md:mt-0 md:justify-end">
-          <span className="text-[13px] text-ink-faint md:sr-only">With us</span>
-          <span className="flex flex-col items-end gap-1">
+              <path d="M9 5l7 7-7 7" />
+            </svg>
+            <span className="min-w-0 break-words">{van.van}</span>
+          </button>
+          <span className="flex flex-wrap items-center gap-1.5 max-sm:pl-5">
             <StatusChip van={van} />
-            {van.note ? <PmBadge /> : null}
+            {van.dealership ? <DealershipTag /> : null}
           </span>
         </div>
-      ) : null}
-      {showStatus && van.issue ? (
-        <p className="mt-1.5 flex items-start gap-1.5 text-[13px] leading-snug text-caution md:col-span-full md:mt-0 md:justify-end">
-          <span className="font-semibold">Issue:</span>
+        {onEdit || onNote ? (
+          <div className="relative flex shrink-0 items-center gap-1.5">
+            {onNote ? <NoteButton van={van.van} note={van.note} onClick={onNote} /> : null}
+            {onEdit ? (
+              <button
+                type="button"
+                onClick={onEdit}
+                aria-label={`Edit ${van.van}`}
+                className={ROW_BUTTON}
+              >
+                Edit
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
+      {van.issue ? (
+        <p className="mb-1.5 mt-1 flex items-start gap-1.5 pl-5 text-[13px] leading-snug">
+          <span className="font-semibold text-caution">Issue:</span>
           <span className="min-w-0 break-words text-ink">{van.issue}</span>
         </p>
       ) : null}
-      {van.note ? <NoteLine note={van.note} className="mt-2 md:col-span-full md:mt-0" /> : null}
+      {van.note ? <NoteLine note={van.note} className="mb-1.5 ml-5 mt-1" /> : null}
       {open ? (
         <dl
-          id={specsId}
-          className={`mt-2.5 grid grid-cols-2 gap-x-4 gap-y-2.5 rounded-lg border border-line bg-sunken/40 p-3 md:col-span-full md:mt-0 md:grid-cols-5 ${faded}`}
+          id={detailsId}
+          className={`animate-fade grid grid-cols-2 gap-x-4 gap-y-3.5 pb-3 pl-5 pt-2.5 sm:grid-cols-3 lg:grid-cols-5 ${faded}`}
         >
+          <Detail label="Vendor">{van.vendor}</Detail>
+          <Detail label="Vendor #" mono>{van.vendorNumber}</Detail>
+          <Detail label="Make">{van.make}</Detail>
+          <Detail label="Model">{van.model}</Detail>
+          <Detail label="Plate" mono>{van.plate}</Detail>
+          <Detail label="VIN #" mono wide>{van.vin}</Detail>
+          <Detail label="Registration">
+            {!van.registrationExpires ? null : van.active ? (
+              <Registration expires={van.registrationExpires} today={today} />
+            ) : (
+              registrationLabel(van.registrationExpires)
+            )}
+          </Detail>
           {VAN_SPECS.map((spec) => (
-            <div key={spec.key} className="min-w-0">
-              <dt className="text-[11px] font-semibold text-ink-faint">{spec.label}</dt>
-              <dd className={`mt-0.5 break-words text-[14px] ${van[spec.key] ? "text-ink" : "text-ink-faint"}`}>
-                {specText(spec.key, van[spec.key]) || "—"}
-              </dd>
-            </div>
+            <Detail key={spec.key} label={spec.label}>
+              {specText(spec.key, van[spec.key])}
+            </Detail>
           ))}
+          <Detail label="QR">
+            {!van.active ? null : qrBusy ? (
+              <span className="inline-flex min-h-10 items-center gap-1.5 text-ink-muted" role="status">
+                <span
+                  aria-hidden="true"
+                  className="size-3.5 animate-spin rounded-full border-2 border-line-strong border-t-ink motion-reduce:animate-none"
+                />
+                Saving…
+              </span>
+            ) : van.qrPath ? (
+              <button
+                type="button"
+                onClick={onView}
+                aria-label={`Show QR for ${van.van}`}
+                title="Show QR"
+                className={DETAIL_BUTTON}
+              >
+                <QrIcon className="size-[18px]" />
+                Show
+              </button>
+            ) : onAddQr ? (
+              <button
+                type="button"
+                onClick={onAddQr}
+                aria-label={`Add a QR for ${van.van}`}
+                className={DETAIL_BUTTON}
+              >
+                + Add
+              </button>
+            ) : null}
+          </Detail>
+          <Detail label="Reg doc">
+            {!van.active ? null : activeRegistration(van.registrationDocs) ? (
+              <button
+                type="button"
+                onClick={onReg}
+                aria-label={`Registration for ${van.van}`}
+                title="Registration"
+                className={DETAIL_BUTTON}
+              >
+                <RegIcon className="size-[18px]" />
+                Show
+              </button>
+            ) : canManageReg ? (
+              <button
+                type="button"
+                onClick={onReg}
+                aria-label={`Add a registration for ${van.van}`}
+                className={DETAIL_BUTTON}
+              >
+                + Add
+              </button>
+            ) : null}
+          </Detail>
         </dl>
       ) : null}
+    </div>
+  );
+}
+
+const DETAIL_BUTTON =
+  "mt-0.5 inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-line-strong bg-surface px-3 text-[13px] font-semibold text-ink transition-colors hover:border-ink-faint hover:bg-sunken active:bg-sunken";
+
+/** One thing about a van: its name over its value, a dash when it is not known. */
+function Detail({
+  label,
+  mono = false,
+  wide = false,
+  children,
+}: {
+  label: string;
+  mono?: boolean;
+  wide?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className={`min-w-0 ${wide ? "col-span-2" : ""}`}>
+      <dt className="text-[12px] text-ink-muted">{label}</dt>
+      <dd
+        className={`mt-0.5 text-[15px] leading-snug text-ink ${mono ? "tnum break-all font-mono" : "break-words"}`}
+      >
+        {children || "—"}
+      </dd>
     </div>
   );
 }
@@ -938,29 +891,6 @@ export function StatusPicker({
   );
 }
 
-function Value({
-  label,
-  value,
-  mono = false,
-}: {
-  label: string;
-  value: string;
-  mono?: boolean;
-}) {
-  return (
-    <>
-      <dt className="text-ink-faint md:sr-only">{label}</dt>
-      <dd
-        className={`min-w-0 break-all text-ink md:text-[14px] ${mono ? "tnum font-mono" : ""} ${
-          value ? "" : "text-ink-faint"
-        }`}
-      >
-        {value || "—"}
-      </dd>
-    </>
-  );
-}
-
 /**
  * The registration date, and how close it is once that matters: amber inside
  * the reminder window, red once it has run out.
@@ -991,8 +921,7 @@ function Registration({ expires, today }: { expires: string; today: string }) {
 /**
  * A van's columns and its details, for adding one or changing one.
  *
- * Laid on the same grid as the rows on a laptop, so a van being edited stays
- * in its columns. On a phone it is two by two with the buttons underneath.
+ * Two by two on a phone, four across on a laptop, with the buttons at the end.
  */
 function VanForm({
   idPrefix,
@@ -1065,16 +994,15 @@ function VanForm({
         if (event.key === "Escape" && onCancel) onCancel();
       }}
     >
-      <div className="md:overflow-x-auto">
-      <div className={`grid grid-cols-2 gap-2 ${COLUMNS_MANAGED} ${TABLE_MIN}`}>
+      <div className="grid grid-cols-2 items-end gap-2 md:grid-cols-4">
         {FIELDS.map((field) => (
           <div
             key={field.key}
-            className={`min-w-0 ${field.type === "date" ? "col-span-2 md:col-span-1" : ""}`}
+            className="min-w-0"
           >
             <label
               htmlFor={`${idPrefix}-${field.key}`}
-              className="mb-1 block text-[11px] font-semibold text-ink-faint md:sr-only"
+              className="mb-1 block text-[11px] font-semibold text-ink-faint"
             >
               {field.label}
             </label>
@@ -1096,30 +1024,6 @@ function VanForm({
             />
           </div>
         ))}
-
-        {/* The QR and Reg columns, kept so the buttons stay under Edit. */}
-        <span aria-hidden="true" className="hidden md:block" />
-        <span aria-hidden="true" className="hidden md:block" />
-
-        <div className="col-span-2 flex items-center justify-end gap-1.5">
-          {onCancel ? (
-            <button
-              type="button"
-              onClick={onCancel}
-              className="min-h-11 rounded-lg px-3 text-[13px] font-semibold text-ink-muted hover:text-ink"
-            >
-              Cancel
-            </button>
-          ) : null}
-          <button
-            type="submit"
-            disabled={!ready}
-            className="min-h-11 flex-1 rounded-lg border border-caution-line bg-caution-soft px-4 text-[13px] font-bold text-caution transition-[filter] active:brightness-[0.97] disabled:opacity-45 md:flex-none"
-          >
-            {submitLabel}
-          </button>
-        </div>
-      </div>
       </div>
 
       {/* Open when changing a van, folded when adding one: the number and the
@@ -1129,7 +1033,7 @@ function VanForm({
           More details
           <span className="ml-1 font-normal text-ink-faint">· size, color, EZ Pass…</span>
         </summary>
-        <div className="mt-1.5 grid grid-cols-2 items-end gap-2 md:grid-cols-5">
+        <div className="mt-1.5 grid grid-cols-2 items-end gap-2 md:grid-cols-4">
           {VAN_SPECS.map((spec) => (
             <div key={spec.key} className="min-w-0">
               <label
@@ -1138,19 +1042,29 @@ function VanForm({
               >
                 {spec.label}
               </label>
-              <input
-                id={`${idPrefix}-${spec.key}`}
-                type="text"
-                inputMode={"numeric" in spec ? "numeric" : undefined}
-                maxLength={VAN_SPEC_MAX}
-                value={fields[spec.key]}
-                onChange={(event) =>
-                  setFields((was) => ({ ...was, [spec.key]: event.target.value }))
-                }
-                autoComplete="off"
-                spellCheck={false}
-                className="min-h-11 w-full min-w-0 rounded-lg border border-line-strong bg-surface px-3 text-[16px] text-ink outline-none transition-colors focus:border-caution md:text-[14px]"
-              />
+              {"options" in spec ? (
+                <Dropdown
+                  id={`${idPrefix}-${spec.key}`}
+                  value={fields[spec.key]}
+                  onChange={(value) => setFields((was) => ({ ...was, [spec.key]: value }))}
+                  empty="Not set"
+                  options={spec.options}
+                />
+              ) : (
+                <input
+                  id={`${idPrefix}-${spec.key}`}
+                  type="text"
+                  inputMode={"numeric" in spec ? "numeric" : undefined}
+                  maxLength={VAN_SPEC_MAX}
+                  value={fields[spec.key]}
+                  onChange={(event) =>
+                    setFields((was) => ({ ...was, [spec.key]: event.target.value }))
+                  }
+                  autoComplete="off"
+                  spellCheck={false}
+                  className="min-h-11 w-full min-w-0 rounded-lg border border-line-strong bg-surface px-3 text-[16px] text-ink outline-none transition-colors focus:border-caution md:text-[14px]"
+                />
+              )}
             </div>
           ))}
         </div>
@@ -1181,6 +1095,25 @@ function VanForm({
           <QrField van={qr.van} draft={qrDraft} setDraft={setQrDraft} autoFocus={qr.focus} />
         </div>
       ) : null}
+
+      <div className="mt-3 flex items-center justify-end gap-2">
+        {onCancel ? (
+          <button
+            type="button"
+            onClick={onCancel}
+            className="min-h-11 rounded-lg px-3 text-[13px] font-semibold text-ink-muted hover:text-ink"
+          >
+            Cancel
+          </button>
+        ) : null}
+        <button
+          type="submit"
+          disabled={!ready}
+          className="min-h-11 rounded-lg border border-caution-line bg-caution-soft px-6 text-[13px] font-bold text-caution transition-[filter] active:brightness-[0.97] disabled:opacity-45 max-sm:flex-1"
+        >
+          {submitLabel}
+        </button>
+      </div>
 
       {onDelete ? (
         <div className="mt-2.5 flex items-center gap-2 border-t border-caution-line/50 pt-2.5">

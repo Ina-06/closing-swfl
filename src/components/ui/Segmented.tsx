@@ -5,6 +5,7 @@ import {
   useEffect,
   useLayoutEffect,
   useRef,
+  type CSSProperties,
   type KeyboardEvent,
   type ReactNode,
 } from "react";
@@ -79,6 +80,7 @@ export function Segmented<K extends string>({
   role = "radiogroup",
   size = "md",
   fill = false,
+  phoneColumns,
   scroll = false,
   stacked = false,
   ariaLabel,
@@ -94,6 +96,8 @@ export function Segmented<K extends string>({
   size?: keyof typeof SIZES;
   /** Equal-width options filling the row. */
   fill?: boolean;
+  /** With `fill`: how many to a line on a phone, when they do not all fit on one. */
+  phoneColumns?: number;
   /** Scroll sideways rather than wrap, for a row that can outgrow a phone. */
   scroll?: boolean;
   /** Count under the label rather than beside it. */
@@ -186,9 +190,15 @@ export function Segmented<K extends string>({
       onKeyDown={onKeyDown}
       data-segmented=""
       className={`relative isolate rounded-xl border border-line bg-surface p-1 ${
-        fill ? "grid gap-0.5" : "flex gap-0.5"
+        fill
+          ? "grid grid-cols-[repeat(var(--phone),minmax(0,1fr))] gap-0.5 md:grid-cols-[repeat(var(--wide),minmax(max-content,1fr))]"
+          : "flex gap-0.5"
       } ${scroll ? "overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" : ""} ${className}`}
-      style={fill ? { gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` } : undefined}
+      style={
+        fill
+          ? ({ "--phone": phoneColumns ?? options.length, "--wide": options.length } as CSSProperties)
+          : undefined
+      }
     >
       <span
         ref={thumbRef}

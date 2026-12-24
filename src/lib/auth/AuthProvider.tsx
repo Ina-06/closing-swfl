@@ -20,7 +20,7 @@ import { firebaseConfigured, getClientAuth } from "@/lib/firebase/client";
 import { onRefusal } from "@/lib/refusals";
 import { codeAccessOf, ROLES, type CodeAccess, type Role } from "@/lib/constants";
 
-type AuthState =
+export type AuthState =
   /** Still resolving the stored session — show nothing rather than a flash of the login screen. */
   | { status: "loading" }
   /** The NEXT_PUBLIC_FIREBASE_* vars are missing. Only reachable by whoever is deploying. */
