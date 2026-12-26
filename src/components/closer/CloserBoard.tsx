@@ -567,6 +567,7 @@ export function CloserBoard({
               <Total
                 label="Returns"
                 value={totals.returns}
+                oodt={totals.oodt}
                 open={breakdown === "returns"}
                 onClick={
                   returnsLines.length > 0
@@ -1098,6 +1099,7 @@ function Total({
   value,
   display,
   spoken,
+  oodt = 0,
   warn = false,
   onClick,
   open = false,
@@ -1108,6 +1110,8 @@ function Total({
   display?: string;
   /** What a screen reader hears, when it is not "<value> <label>". */
   spoken?: string;
+  /** Of the returns, how many were out of delivery time: "40/10". */
+  oodt?: number;
   warn?: boolean;
   /** Omitted when there is nothing to break down. */
   onClick?: () => void;
@@ -1133,6 +1137,12 @@ function Total({
         }`}
       >
         {display ?? value}
+        {oodt > 0 ? (
+          <>
+            <span className="text-ink-faint">/</span>
+            <span className="text-warn">{oodt}</span>
+          </>
+        ) : null}
       </span>
     </>
   );
@@ -1152,7 +1162,7 @@ function Total({
       type="button"
       onClick={onClick}
       aria-expanded={open}
-      aria-label={`${spoken ?? `${value} ${label.toLowerCase()}`} — ${open ? "hide" : "show"} who`}
+      aria-label={`${spoken ?? `${value} ${label.toLowerCase()}${oodt > 0 ? `, ${oodt} OODT` : ""}`} — ${open ? "hide" : "show"} who`}
       className={`flex flex-col items-center rounded-lg border px-2.5 py-1 leading-none transition-colors active:brightness-[0.97] ${tone} ${
         open ? (loud ? "ring-2 ring-warn/25" : "ring-2 ring-ink/10") : ""
       }`}

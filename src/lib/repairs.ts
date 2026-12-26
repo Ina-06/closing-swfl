@@ -109,6 +109,23 @@ export function withCode(title: string, code: string, known: readonly string[] =
   return code ? `${code} - ${rest}` : rest;
 }
 
+/** What each of these jobs says once it is somebody's. Only the ones that change. */
+export function reassigned(
+  tasks: readonly Pick<RepairTask, "id" | "title">[],
+  code: string,
+  known: readonly string[] = [],
+): { id: string; title: string; matchKey: string }[] {
+  return tasks.flatMap(({ id, title }) => {
+    const next = withCode(title, code, known);
+    return next === title ? [] : [{ id, title: next, matchKey: matchKeyFor(next) }];
+  });
+}
+
+/** How old a job is, for the end of its line in a message: "3 days ago". */
+export function agoLabel(days: number): string {
+  return days === 0 ? "today" : `${days} ${days === 1 ? "day" : "days"} ago`;
+}
+
 export type CodeGroup = { code: string; tasks: RepairTask[] };
 
 /** Jobs by who has them: MT first, the rest A to Z, nobody's last. */

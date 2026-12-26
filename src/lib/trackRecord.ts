@@ -1,6 +1,6 @@
 import { nameKey } from "@/lib/names";
 import { openedAndLeft } from "@/lib/openedForms";
-import type { Entry, OpenerRow } from "@/lib/types";
+import type { Entry, OpenerRow, TimeEdit } from "@/lib/types";
 
 /** Days a DA actually worked that the track record goes back over. */
 export const RECORD_DAYS = 3;
@@ -13,6 +13,8 @@ export type WorkedDay = {
   entries: Entry[];
   /** What the opening had under his name: "⏰DVIC 82 sec", "📉 Performance". */
   faults: string[];
+  /** What HR wrote about his hours. */
+  timeEdits: string[];
 };
 
 /** A day he worked, or null when nothing says he did. */
@@ -23,7 +25,35 @@ export function workedDay(
 ): WorkedDay | null {
   const his = entries.filter((entry) => !openedAndLeft(entry)).sort((a, b) => a.seq - b.seq);
   if (his.length === 0 && !rows.some((row) => row.launched)) return null;
-  return { nightKey, entries: his, faults: [...new Set(rows.flatMap((row) => row.notes))] };
+  return {
+    nightKey,
+    entries: his,
+    faults: [...new Set(rows.flatMap((row) => row.notes))],
+    timeEdits: [],
+  };
+}
+
+/**
+ * HR's edits put on the day he was told: the one they were written on, or the
+ * next one he worked. One written since his last day is tonight's, not a past one's.
+ */
+export function withTimeEdits(
+  days: readonly WorkedDay[],
+  edits: readonly Pick<TimeEdit, "nightKey" | "text">[],
+): WorkedDay[] {
+  return days.map((day, index) => {
+    const before = days[index + 1]?.nightKey;
+    return {
+      ...day,
+      timeEdits: edits
+        .filter(
+          (edit) =>
+            edit.nightKey === day.nightKey ||
+            (before !== undefined && edit.nightKey > before && edit.nightKey < day.nightKey),
+        )
+        .map((edit) => edit.text.trim()),
+    };
+  });
 }
 
 /** The opening's words about his DVIC, whichever spelling of his name it used. */

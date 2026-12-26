@@ -7,6 +7,7 @@ import {
   deleteDoc,
   deleteField,
   doc,
+  getDocs,
   query,
   serverTimestamp,
   updateDoc,
@@ -17,7 +18,7 @@ import {
 } from "firebase/firestore";
 import { listen } from "@/lib/db/listen";
 import { getDb } from "@/lib/firebase/client";
-import { withOldEdits } from "@/lib/timeEdits";
+import { byWritten, withOldEdits } from "@/lib/timeEdits";
 import type { Session, TimeEdit } from "@/lib/types";
 
 const COLLECTION = "timeEdits";
@@ -95,6 +96,12 @@ export function useSubmittedSince(since: string | null) {
   return useEditQuery(since, () =>
     query(editsCollection(), where("submittedNight", ">=", since)),
   );
+}
+
+/** Every edit one driver has had, submitted or not, oldest first. Read once. */
+export async function readDriverEdits(driverId: string): Promise<TimeEdit[]> {
+  const snapshot = await getDocs(query(editsCollection(), where("driverId", "==", driverId)));
+  return snapshot.docs.map((document) => toEdit(document.data(), document.id)).sort(byWritten);
 }
 
 function newEdit(

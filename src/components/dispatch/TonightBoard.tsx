@@ -112,7 +112,7 @@ export function TonightBoard({
           <Count label="Entered" value={entries.length} of={session.totalExpected} />
           <Count label="Arrived" value={arrived} of={entries.length} />
           <span aria-hidden="true" className="h-8 w-px bg-line" />
-          <Count label="Returns" value={totals.returns} />
+          <Count label="Returns" value={totals.returns} oodt={totals.oodt} />
           <Count label="Infractions" value={totals.infractions} warn />
         </div>
 
@@ -295,11 +295,14 @@ function Count({
   label,
   value,
   of,
+  oodt = 0,
   warn = false,
 }: {
   label: string;
   value: number;
   of?: number;
+  /** Of the returns, how many were out of delivery time. */
+  oodt?: number;
   /** Amber once it is above nought. A warning colour on a nought is noise. */
   warn?: boolean;
 }) {
@@ -321,6 +324,13 @@ function Count({
       >
         {value}
         {of === undefined ? null : <span className="text-ink-faint">/{of}</span>}
+        {oodt > 0 ? (
+          <span title={`${oodt} OODT`}>
+            <span className="text-ink-faint">/</span>
+            <span className="text-warn">{oodt}</span>
+            <span className="sr-only"> OODT</span>
+          </span>
+        ) : null}
       </p>
     </div>
   );

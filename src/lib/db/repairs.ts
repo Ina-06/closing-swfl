@@ -20,6 +20,7 @@ import { getDb } from "@/lib/firebase/client";
 import {
   matchKeyFor,
   readTask as toTask,
+  reassigned,
   unseenRepairs,
   type NewRepair,
 } from "@/lib/repairs";
@@ -249,6 +250,28 @@ export async function editRepair(
     updatedAt: serverTimestamp(),
     updatedBy,
   });
+}
+
+/**
+ * Give several jobs to one workshop or person, or to nobody with "". One
+ * batch: they all move or none of them do.
+ */
+export async function assignRepairs(
+  tasks: readonly RepairTask[],
+  code: string,
+  known: readonly string[],
+  updatedBy: string,
+) {
+  const batch = writeBatch(getDb());
+  for (const { id, title, matchKey } of reassigned(tasks, code, known)) {
+    batch.update(doc(repairsCollection(), id), {
+      title,
+      matchKey,
+      updatedAt: serverTimestamp(),
+      updatedBy,
+    });
+  }
+  await batch.commit();
 }
 
 /**

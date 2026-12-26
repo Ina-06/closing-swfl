@@ -92,10 +92,12 @@ function TalkingPoints({
 }) {
   const [draft, setDraft] = useState(saved ?? "");
   const [seen, setSeen] = useState(saved);
+  const [clearing, setClearing] = useState(false);
   // Another phone's change comes in, unless something is being typed here.
   if (seen !== saved) {
     if (draft === (seen ?? "")) setDraft(saved ?? "");
     setSeen(saved);
+    setClearing(false);
   }
   const dirty = draft.trim() !== (saved ?? "");
 
@@ -127,7 +129,25 @@ function TalkingPoints({
           </Button>
         </div>
       ) : (
-        <p className="mt-1.5 text-[13px] text-ink-muted">Clears itself for tomorrow.</p>
+        <div className="mt-2 flex min-h-11 items-center justify-between gap-3">
+          <p className="text-[13px] leading-snug text-ink-muted">
+            {clearing ? "Clear these for everyone?" : "Clears itself for tomorrow."}
+          </p>
+          {!saved ? null : clearing ? (
+            <div className="flex shrink-0 gap-2">
+              <Button variant="primary" className="min-h-11" onClick={() => onSave("")}>
+                Clear
+              </Button>
+              <Button className="min-h-11" onClick={() => setClearing(false)}>
+                Keep
+              </Button>
+            </div>
+          ) : (
+            <Button className="min-h-11 shrink-0" onClick={() => setClearing(true)}>
+              Clear
+            </Button>
+          )}
+        </div>
       )}
     </div>
   );

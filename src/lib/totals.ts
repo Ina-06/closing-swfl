@@ -13,6 +13,8 @@ import type { Entry } from "@/lib/types";
 export type NightTotals = {
   /** Packages that came back. */
   returns: number;
+  /** Of those, how many were out of delivery time. */
+  oodt: number;
   /** Things drivers picked up tonight, not drivers who picked something up. */
   infractions: number;
 };
@@ -146,9 +148,10 @@ export function nightTotals(entries: Entry[]): NightTotals {
   return entries.reduce<NightTotals>(
     (running, entry) => ({
       returns: running.returns + returnsOn(entry),
+      oodt: running.oodt + oodtOn(entry),
       infractions: running.infractions + infractionsOn(entry),
     }),
-    { returns: 0, infractions: 0 },
+    { returns: 0, oodt: 0, infractions: 0 },
   );
 }
 

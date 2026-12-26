@@ -24,6 +24,8 @@ import { ScorecardBubble } from "@/components/ui/Scorecard";
 import { None, Performance, Rescues, Tinted } from "@/components/closer/DispatchFacts";
 import { flagsOn } from "@/components/closer/DriverCard";
 import { PendingRepairs } from "@/components/closer/PendingRepairs";
+import { RowRecord, ScorecardRecord } from "@/components/closer/RowRecord";
+import type { RecordOf } from "@/components/closer/DayFact";
 import { TrackRecordSheet } from "@/components/closer/TrackRecordSheet";
 import {
   assumeBoxes,
@@ -448,7 +450,9 @@ export function ArrivalSheet({
               the order the closer asked for, so the whole picture is one list. */}
           <FromDispatch
             entry={entry}
-            scorecard={scorecards[0] ?? null}
+            nightKey={nightKey}
+            names={names}
+            scorecards={scorecards}
             dvic={dvic}
             onOpen={() => setShowingRecord(true)}
             timeEdits={timeEdits}
@@ -1422,7 +1426,9 @@ function BoxGrid({
  */
 function FromDispatch({
   entry,
-  scorecard,
+  nightKey,
+  names,
+  scorecards,
   dvic,
   onOpen,
   timeEdits,
@@ -1432,9 +1438,11 @@ function FromDispatch({
   waveNote,
 }: {
   entry: Entry;
-  scorecard: WeekCard | null;
+  nightKey: string;
+  names: readonly string[];
+  scorecards: readonly WeekCard[];
   dvic: readonly string[];
-  /** His track record, asked for by a tap anywhere on the list. */
+  /** His whole track record. Each row opens its own part of it. */
   onOpen: () => void;
   timeEdits: readonly TimeEdit[];
   onSubmitted: (edit: TimeEdit, submitted: boolean) => void;
@@ -1442,6 +1450,9 @@ function FromDispatch({
   wave: string | null;
   waveNote: string;
 }) {
+  /** The row whose past days are showing under it. One at a time. */
+  const [shown, setShown] = useState<RecordOf | "scorecard" | null>(null);
+  const scorecard = scorecards[0] ?? null;
   const metric = METRICS.find((option) => option.value === entry.metric);
   const infraction = entry.infractions.trim();
   const quality = entry.quality.trim();
@@ -1455,6 +1466,18 @@ function FromDispatch({
     entry.rescues === 0 &&
     entry.performance === null &&
     !metric;
+
+  function past(of: RecordOf | "scorecard") {
+    const open = shown === of;
+    return {
+      onToggle: () => setShown(open ? null : of),
+      record: !open ? null : of === "scorecard" ? (
+        <ScorecardRecord scorecards={scorecards} />
+      ) : (
+        <RowRecord nightKey={nightKey} driverId={entry.driverId} names={names} of={of} />
+      ),
+    };
+  }
 
   return (
     <section className="mt-5">
@@ -1478,30 +1501,28 @@ function FromDispatch({
         </p>
       ) : null}
 
-      {/* The button above is the way in for a keyboard; this is the same thing
-          for a thumb. A control inside a row keeps its own tap. */}
-      <dl
-        onClick={(event) => {
-          if (!(event.target as Element).closest("button, a, input, label")) onOpen();
-        }}
-        className="mt-1 cursor-pointer divide-y divide-line rounded-xl border border-line bg-sunken/50 transition-colors active:bg-sunken"
-      >
-        {dvic.length > 0 ? (
-          <Row
-            term="DVIC"
-            value={
+      <dl className="mt-1 divide-y divide-line rounded-xl border border-line bg-sunken/50">
+        <Row
+          term="DVIC from opening"
+          {...past("dvic")}
+          value={
+            dvic.length > 0 ? (
               <Tinted tone="border-warn-line bg-warn-soft font-semibold text-warn">
                 {dvic.join(", ")}
               </Tinted>
-            }
-          />
-        ) : null}
+            ) : (
+              <None />
+            )
+          }
+        />
         <Row
           term="Productivity"
+          {...past("productivity")}
           value={<Performance direction={entry.performance} metric={metric} />}
         />
         <Row
           term="Infractions"
+          {...past("infractions")}
           value={
             infraction ? (
               /* An infraction is the one thing on this sheet the closer has to
@@ -1517,6 +1538,7 @@ function FromDispatch({
         />
         <Row
           term="Quality"
+          {...past("quality")}
           value={
             quality ? (
               /* Orange rather than amber: a fault as well, but a different
@@ -1529,10 +1551,11 @@ function FromDispatch({
             )
           }
         />
-        <Row term="Returns" value={entry.returnsRaw.trim() || <None />} />
-        <Row term="Rescues" value={<Rescues count={entry.rescues} />} />
+        <Row term="Returns" {...past("returns")} value={entry.returnsRaw.trim() || <None />} />
+        <Row term="Rescues" {...past("rescues")} value={<Rescues count={entry.rescues} />} />
         <Row
           term="Last scorecard"
+          {...past("scorecard")}
           value={
             scorecard ? (
               <ScorecardBubble value={scorecard.value} week={scorecard.week} size="lg" />
@@ -1543,6 +1566,7 @@ function FromDispatch({
         />
         <Row
           term="Notes"
+          {...past("notes")}
           value={
             note ? (
               /* The closer's and the dispatcher's, one field — see lib/notes. */
@@ -1554,6 +1578,7 @@ function FromDispatch({
         />
         <Row
           term="Time edits"
+          {...past("timeEdits")}
           value={
             timeEdits.length > 0 ? (
               <TimeEditList edits={timeEdits} onSubmitted={onSubmitted} />
@@ -1591,15 +1616,61 @@ function FromDispatch({
   );
 }
 
-function Row({ term, value }: { term: string; value: React.ReactNode }) {
+/**
+ * One fact about tonight. With `onToggle` a tap anywhere on it opens the same
+ * fact on his last days underneath; the arrow is the way in for a keyboard,
+ * and a control inside the row keeps its own tap.
+ */
+function Row({
+  term,
+  value,
+  onToggle,
+  record = null,
+}: {
+  term: string;
+  value: React.ReactNode;
+  onToggle?: () => void;
+  record?: React.ReactNode;
+}) {
+  const open = record !== null;
   return (
-    <div className="flex gap-3 px-3.5 py-3">
-      <dt className="w-[108px] shrink-0 pt-0.5 text-[13px] font-semibold uppercase leading-snug tracking-[0.08em] text-ink-faint">
-        {term}
-      </dt>
-      <dd className="min-w-0 flex-1 text-[16px] leading-snug text-ink">
-        {value}
-      </dd>
+    <div>
+      <div
+        onClick={
+          onToggle &&
+          ((event) => {
+            if (!(event.target as Element).closest("button, a, input, label")) onToggle();
+          })
+        }
+        className={`flex gap-3 py-3 pl-3.5 ${
+          onToggle ? "cursor-pointer pr-1 transition-colors active:bg-sunken" : "pr-3.5"
+        }`}
+      >
+        <dt className="w-[108px] shrink-0 pt-0.5 text-[13px] font-semibold uppercase leading-snug tracking-[0.08em] text-ink-faint">
+          {term}
+        </dt>
+        <dd className="min-w-0 flex-1 text-[16px] leading-snug text-ink">{value}</dd>
+        {onToggle ? (
+          <dd className="-my-2 -ml-2 shrink-0">
+            <button
+              type="button"
+              onClick={onToggle}
+              aria-expanded={open}
+              aria-label={`${term}: track record`}
+              className="grid size-10 place-items-center rounded-lg text-ink-faint transition-colors hover:text-ink"
+            >
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 20 20"
+                className={`size-4 transition-transform duration-200 motion-reduce:transition-none ${open ? "rotate-180" : ""}`}
+              >
+                <path d="M5 7.5l5 5 5-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            </button>
+          </dd>
+        ) : null}
+      </div>
+      {open ? <dd className="px-2 pb-2">{record}</dd> : null}
     </div>
   );
 }

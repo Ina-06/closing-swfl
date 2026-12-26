@@ -10,6 +10,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { useAddJob } from "@/components/repairs/AddJob";
+import { AssignSheet } from "@/components/repairs/AssignSheet";
 import { AvailableList, splitFleet } from "@/components/repairs/Fleet";
 import { TaskSheet } from "@/components/repairs/TaskSheet";
 import { VansDatabase } from "@/components/repairs/VansDatabase";
@@ -26,16 +27,20 @@ import { findVan } from "@/lib/vans";
 import { ShareSheet } from "@/components/ShareSheet";
 import { Button } from "@/components/ui/Button";
 import { Fold } from "@/components/ui/Fold";
+import { TickBox as PickMark } from "@/components/ui/TickBox";
+import { useLongPress } from "@/lib/longPress";
 import { useWorkshops } from "@/lib/db/dealership";
 import { ErrorNote, SoftWarning } from "@/components/ui/Field";
 import {
   addRepair,
+  assignRepairs,
   editRepair,
   removeRepair,
   setRepairDone,
   useRepairs,
 } from "@/lib/db/repairs";
 import {
+  agoLabel,
   ARCHIVE_AFTER_DAYS,
   byFinished,
   byNewest,
@@ -307,6 +312,89 @@ export function RepairsBoard({ uid }: { uid: string }) {
     shelf === "todo" ? groupByCode(showing, workshops.codes) : [{ code: "", tasks: showing }];
   const shared = groups.find((group) => group.code !== "" && group.code === sharing);
 
+  /**
+   * Picking several jobs on To do, to hand them to somebody together. It stays
+   * on after a move, so the next few can go to somebody else.
+   */
+  const [selecting, setSelecting] = useState(false);
+  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
+  const [assigning, setAssigning] = useState(false);
+  /** "3 moved to EC", until something else is picked. */
+  const [moved, setMoved] = useState("");
+  /** The last one tapped, which Shift and a click goes from. */
+  const anchor = useRef("");
+  const closeAssign = useCallback(() => setAssigning(false), []);
+  /** Not the ones somebody else has ticked off or removed since. */
+  const pickedTasks = selecting ? tasks.filter((task) => picked.has(task.id) && !task.done) : [];
+
+  function startSelecting(first?: string) {
+    anchor.current = first ?? "";
+    setPicked(new Set(first ? [first] : []));
+    setMoved("");
+    setSelecting(true);
+  }
+
+  const stopSelecting = useCallback(() => {
+    setSelecting(false);
+    setAssigning(false);
+    setPicked(new Set());
+    setMoved("");
+  }, []);
+
+  useEffect(() => {
+    if (!selecting) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      // Taken already by a sheet over the board.
+      if (event.key === "Escape" && !event.defaultPrevented) stopSelecting();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [selecting, stopSelecting]);
+
+  function pick(task: RepairTask, list: readonly RepairTask[], between: boolean) {
+    const from = list.findIndex((each) => each.id === anchor.current);
+    const to = list.findIndex((each) => each.id === task.id);
+    anchor.current = task.id;
+    setMoved("");
+    setPicked((was) => {
+      const next = new Set(was);
+      if (between && from >= 0) {
+        for (const each of list.slice(Math.min(from, to), Math.max(from, to) + 1)) next.add(each.id);
+      } else if (!next.delete(task.id)) next.add(task.id);
+      return next;
+    });
+  }
+
+  function selectAll(list: readonly RepairTask[]) {
+    const open = list.filter((task) => !task.done);
+    const every = open.every((task) => picked.has(task.id));
+    return (
+      <Button
+        onClick={() => {
+          setMoved("");
+          setPicked((was) => {
+            const next = new Set(was);
+            for (const { id } of open) if (every) next.delete(id); else next.add(id);
+            return next;
+          });
+        }}
+      >
+        {every ? "Unselect all" : "Select all"}
+      </Button>
+    );
+  }
+
+  function assign(code: string) {
+    const count = pickedTasks.length;
+    const write = assignRepairs(pickedTasks, code, workshops.codes, uid);
+    write.catch(() => setMoved(""));
+    run("Moving those repairs", write);
+    setAssigning(false);
+    setPicked(new Set());
+    anchor.current = "";
+    setMoved(code ? `${count} moved to ${code}` : `${count} with nobody now`);
+  }
+
   function nameOf(code: string): string {
     const name =
       code === MT_CODE
@@ -361,7 +449,7 @@ export function RepairsBoard({ uid }: { uid: string }) {
     );
   }
 
-  function row(task: RepairTask) {
+  function row(task: RepairTask, list: readonly RepairTask[]) {
     return (
       <TaskRow
         task={task}
@@ -370,6 +458,11 @@ export function RepairsBoard({ uid }: { uid: string }) {
         leaving={lingering.has(task.id)}
         lookup={lookup}
         inline={inline}
+        picked={selecting ? picked.has(task.id) : null}
+        onPick={(between) => pick(task, list, between)}
+        onHold={
+          shelf === "todo" && !selecting && !task.done ? () => startSelecting(task.id) : undefined
+        }
         onToggle={() => toggle(task)}
         onOpen={() => {
           setFailure(null);
@@ -386,10 +479,13 @@ export function RepairsBoard({ uid }: { uid: string }) {
   }
 
   return (
-    <div className="space-y-4">
+    <div className={`space-y-4 ${selecting ? "pb-24" : ""}`}>
       <ViewSwitch
         view={view}
-        onChange={setView}
+        onChange={(next) => {
+          stopSelecting();
+          setView(next);
+        }}
         jobs={loading ? null : lists.todo.length}
         available={
           available.loading ? null : splitFleet(available.items).spare.length
@@ -514,7 +610,14 @@ export function RepairsBoard({ uid }: { uid: string }) {
             usually one van. It filters all three tabs at once and their counts
             with them, so a tab with a nought on it means "not there" rather
             than "look somewhere else". */}
-        <Search value={query} onChange={setQuery} />
+        <div className="flex gap-2">
+          <Search value={query} onChange={setQuery} />
+          {shelf === "todo" && !selecting && showing.length > 0 ? (
+            <Button size="lg" className="shrink-0" onClick={() => startSelecting()}>
+              Select
+            </Button>
+          ) : null}
+        </div>
 
         {error ? (
           <ErrorNote>
@@ -546,7 +649,10 @@ export function RepairsBoard({ uid }: { uid: string }) {
             scroll
             className="min-w-0 flex-initial"
             value={shelf}
-            onChange={setShelf}
+            onChange={(next) => {
+              stopSelecting();
+              setShelf(next);
+            }}
             options={SHELVES.map((option) => ({
               key: option.key,
               label: option.label,
@@ -593,18 +699,21 @@ export function RepairsBoard({ uid }: { uid: string }) {
               const rows = (
                 <ul className="space-y-2">
                   {list.map((task) => (
-                    <li key={task.id}>{row(task)}</li>
+                    <li key={task.id}>{row(task, list)}</li>
                   ))}
                 </ul>
               );
               if (!code) {
-                return groups.length === 1 ? (
+                return groups.length === 1 && !selecting ? (
                   <div key="nobody">{rows}</div>
                 ) : (
                   <section key="nobody" className="space-y-2">
-                    <h2 className="px-1 text-[13px] leading-snug text-ink-muted">
-                      Not assigned · {list.length}
-                    </h2>
+                    <div className="flex items-center justify-between gap-3">
+                      <h2 className="px-1 text-[13px] leading-snug text-ink-muted">
+                        Not assigned · {list.length}
+                      </h2>
+                      {selecting ? selectAll(list) : null}
+                    </div>
                     {rows}
                   </section>
                 );
@@ -618,12 +727,16 @@ export function RepairsBoard({ uid }: { uid: string }) {
                   label={nameOf(code)}
                   count={list.length}
                   action={
-                    <Button
-                      onClick={() => setSharing(code)}
-                      aria-label={`Share the ${code} repairs`}
-                    >
-                      Share
-                    </Button>
+                    selecting ? (
+                      selectAll(list)
+                    ) : (
+                      <Button
+                        onClick={() => setSharing(code)}
+                        aria-label={`Share the ${code} repairs`}
+                      >
+                        Share
+                      </Button>
+                    )
                   }
                 >
                   {rows}
@@ -638,17 +751,49 @@ export function RepairsBoard({ uid }: { uid: string }) {
           stays on this list until somebody ticks it off, then sits under Done for{" "}
           {ARCHIVE_AFTER_DAYS} days before it moves to the archive.
           {inline ? " Click a repair's words to change them; click away to save." : ""}
+          {shelf === "todo"
+            ? ` To move several at once, press Select or hold one down${inline ? "; Shift and a click picks everything in between" : ""}.`
+            : ""}
         </p>
       </div>
+
+      {selecting ? (
+        <div className="animate-fade fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface pb-safe shadow-lg shadow-ink/10">
+          <div className="mx-auto flex max-w-3xl items-center gap-2 px-4 py-3 sm:px-8 lg:max-w-5xl">
+            <p
+              aria-live="polite"
+              className={`tnum min-w-0 flex-1 text-[15px] font-semibold leading-snug ${moved ? "text-arrived" : "text-ink"}`}
+            >
+              {moved || `${pickedTasks.length} selected`}
+            </p>
+            <Button
+              variant="primary"
+              size="lg"
+              disabled={pickedTasks.length === 0}
+              onClick={() => setAssigning(true)}
+            >
+              Assign to
+            </Button>
+            <Button size="lg" onClick={stopSelecting}>
+              Done
+            </Button>
+          </div>
+        </div>
+      ) : null}
+
+      {assigning && pickedTasks.length > 0 ? (
+        <AssignSheet count={pickedTasks.length} onAssign={assign} onClose={closeAssign} />
+      ) : null}
 
       {shared ? (
         <ShareSheet
           title={`Share ${shared.code} repairs`}
           heading={`Repairs for ${nameOf(shared.code)}`}
-          items={shared.tasks.map((task) => ({
-            id: task.id,
-            text: splitCode(task.title, workshops.codes).rest.replace(/\s*\n\s*/g, ", "),
-          }))}
+          items={shared.tasks.map((task) => {
+            const said = splitCode(task.title, workshops.codes).rest.replace(/\s*\n\s*/g, ", ");
+            const age = now === null ? null : daysOpen(task, now);
+            return { id: task.id, text: age === null ? said : `${said} - ${agoLabel(age)}` };
+          })}
           onClose={closeShare}
         />
       ) : null}
@@ -713,6 +858,9 @@ function TaskRow({
   leaving,
   lookup,
   inline,
+  picked,
+  onPick,
+  onHold,
   onToggle,
   onOpen,
   onRename,
@@ -733,6 +881,12 @@ function TaskRow({
    * does, since a key press says nothing about fingers.
    */
   inline: boolean;
+  /** Whether it is one of the ones being moved, or null when nobody is picking. */
+  picked: boolean | null;
+  /** Tapped while picking. True with Shift down: everything in between as well. */
+  onPick: (between: boolean) => void;
+  /** Held down, which starts picking with this one. */
+  onHold?: () => void;
   onToggle: () => void;
   onOpen: () => void;
   onRename: (title: string) => void;
@@ -743,6 +897,7 @@ function TaskRow({
   const [confirming, setConfirming] = useState(false);
   /** What pressed the row last — "mouse", "pen", "touch", or "" for a key. */
   const pointer = useRef("");
+  const hold = useLongPress(editing ? undefined : onHold);
 
   function activate() {
     const how = pointer.current;
@@ -754,9 +909,41 @@ function TaskRow({
     }
   }
 
+  if (picked !== null) {
+    return (
+      <div
+        {...hold}
+        className={`overflow-hidden rounded-xl border transition-colors ${
+          picked ? "border-brand bg-brand-soft" : "border-line bg-surface"
+        }`}
+      >
+        <button
+          type="button"
+          role="checkbox"
+          aria-checked={picked}
+          aria-label={task.title}
+          disabled={task.done}
+          onClick={(event) => onPick(event.shiftKey)}
+          className="flex w-full select-none items-stretch text-left disabled:opacity-55"
+        >
+          <span className="grid w-12 shrink-0 place-items-center">
+            <PickMark on={picked} round />
+          </span>
+          <span className="min-w-0 flex-1 py-3 pr-3">
+            <span className="block whitespace-pre-wrap text-[15px] font-semibold leading-snug text-ink">
+              {task.title}
+            </span>
+            <TaskMeta task={task} daysLeft={daysLeft} age={age} lookup={lookup} />
+          </span>
+        </button>
+      </div>
+    );
+  }
+
   return (
     <div
-      className={`group flex items-stretch overflow-hidden rounded-xl border bg-surface transition-[opacity,border-color] duration-500 ${
+      {...hold}
+      className={`group flex items-stretch pointer-coarse:select-none pointer-coarse:[-webkit-touch-callout:none] overflow-hidden rounded-xl border bg-surface transition-[opacity,border-color] duration-500 ${
         editing ? "border-brand" : "border-line"
       } ${leaving ? "opacity-55" : ""}`}
     >
@@ -1201,7 +1388,7 @@ function Search({
   onChange: (value: string) => void;
 }) {
   return (
-    <div className="relative">
+    <div className="relative min-w-0 flex-1">
       <label htmlFor="repairs-search" className="sr-only">
         Search jobs
       </label>
@@ -1226,7 +1413,7 @@ function Search({
         enterKeyHint="search"
         autoComplete="off"
         spellCheck={false}
-        placeholder="Search repairs, vans or drivers"
+        placeholder="Search van or driver"
         className="min-h-12 w-full rounded-xl border border-line-strong bg-surface pl-10 pr-11 text-[16px] text-ink outline-none transition-colors placeholder:text-ink-faint focus:border-caution [&::-webkit-search-cancel-button]:appearance-none"
       />
       {value ? (

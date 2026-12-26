@@ -1,10 +1,9 @@
 "use client";
 
-import { None, Performance, Rescues, Tinted } from "@/components/closer/DispatchFacts";
+import { DayFact } from "@/components/closer/DayFact";
+import { ScorecardList } from "@/components/closer/RowRecord";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { ErrorNote } from "@/components/ui/Field";
-import { ScorecardBubble } from "@/components/ui/Scorecard";
-import { METRICS } from "@/lib/constants";
 import { useTrackRecord } from "@/lib/db/trackRecord";
 import { dayLabel } from "@/lib/lastVans";
 import { KEEP_SCORECARDS, type WeekCard } from "@/lib/scorecards";
@@ -38,13 +37,9 @@ export function TrackRecordSheet({
       {scorecards.length === 0 ? (
         <p className="mt-2 text-[15px] text-ink-muted">No scorecards yet.</p>
       ) : (
-        <ul className="mt-2 flex flex-wrap gap-2">
-          {scorecards.map((card, index) => (
-            <li key={`${card.week}-${index}`}>
-              <ScorecardBubble value={card.value} week={card.week} />
-            </li>
-          ))}
-        </ul>
+        <div className="mt-2">
+          <ScorecardList scorecards={scorecards} />
+        </div>
       )}
 
       <Heading>Last 3 days worked</Heading>
@@ -74,13 +69,7 @@ export function TrackRecordSheet({
 }
 
 function Day({ day, label }: { day: WorkedDay; label: string }) {
-  const said = (field: "infractions" | "quality" | "returnsRaw") =>
-    day.entries.map((entry) => entry[field].trim()).filter(Boolean).join(", ");
-  const graded = day.entries.find((entry) => entry.performance || entry.metric);
-  const rescues = day.entries.reduce((sum, entry) => sum + entry.rescues, 0);
   const vans = [...new Set(day.entries.map((entry) => entry.van.trim()).filter(Boolean))];
-  const infractions = said("infractions");
-  const quality = said("quality");
 
   return (
     <li className="rounded-xl border border-line">
@@ -90,34 +79,19 @@ function Day({ day, label }: { day: WorkedDay; label: string }) {
       </div>
       <dl className="space-y-2.5 px-3.5 py-3">
         <Fact term="Productivity">
-          {graded ? (
-            <Performance
-              direction={graded.performance}
-              metric={METRICS.find((option) => option.value === graded.metric)}
-            />
-          ) : (
-            <None>Not set</None>
-          )}
+          <DayFact day={day} of="productivity" />
         </Fact>
         <Fact term="Infractions">
-          {infractions ? (
-            <Tinted tone="border-warn-line bg-warn-soft font-semibold text-warn">{infractions}</Tinted>
-          ) : (
-            <None />
-          )}
+          <DayFact day={day} of="infractions" />
         </Fact>
         <Fact term="Quality">
-          {quality ? (
-            <Tinted tone="border-caution-line bg-caution-soft font-semibold text-caution">
-              {quality}
-            </Tinted>
-          ) : (
-            <None />
-          )}
+          <DayFact day={day} of="quality" />
         </Fact>
-        <Fact term="Returns">{said("returnsRaw") || <None />}</Fact>
+        <Fact term="Returns">
+          <DayFact day={day} of="returns" />
+        </Fact>
         <Fact term="Rescues">
-          <Rescues count={rescues} />
+          <DayFact day={day} of="rescues" />
         </Fact>
         {day.faults.length > 0 ? <Fact term="Opening">{day.faults.join(", ")}</Fact> : null}
       </dl>

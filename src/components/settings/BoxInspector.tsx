@@ -107,7 +107,7 @@ export function BoxInspector({
             ]}
           />
         </div>
-        <div className="col-span-2 flex items-center justify-between gap-3 sm:col-span-1 sm:block">
+        <div className="col-span-2 flex items-center gap-3 sm:col-span-1 sm:block">
           <p id="box-track" className="text-[13px] font-semibold text-ink-muted sm:mb-1.5">
             Trackable
           </p>
