@@ -22,7 +22,7 @@ import type { VanRecord } from "@/lib/types";
  * gets the reminders for its own vans, matched by the Vendor column of the
  * vans database. The daily job reads both — see registrationReminders.ts.
  *
- * Folded at the top of the tab, where Dealership has its workshops: it is set
+ * Folded at the top of the tab, where Workshops has its workshops: it is set
  * up once and changed rarely. The folded line still says when somebody has no
  * address, because that is a reminder that never arrives.
  */

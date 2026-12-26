@@ -49,11 +49,11 @@ export function PmBadge() {
   );
 }
 
-/** The van is away at the dealership, whatever its status. */
+/** The van is away at a workshop, whatever its status. */
 export function DealershipTag() {
   return (
     <span className="inline-flex min-h-8 items-center whitespace-nowrap rounded-lg border border-line-strong bg-surface px-2.5 text-[12px] font-bold text-ink">
-      Dealership
+      At workshop
     </span>
   );
 }

@@ -3,12 +3,14 @@
 import {
   Timestamp,
   addDoc,
+  arrayUnion,
   collection,
   doc,
   serverTimestamp,
   updateDoc,
 } from "firebase/firestore";
 import { getDb } from "@/lib/firebase/client";
+import { boxPatch } from "@/lib/formBoxes";
 import { openedAndLeft } from "@/lib/openedForms";
 import type { Entry, EntryChecks, RosterEntry } from "@/lib/types";
 
@@ -129,6 +131,27 @@ export async function saveYard(
 ) {
   await updateDoc(entryRef(nightKey, entryId), {
     ...fields,
+    updatedAt: serverTimestamp(),
+    updatedBy,
+  });
+}
+
+/**
+ * The boxes left off his form because he always has them, ticked for him.
+ *
+ * Marked as assumed, so the record never passes one off as looked at. A write
+ * of its own rather than part of the clock-out, which nothing may hold up.
+ */
+export async function assumeBoxes(
+  nightKey: string,
+  entryId: string,
+  boxIds: readonly string[],
+  updatedBy: string,
+) {
+  if (boxIds.length === 0) return;
+  await updateDoc(entryRef(nightKey, entryId), {
+    ...Object.assign({}, ...boxIds.map((id) => boxPatch(id, true))),
+    assumedChecks: arrayUnion(...boxIds),
     updatedAt: serverTimestamp(),
     updatedBy,
   });

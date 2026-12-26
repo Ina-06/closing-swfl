@@ -50,6 +50,12 @@ import {
   returnsByDriver,
 } from "@/lib/totals";
 import type { Entry, RosterEntry, Session } from "@/lib/types";
+import { hiddenTonight } from "@/lib/boxStreaks";
+import { useHiddenBoxes } from "@/lib/db/boxStreaks";
+import { allBoxes } from "@/lib/formBoxes";
+import { returnsByType } from "@/lib/returnTypes";
+import { cardHistory } from "@/lib/scorecards";
+import { dvicNotes } from "@/lib/trackRecord";
 import { useVans } from "@/lib/db/vans";
 import { findVan } from "@/lib/vans";
 
@@ -175,6 +181,12 @@ export function CloserBoard({
   });
   const { edits, error: editsError } = useTimeEdits(nightKey, session);
   const { form } = useClosingForm();
+  /** The trackable boxes each driver has earned a week off. See lib/boxStreaks. */
+  const hiddenBoxes = useHiddenBoxes();
+  const trackedBoxes = useMemo(
+    () => allBoxes(form).filter((box) => box.track).map((box) => box.id),
+    [form],
+  );
   const [sort, setSort] = useState<SortKey>("eta");
   /** The vans database, for the Details sheet on a saved van. */
   const vansDb = useVans();
@@ -400,9 +412,25 @@ export function CloserBoard({
   const spareCards = splitFleet(available.items, "gasCard").spare.length;
   const scorecards = useMemo(
     () =>
-      new Map((drivers ?? []).map((driver) => [driver.id, driver.scorecard])),
-    [drivers],
+      new Map(
+        (drivers ?? []).map((driver) => [driver.id, cardHistory(driver, scorecardWeek)]),
+      ),
+    [drivers, scorecardWeek],
   );
+
+  /** His name as dispatch has it, and as the opener's sheet does. */
+  function namesOf(entry: Entry): string[] {
+    const line = session.roster.find((row) => row.driverId === entry.driverId);
+    return [entry.fullName, line?.openerName ?? ""].filter(Boolean);
+  }
+
+  /** Off the opening itself, or as dispatch pulled it for a code that cannot read one. */
+  function dvicOf(entry: Entry): string[] {
+    const live = dvicNotes(openerRows, namesOf(entry));
+    if (live.length > 0) return live;
+    const pulled = session.roster.find((row) => row.driverId === entry.driverId)?.dvic;
+    return openerRows.length === 0 && pulled ? [pulled] : [];
+  }
 
   /**
    * A sheet is over the list, so the list is not his screen at the moment.
@@ -556,6 +584,7 @@ export function CloserBoard({
                    colour out of the one beside it that is a warning. */
                 <Breakdown
                   lines={returnsLines}
+                  types={returnsByType(entries)}
                   tone="plain"
                   onClose={() => setBreakdown(null)}
                 />
@@ -1020,8 +1049,10 @@ export function CloserBoard({
           broadcast={session.broadcastNote}
           wave={waveFor(session, open.driverId)}
           waveNote={waveNoteFor(session, waveFor(session, open.driverId))}
-          scorecard={scorecards.get(open.driverId) ?? null}
-          scorecardWeek={scorecardWeek}
+          scorecards={scorecards.get(open.driverId) ?? []}
+          dvic={dvicOf(open)}
+          names={namesOf(open)}
+          hiddenBoxes={hiddenTonight(hiddenBoxes, open.driverId, trackedBoxes, nightKey)}
           /* The clock itself, not a lateness worked out from it. The sheet
              needs to compare the ETA against a different moment in each state —
              now while he is on the road or stood at the van, the stamp once he

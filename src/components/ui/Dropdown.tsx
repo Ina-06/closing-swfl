@@ -15,6 +15,7 @@ export function Dropdown({
   options,
   empty,
   size = "md",
+  disabled = false,
   onChange,
 }: {
   id: string;
@@ -24,6 +25,7 @@ export function Dropdown({
   empty: string;
   /** "lg" for a bottom sheet. */
   size?: "md" | "lg";
+  disabled?: boolean;
   onChange: (value: string) => void;
 }) {
   const listed: DropdownOption[] = options.map((option) =>
@@ -37,8 +39,9 @@ export function Dropdown({
       <select
         id={id}
         value={value}
+        disabled={disabled}
         onChange={(event) => onChange(event.target.value)}
-        className={`w-full min-w-0 cursor-pointer appearance-none border border-line-strong bg-surface pr-9 text-[16px] outline-none transition-colors focus:border-brand ${
+        className={`w-full min-w-0 cursor-pointer appearance-none border border-line-strong bg-surface pr-9 text-[16px] outline-none transition-colors focus:border-brand disabled:cursor-not-allowed disabled:opacity-55 ${
           size === "lg" ? "min-h-12 rounded-xl pl-3.5" : "min-h-11 rounded-lg pl-3 md:text-[14px]"
         } ${value ? "text-ink" : "text-ink-muted"}`}
       >

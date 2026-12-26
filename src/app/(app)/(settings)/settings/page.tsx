@@ -1,11 +1,11 @@
-import { ClosingFormSettings } from "@/components/settings/ClosingFormSettings";
+import { SettingsTabs } from "@/components/settings/SettingsTabs";
 
-/** One section for now. The next setting is another component under this one. */
+/** The next setting is another tab in SettingsTabs. */
 export default function SettingsPage() {
   return (
-    <div className="space-y-10">
+    <div className="space-y-6">
       <h1 className="text-[26px] font-bold leading-tight tracking-tight">Settings</h1>
-      <ClosingFormSettings />
+      <SettingsTabs />
     </div>
   );
 }

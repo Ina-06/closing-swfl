@@ -26,6 +26,8 @@ export type RosterDraft = {
   openerName: string;
   /** The sheet had "❌ Post DVIC" against him — see RosterEntry. */
   postDvicMissed: boolean;
+  /** What the sheet said about his DVIC, or "". Carried, not shown here. */
+  dvic: string;
 };
 
 /**

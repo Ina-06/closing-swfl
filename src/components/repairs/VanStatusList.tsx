@@ -31,7 +31,7 @@ import type { VanRecord } from "@/lib/types";
  * the lot and checking vans off one after another: the van, its status, and
  * Edit. Only the Fleet login edits the status. The Fleet login and the closer
  * add a recall note (+ Recall) and send a van out for a big repair
- * (+ Dealership); the dispatcher crossing over reads both.
+ * (+ Workshops); the dispatcher crossing over reads both.
  */
 export function VanStatusList({
   vans,
@@ -264,10 +264,10 @@ function StatusRow({
               <button
                 type="button"
                 onClick={onSend}
-                aria-label={`Send ${van.van} to the dealership`}
+                aria-label={`Send ${van.van} to a workshop`}
                 className={ROW_BUTTON}
               >
-                + Dealership
+                + Workshops
               </button>
             ) : null}
           </div>

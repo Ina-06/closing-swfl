@@ -6,10 +6,12 @@ import {
   deleteDoc,
   doc,
   getDocs,
+  query,
   runTransaction,
   serverTimestamp,
   setDoc,
   updateDoc,
+  where,
   writeBatch,
   type DocumentData,
 } from "firebase/firestore";
@@ -68,6 +70,7 @@ const BLANK_OPENING: Opening = {
   extraVans: "",
   extraVansAdded: [],
   extraVansRemoved: [],
+  talkingPoints: "",
 };
 
 function strings(raw: unknown): string[] {
@@ -141,6 +144,7 @@ export function useOpening(nightKey: string | null) {
             extraVans: str(data.extraVans),
             extraVansAdded: strings(data.extraVansAdded),
             extraVansRemoved: strings(data.extraVansRemoved),
+            talkingPoints: str(data.talkingPoints),
           },
         });
       },
@@ -149,6 +153,28 @@ export function useOpening(nightKey: string | null) {
   }, [nightKey]);
 
   return state?.key === nightKey ? state.opening : null;
+}
+
+/** This morning's talking points. Tomorrow's opening is another document, so they clear themselves. */
+export async function saveTalkingPoints(nightKey: string, text: string, updatedBy: string) {
+  await setDoc(
+    doc(getDb(), COLLECTION, nightKey),
+    { talkingPoints: text.trim(), updatedAt: serverTimestamp(), updatedBy },
+    { merge: true },
+  );
+}
+
+/** One driver's lines on a past opening, by any spelling of the name. */
+export async function readDriverRows(
+  nightKey: string,
+  names: readonly string[],
+): Promise<OpenerRow[]> {
+  const keys = [...new Set(names.map(nameKey).filter(Boolean))];
+  if (keys.length === 0) return [];
+  const snapshot = await getDocs(
+    query(rowsCollection(nightKey), where("nameKey", "in", keys.slice(0, 10))),
+  );
+  return snapshot.docs.map((document) => toRow(document.data(), document.id));
 }
 
 /** Every driver on the list, live, in no particular order — the board sorts. */
@@ -421,7 +447,7 @@ export async function clearOpenerRows(nightKey: string, rows: OpenerRow[]) {
 
 export async function saveOpening(
   nightKey: string,
-  opening: Opening,
+  opening: Omit<Opening, "talkingPoints">,
   updatedBy: string,
 ) {
   await setDoc(

@@ -282,7 +282,7 @@ service cloud.firestore {
             'status', 'clockOut', 'van', 'vanOk', 'vanConfirmed', 'vanIssues', 'grounded',
             'fuel', 'key', 'charger', 'sharpie', 'mobile', 'snack', 'lights',
             'cell', 'bungees', 'doors', 'tires', 'ankleBoots', 'iceCleats',
-            'wiperFluid', 'coolant', 'sandBags', 'extraChecks',
+            'wiperFluid', 'coolant', 'sandBags', 'extraChecks', 'assumedChecks',
             'addedByCloser', 'notes',
             'updatedAt', 'updatedBy'
           ]);
@@ -404,11 +404,17 @@ service cloud.firestore {
       allow delete: if writesNotes() && resource.data.givenNight == '';
     }
 
-    // What the settings screen decides. One document so far: `closingForm`,
-    // the boxes above Van issues (`above`) and below it (`boxes`). Read by every screen that shows the form,
-    // written only behind the settings passkey.
+    // What the settings screen decides. `closingForm`: the boxes above Van
+    // issues (`above`) and below it (`boxes`). `sum`: the stand up meeting's
+    // sections. Read by every screen that shows them, written only behind the
+    // settings passkey.
     match /settings/{docId} {
       allow read: if signedIn() || isSettings();
+      allow create, update: if isSettings()
+                            && docId == 'sum'
+                            && request.resource.data.keys().hasOnly(['sections', 'updatedAt', 'updatedBy'])
+                            && request.resource.data.sections is list
+                            && request.resource.data.sections.size() <= 20;
       allow create, update: if isSettings()
                             && docId == 'closingForm'
                             && request.resource.data.keys().hasOnly(['above', 'boxes', 'updatedAt', 'updatedBy'])
@@ -417,6 +423,13 @@ service cloud.firestore {
                             && request.resource.data.boxes is list
                             && request.resource.data.boxes.size() <= 24;
       allow delete: if false;
+    }
+
+    // The trackable boxes each driver has earned a week off, worked out by the
+    // hourly job. Read by the closing form; written only by the server.
+    match /boxStreaks/{docId} {
+      allow read: if signedIn();
+      allow write: if false;
     }
 
     // The morning's opener list: wave, name and van for every driver
@@ -722,14 +735,17 @@ service cloud.firestore {
       allow delete: if sendsVans() && resource.data.inAt == null;
     }
 
-    // The workshops in the Dealership form's dropdown. One document, one list.
+    // The workshops a van can be sent to, and what each is written as on a job.
+    // One document. A stand-in reads it too: End Day assigns the repairs.
     match /dealershipSettings/{docId} {
-      allow read: if isRepairs() || isPermanentCloser() || isDispatcher();
+      allow read: if isRepairs() || isCloser() || isDispatcher();
       allow create, update: if isRepairs()
                             && docId == 'workshops'
-                            && request.resource.data.keys().hasOnly(['names', 'updatedAt', 'updatedBy'])
+                            && request.resource.data.keys().hasOnly(['names', 'codes', 'updatedAt', 'updatedBy'])
                             && request.resource.data.names is list
-                            && request.resource.data.names.size() <= 60;
+                            && request.resource.data.names.size() <= 60
+                            && request.resource.data.get('codes', {}) is map
+                            && request.resource.data.get('codes', {}).size() <= 60;
       allow delete: if false;
     }
 

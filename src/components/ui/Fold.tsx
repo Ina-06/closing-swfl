@@ -17,6 +17,7 @@ export function Fold({
   card = true,
   startsOpen = false,
   className = "",
+  action,
   children,
 }: {
   label: string;
@@ -28,6 +29,8 @@ export function Fold({
   card?: boolean;
   startsOpen?: boolean;
   className?: string;
+  /** A small button at the far end of the line, for the whole list inside. */
+  action?: React.ReactNode;
   children: React.ReactNode;
 }) {
   const [open, setOpen] = useState(startsOpen);
@@ -35,6 +38,7 @@ export function Fold({
 
   return (
     <div className={className}>
+      <div className="flex items-center justify-between gap-3">
       <button
         type="button"
         onClick={() => setOpen((was) => !was)}
@@ -55,6 +59,8 @@ export function Fold({
           <path d="M5 7.5l5 5 5-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
       </button>
+      {action}
+      </div>
       {open ? (
         <div
           id={id}

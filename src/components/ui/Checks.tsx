@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { boxLetters, boxValue, type FormLayout } from "@/lib/formBoxes";
 import type { Entry } from "@/lib/types";
 
@@ -15,6 +16,21 @@ function next(value: Check): Check {
   if (value === null) return true;
   if (value === true) return false;
   return null;
+}
+
+/**
+ * What the next tap makes it, counted from the last tap and not from what is on
+ * screen: the second of two quick taps can land before the first has shown.
+ */
+function useCycle(value: Check, onChange: (next: Check) => void) {
+  const last = useRef(value);
+  useEffect(() => {
+    last.current = value;
+  }, [value]);
+  return () => {
+    last.current = next(last.current);
+    onChange(last.current);
+  };
 }
 
 const GLYPH: Record<string, string> = {
@@ -50,12 +66,13 @@ export function CheckCycle({
   className?: string;
 }) {
   const state = String(value);
+  const tap = useCycle(value, onChange);
 
   return (
     <button
       type="button"
       disabled={disabled}
-      onClick={() => onChange(next(value))}
+      onClick={tap}
       aria-label={`${label} — ${WORD[state]}. Tap to change.`}
       className={`flex min-h-[74px] flex-col items-center justify-center gap-1 rounded-xl border transition-colors active:brightness-[0.97] disabled:opacity-55 ${TONE[state]} ${className}`}
     >
@@ -103,11 +120,12 @@ export function CheckBar({
   onChange: (next: Check) => void;
 }) {
   const state = String(value);
+  const tap = useCycle(value, onChange);
 
   return (
     <button
       type="button"
-      onClick={() => onChange(next(value))}
+      onClick={tap}
       aria-label={`${label} — ${words[state]}. Tap to change.`}
       className={`flex min-h-16 w-full items-center gap-3 rounded-xl border px-4 text-left transition-colors active:brightness-[0.97] ${TONE[state]}`}
     >

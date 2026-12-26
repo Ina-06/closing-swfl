@@ -23,6 +23,8 @@ export type FormBox = {
   width: BoxWidth;
   /** Two rows high instead of one. */
   tall: boolean;
+  /** Left off a DA's form for a week once he has it 7 shifts running. See lib/boxStreaks. */
+  track: boolean;
 };
 
 export type FormLayout = { above: FormBox[]; below: FormBox[] };
@@ -39,6 +41,7 @@ const plain = (check: { field: string; label: string }): FormBox => ({
   label: check.label,
   width: 1,
   tall: false,
+  track: false,
 });
 
 /** What the form had before there was a settings screen. */
@@ -126,6 +129,7 @@ function readBoxes(raw: unknown, seen: Set<string>): FormBox[] | null {
       label: label.slice(0, MAX_BOX_LABEL),
       width: item.width === 2 || item.width === 3 ? item.width : 1,
       tall: item.tall === true,
+      track: item.track === true,
     });
   }
   return boxes.slice(0, MAX_BOXES);

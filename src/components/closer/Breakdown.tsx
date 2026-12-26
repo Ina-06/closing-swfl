@@ -1,7 +1,9 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import { Segmented } from "@/components/ui/Segmented";
 import { useKeepOnScreen } from "@/lib/keepOnScreen";
+import type { ReturnType } from "@/lib/returnTypes";
 import type { BreakdownLine } from "@/lib/totals";
 
 /**
@@ -76,6 +78,7 @@ const GROUP_BUBBLE: Record<BreakdownGroup["bubble"], string> = {
 export function Breakdown({
   lines,
   groups,
+  types,
   tone = "warn",
   align = "left",
   onClose,
@@ -84,6 +87,8 @@ export function Breakdown({
   lines?: BreakdownLine[];
   /** Several titled lists, for a figure that splits — see BreakdownGroup. */
   groups?: BreakdownGroup[];
+  /** The same figure by reason, on a second tab. Returns only. */
+  types?: ReturnType[];
   tone?: BreakdownTone;
   /**
    * Which edge of the pill the panel grows from.
@@ -96,6 +101,7 @@ export function Breakdown({
   onClose: () => void;
 }) {
   const skin = TONE[tone];
+  const [by, setBy] = useState<"driver" | "type">("driver");
   const panel = useKeepOnScreen<HTMLDivElement>();
   const sections = groups
     ? groups
@@ -105,7 +111,19 @@ export function Breakdown({
           lines: group.lines,
           bubble: GROUP_BUBBLE[group.bubble],
         }))
-    : [{ title: "Who", lines: lines ?? [], bubble: skin.bubble }];
+    : by === "type"
+      ? [
+          {
+            title: "Why",
+            lines: (types ?? []).map(({ key, label, count }): BreakdownLine => ({
+              driverId: `type:${key}`,
+              fullName: label,
+              count,
+            })),
+            bubble: skin.bubble,
+          },
+        ]
+      : [{ title: "Who", lines: lines ?? [], bubble: skin.bubble }];
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -136,7 +154,7 @@ export function Breakdown({
           is further across and passes align="right" to hang the other way. */}
       <div
         ref={panel}
-        className={`absolute top-full z-30 mt-2 w-[248px] max-w-[calc(100vw-2rem)] translate-x-(--nudge) ${
+        className={`absolute top-full z-30 mt-2 ${types ? "w-[300px]" : "w-[248px]"} max-w-[calc(100vw-2rem)] translate-x-(--nudge) ${
           align === "right" ? "right-0" : "left-0"
         }`}
       >
@@ -155,6 +173,20 @@ export function Breakdown({
         <div
           className={`max-h-[46dvh] overflow-y-auto overscroll-contain rounded-xl border shadow-lg shadow-ink/10 ${skin.panel}`}
         >
+          {types ? (
+            <Segmented
+              ariaLabel="Returns by driver or by type"
+              fill
+              tone="neutral"
+              className="m-2"
+              value={by}
+              onChange={setBy}
+              options={[
+                { key: "driver", label: "By driver" },
+                { key: "type", label: "By type" },
+              ]}
+            />
+          ) : null}
           {sections.map((section, index) => (
             <div key={section.title}>
               <p
@@ -168,9 +200,14 @@ export function Breakdown({
                     key={line.driverId || line.fullName}
                     className="flex items-center gap-2 px-3 py-2"
                   >
-                    <span className="min-w-0 flex-1 truncate text-[13.5px] font-semibold leading-tight text-ink">
+                    <span className={`min-w-0 flex-1 text-[13.5px] font-semibold leading-tight text-ink ${by === "type" ? "break-words" : "truncate"}`}>
                       {line.fullName}
                     </span>
+                    {line.oodt ? (
+                      <span className="tnum grid h-6 shrink-0 place-items-center rounded-full border border-warn-line bg-warn-soft px-2 text-[12px] font-bold text-warn">
+                        {line.oodt} OODT
+                      </span>
+                    ) : null}
                     {/* A pill rather than a circle once the figure has three
                         digits — rescues are packages, and 120 is not 24px. */}
                     <span

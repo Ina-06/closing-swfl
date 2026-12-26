@@ -29,12 +29,15 @@ export function BottomSheet({
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
+      if (event.key !== "Escape") return;
+      // Taken here, so a sheet this one is over does not close with it.
+      event.preventDefault();
+      onClose();
     };
-    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keydown", onKeyDown, { capture: true });
     const unlockScroll = lockScroll();
     return () => {
-      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keydown", onKeyDown, { capture: true });
       unlockScroll();
     };
   }, [onClose]);

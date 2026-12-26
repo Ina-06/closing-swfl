@@ -8,12 +8,13 @@ import {
   useSyncExternalStore,
 } from "react";
 import { createPortal } from "react-dom";
+import { RepairsReview } from "@/components/closer/RepairsReview";
 import { Button, buttonClass } from "@/components/ui/Button";
 import { ErrorNote, SoftWarning } from "@/components/ui/Field";
 import { postAuthed, shareOrSave } from "@/lib/api";
-import { pushRepairs } from "@/lib/db/repairs";
+import { newRepairs, pushRepairs } from "@/lib/db/repairs";
 import { closeSession, isAlreadyClosed } from "@/lib/db/sessions";
-import { repairsFromEntries } from "@/lib/repairs";
+import { repairsFromEntries, type NewRepair } from "@/lib/repairs";
 import { stationDateLabel } from "@/lib/constants";
 import type { Entry, Session } from "@/lib/types";
 
@@ -51,6 +52,9 @@ export function EndDay({
   uid: string;
 }) {
   const [confirming, setConfirming] = useState(false);
+  /** Tonight's new repairs, waiting to be assigned or skipped. */
+  const [review, setReview] = useState<NewRepair[] | null>(null);
+  const closeReview = useCallback(() => setReview(null), []);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
@@ -240,6 +244,19 @@ export function EndDay({
   async function end() {
     setBusy(true);
     setError(null);
+    // Seen before they are sent, so they can be given to somebody. The night
+    // stays open until he answers: left alone, the 4 AM job closes it and
+    // sends them as they are, and nothing is lost.
+    const fresh = await newRepairs(repairsFromEntries(nightKey, entries));
+    setBusy(false);
+    if (fresh.length > 0) setReview(fresh);
+    else await finishNight([]);
+  }
+
+  async function finishNight(repairs: NewRepair[]) {
+    setReview(null);
+    setBusy(true);
+    setError(null);
     setFiled(null);
 
     try {
@@ -288,7 +305,7 @@ export function EndDay({
      * filed rather than about what was on the sheet, and on most nights it is
      * smaller than the summary the closer has just read.
      */
-    pushRepairs(repairsFromEntries(nightKey, entries), uid)
+    pushRepairs(repairs, uid)
       .then((count) => {
         if (count > 0) {
           setFiled(
@@ -380,7 +397,15 @@ export function EndDay({
     }
   }
 
-  const card = allOut ? (
+  const reviewing = review ? (
+    <RepairsReview
+      repairs={review}
+      onSend={(repairs) => void finishNight(repairs)}
+      onClose={closeReview}
+    />
+  ) : null;
+
+  const card = reviewing ? reviewing : allOut ? (
     <AllOutCard
       count={entries.length}
       closed={closed}
@@ -508,7 +533,7 @@ export function EndDay({
       <section className="mt-4 rounded-xl border border-line bg-surface px-4 py-4">
         <h2 className="text-[15px] font-bold tracking-tight">End day</h2>
         <p className="mt-0.5 text-[13px] text-ink-muted">
-          Everyone is in. This closes the night and builds the sheet.
+          Everyone is in. You can assign the new repairs, then the night closes.
         </p>
 
         {/* On the roster but never entered by dispatch. Not a reason to stop him

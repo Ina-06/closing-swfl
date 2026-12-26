@@ -64,7 +64,7 @@ export function ClosingFormSettings() {
 
   function add(side: "above" | "below") {
     if (!draft || draft.length - 1 >= MAX_BOXES) return;
-    const box: FormBox = { id: newBoxId(), label: "", width: 1, tall: false };
+    const box: FormBox = { id: newBoxId(), label: "", width: 1, tall: false, track: false };
     const at = side === "above" ? draft.findIndex(isAnchor) : draft.length;
     change([...draft.slice(0, at), box, ...draft.slice(at)]);
     setSelectedId(box.id);

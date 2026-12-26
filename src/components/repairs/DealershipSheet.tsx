@@ -13,7 +13,7 @@ import type { DealershipVisit, VanRecord } from "@/lib/types";
 /** Picked in the dropdown for a workshop that is not in it. */
 const OTHER = "\u0000other";
 
-/** Sending a van to the dealership. */
+/** Sending a van to a workshop. */
 export function SendSheet({
   van,
   workshops,
@@ -32,7 +32,7 @@ export function SendSheet({
 
   return (
     <BottomSheet
-      title={`Send ${van.van} to the dealership`}
+      title={`Send ${van.van} to a workshop`}
       hint="It keeps its status, and it can’t go out on the opening until it’s back."
       onClose={onClose}
     >

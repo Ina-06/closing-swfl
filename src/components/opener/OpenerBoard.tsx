@@ -26,6 +26,7 @@ import {
   swapOpenerRows,
   swapOpenerVans,
   useOpenerRows,
+  saveTalkingPoints,
   useOpening,
 } from "@/lib/db/openings";
 import { runsOpening, useAuth } from "@/lib/auth/AuthProvider";
@@ -155,7 +156,7 @@ export function OpenerBoard({
   /** What to warn about on the phone's read-only row: the van is away, or its recall note. */
   const vanNoteOf = (van: string) => {
     const record = vansDb.byKey.get(vanKey(van));
-    return record?.dealership ? "At the dealership. Pick another van." : (record?.note ?? "");
+    return record?.dealership ? "At a workshop. Pick another van." : (record?.note ?? "");
   };
 
   const [sort, setSort] = useState<SortKey>("wave");
@@ -487,7 +488,19 @@ export function OpenerBoard({
           </button>
         </div>
 
-        {sumOpen ? <SumPanel id="sum-panel" /> : null}
+        {sumOpen ? (
+          <SumPanel
+            key={nightKey}
+            id="sum-panel"
+            points={opening?.talkingPoints ?? null}
+            onSavePoints={(text) => {
+              setError(null);
+              saveTalkingPoints(nightKey, text, uid).catch((err) =>
+                fail(err, "Could not save the talking points."),
+              );
+            }}
+          />
+        ) : null}
       </section>
 
       {loading ? (

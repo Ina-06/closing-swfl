@@ -48,6 +48,85 @@ export function cleanVan(van: string): string {
     .trim();
 }
 
+/** The station's own maintenance team. Always there to assign a job to. */
+export const MT_CODE = "MT";
+export const CODE_MAX = 4;
+
+/** What a van's number starts with. Never somebody a job is assigned to. */
+export const VAN_PREFIXES: readonly string[] = ["RT", "RL", "RS", "BR"];
+
+/**
+ * People the yard wrote on jobs by their initials. ZT was on the maintenance
+ * team and has left: their old jobs still say it, and nobody new is given it.
+ */
+const PAST_PEOPLE: readonly string[] = ["ZT"];
+
+/** An abbreviation as it is saved: capitals, letters only. */
+export function tidyCode(text: string): string {
+  return text.replace(/[^A-Za-z]/g, "").toUpperCase().slice(0, CODE_MAX);
+}
+
+/**
+ * Who a job is assigned to, off the front of its line: "MT - 63 - Mirror" is
+ * MT's. The yard wrote it there by hand long before the app did, so the dash
+ * may be missing or stuck on.
+ *
+ * A van's own letters never count: "RT 112" and "BR-03" are vans. MT, ZT and the
+ * workshops' own codes (`known`) are taken as they come, and anything else has
+ * to be followed by a van.
+ */
+export function splitCode(
+  title: string,
+  known: readonly string[] = [],
+): { code: string; rest: string } {
+  const none = { code: "", rest: title.trim() };
+  const match = /^([A-Za-z]{1,4})(\s*[-–—:/.]\s*|\s+)(\S[\s\S]*)$/.exec(none.rest);
+  if (!match) return none;
+  const [, letters, gap, rest] = match;
+  const code = letters.toUpperCase();
+  if (code === "VAN" || VAN_PREFIXES.includes(code)) return none;
+  if (code === MT_CODE || PAST_PEOPLE.includes(code) || known.includes(code)) return { code, rest };
+
+  if (letters !== code || /[/.]/.test(gap)) return none;
+  const dash = /[-–—:]/.test(gap);
+  const van = dash ? /^[A-Za-z]{1,4}[.\s-]{0,3}\d/ : /^[A-Za-z]{1,4}[.-]?\d/;
+  const apart = /^(?:\s+[-–—:]\s+|\s*:\s*)$/.test(gap);
+  return van.test(rest) || (apart && /^\S*\d/.test(rest)) ? { code, rest } : none;
+}
+
+/**
+ * The same, for telling two jobs apart, where the workshops' codes are not at
+ * hand: "EC-88" and "ec-rt.112". Any letters but a van's own, right before a van.
+ */
+const CODE_BEFORE_VAN = new RegExp(
+  `^(?!(?:van|${VAN_PREFIXES.join("|")})(?![a-z]))[a-z]{2,4}(?:\\s*[-–—:/.]\\s*|\\s+)(?=(?:(?:${VAN_PREFIXES.join("|")})[.\\s-]*)?\\d)`,
+  "i",
+);
+
+/** The job assigned to somebody, or to nobody with "". */
+export function withCode(title: string, code: string, known: readonly string[] = []): string {
+  const { rest } = splitCode(title, known);
+  return code ? `${code} - ${rest}` : rest;
+}
+
+export type CodeGroup = { code: string; tasks: RepairTask[] };
+
+/** Jobs by who has them: MT first, the rest A to Z, nobody's last. */
+export function groupByCode(
+  tasks: readonly RepairTask[],
+  known: readonly string[] = [],
+): CodeGroup[] {
+  const groups = new Map<string, RepairTask[]>();
+  for (const task of tasks) {
+    const { code } = splitCode(task.title, known);
+    groups.set(code, [...(groups.get(code) ?? []), task]);
+  }
+  const rank = (code: string) => (code === MT_CODE ? 0 : code ? 1 : 2);
+  return [...groups]
+    .map(([code, list]) => ({ code, tasks: list }))
+    .sort((a, b) => rank(a.code) - rank(b.code) || a.code.localeCompare(b.code));
+}
+
 /**
  * Two ways of writing the same job.
  *
@@ -63,7 +142,10 @@ export function cleanVan(van: string): string {
  * one End Day posts for the same van tomorrow.
  */
 export function matchKeyFor(title: string): string {
-  return title
+  // Who is doing it is not part of the fault: "MT - 63 - Mirror" is the job
+  // the closer's "63 - Mirror" is about to post again.
+  return splitCode(title)
+    .rest.replace(CODE_BEFORE_VAN, "")
     .normalize("NFD")
     .replace(/[̀-ͯ]/g, "")
     .toLowerCase()

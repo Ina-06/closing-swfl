@@ -1,11 +1,28 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ShareSheet } from "@/components/ShareSheet";
 import { Button } from "@/components/ui/Button";
 import { ErrorNote } from "@/components/ui/Field";
+import { SearchClear } from "@/components/ui/SearchClear";
+import { Segmented } from "@/components/ui/Segmented";
+import { stationDateLabel } from "@/lib/constants";
 import { saveYard } from "@/lib/db/closer";
 import type { Entry } from "@/lib/types";
 import { lockScroll } from "@/lib/scrollLock";
+
+type Show = "all" | "issues" | "notes";
+
+const hasIssue = (entry: Entry) => entry.vanIssues.trim() !== "";
+const hasNote = (entry: Entry) => entry.notes.trim() !== "";
+
+/** "RT.112 - No fuel". A note is about the DA, so it goes out under the name. */
+function shareLine(entry: Entry, show: Show): string {
+  const note = show === "notes" || !hasIssue(entry);
+  const who = note ? entry.fullName : entry.van.trim() || entry.fullName;
+  const said = (note ? entry.notes : entry.vanIssues).trim().replace(/\s*\n\s*/g, ", ");
+  return `${who} - ${said}`;
+}
 
 /**
  * What is wrong with tonight, on one grid at the bottom of the screen.
@@ -36,12 +53,25 @@ export function Summary({
   /** The driver whose van issues are open for editing, by id. */
   const [editingId, setEditingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
+  const [show, setShow] = useState<Show>("all");
+  const [sharing, setSharing] = useState(false);
+  const closeShare = useCallback(() => setSharing(false), []);
 
   if (entries.length === 0) return null;
 
-  const flagged = entries.filter(
-    (entry) => entry.vanIssues.trim() !== "" || entry.notes.trim() !== "",
-  );
+  const flagged = entries.filter((entry) => hasIssue(entry) || hasNote(entry));
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const found = flagged.filter((entry) => {
+    const said = `${entry.fullName} ${entry.van} ${entry.vanIssues} ${entry.notes}`.toLowerCase();
+    return words.every((word) => said.includes(word));
+  });
+  const lists: Record<Show, Entry[]> = {
+    all: found,
+    issues: found.filter(hasIssue),
+    notes: found.filter(hasNote),
+  };
+  const showing = lists[show];
 
   /** Read from what is rendered, not from the id — the row may have moved. */
   const editing = editingId
@@ -65,6 +95,52 @@ export function Summary({
         </p>
       ) : (
         <>
+          <div className="relative">
+            <input
+              type="search"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Find an issue, van or name"
+              aria-label="Search the summary"
+              autoComplete="off"
+              spellCheck={false}
+              className="min-h-11 w-full rounded-xl border border-line-strong bg-surface px-3.5 pr-11 text-[16px] text-ink outline-none transition-colors placeholder:text-ink-faint focus:border-brand md:text-[14px]"
+            />
+            <SearchClear show={query !== ""} onClear={() => setQuery("")} />
+          </div>
+          <div className="flex items-center justify-between gap-2">
+            <Segmented
+              ariaLabel="What the summary shows"
+              tone="brand"
+              size="compact"
+              className="min-w-0"
+              value={show}
+              onChange={setShow}
+              options={[
+                { key: "all", label: "All", count: lists.all.length },
+                { key: "issues", label: "Van issues", count: lists.issues.length },
+                { key: "notes", label: "Notes", count: lists.notes.length },
+              ]}
+            />
+            <Button
+              className="min-h-11 shrink-0"
+              disabled={showing.length === 0}
+              onClick={() => setSharing(true)}
+            >
+              Share
+            </Button>
+          </div>
+
+          {showing.length === 0 ? (
+            <p className="rounded-xl border border-dashed border-line-strong bg-surface/60 px-5 py-8 text-center text-[14px] text-ink-muted">
+              {query.trim()
+                ? `Nothing matches “${query.trim()}”.`
+                : show === "issues"
+                  ? "No van issues tonight."
+                  : "No notes tonight."}
+            </p>
+          ) : (
+          <>
           {/* Four columns will not fit a phone honestly, so the table keeps its
               width and scrolls inside its own box. Squeezing van issues into
               forty pixels would be worse than sliding it into view. */}
@@ -85,7 +161,7 @@ export function Summary({
               </thead>
 
               <tbody>
-                {flagged.map((entry) => (
+                {showing.map((entry) => (
                   <tr
                     key={entry.id}
                     className="border-b border-line align-top last:border-0"
@@ -143,8 +219,19 @@ export function Summary({
           <p className="text-[12px] leading-relaxed text-ink-faint">
             Tap a van issue to change it or add one.
           </p>
+          </>
+          )}
         </>
       )}
+
+      {sharing ? (
+        <ShareSheet
+          title={show === "notes" ? "Share notes" : "Share van issues"}
+          heading={`${show === "notes" ? "Notes" : "Van issues"}, ${stationDateLabel(new Date(`${nightKey}T12:00:00Z`))}`}
+          items={showing.map((entry) => ({ id: entry.id, text: shareLine(entry, show) }))}
+          onClose={closeShare}
+        />
+      ) : null}
 
       {editing ? (
         <IssuesSheet

@@ -14,6 +14,7 @@ import {
 import { addDriver } from "@/lib/db/drivers";
 import { useOpenerRows } from "@/lib/db/openings";
 import { createSession, saveRoster, syncRosterFlags } from "@/lib/db/sessions";
+import { onlyDvic } from "@/lib/trackRecord";
 import { findSuggestion, nameKey, parseRoster } from "@/lib/names";
 import {
   compareVans,
@@ -38,6 +39,7 @@ function newDraft(
   postDvicMissed = false,
   openerVan: string | null = null,
   openerRoute: string | null = null,
+  dvic = "",
 ): RosterDraft {
   draftCounter += 1;
   return {
@@ -52,6 +54,7 @@ function newDraft(
     route,
     openerName,
     postDvicMissed,
+    dvic,
   };
 }
 
@@ -185,6 +188,7 @@ function mergeLines(rows: RosterDraft[], lines: OpenerLine[], live: boolean) {
     const postDvicMissed = from.notes
       ? missedPostDvic(from.notes)
       : row.postDvicMissed;
+    const dvic = from.notes ? onlyDvic(from.notes).join(", ") : row.dvic;
     const flagsChanged = FLAGS.some((flag) => flags[flag] !== row.flags[flag]);
     if (
       wave === row.wave &&
@@ -195,6 +199,7 @@ function mergeLines(rows: RosterDraft[], lines: OpenerLine[], live: boolean) {
       openerVan === row.openerVan &&
       openerRoute === row.openerRoute &&
       postDvicMissed === row.postDvicMissed &&
+      dvic === row.dvic &&
       !flagsChanged
     ) {
       return row;
@@ -219,6 +224,7 @@ function mergeLines(rows: RosterDraft[], lines: OpenerLine[], live: boolean) {
       openerName,
       flags,
       postDvicMissed,
+      dvic,
     };
   });
 
@@ -243,6 +249,7 @@ function mergeLines(rows: RosterDraft[], lines: OpenerLine[], live: boolean) {
         missedPostDvic(line.notes ?? []),
         live ? line.van : null,
         live ? (line.route ?? "") : null,
+        onlyDvic(line.notes ?? []).join(", "),
       ),
     );
 
@@ -301,6 +308,7 @@ export function RosterSetup({
             entry.postDvicMissed,
             entry.openerVan,
             entry.openerRoute,
+            entry.dvic,
           ),
         )
       : [],
@@ -491,6 +499,7 @@ export function RosterSetup({
               : item.row.van.trim(),
           route: item.row.route.trim(),
           postDvicMissed: item.row.postDvicMissed,
+          dvic: item.row.dvic,
           // Only kept when it is a different spelling — see RosterEntry.
           openerName:
             item.row.openerName &&

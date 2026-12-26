@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -22,6 +23,10 @@ import { useAvailable } from "@/lib/db/fleet";
 import { useVans, vanStatusOf } from "@/lib/db/vans";
 import { useFinePointer } from "@/lib/pointer";
 import { findVan } from "@/lib/vans";
+import { ShareSheet } from "@/components/ShareSheet";
+import { Button } from "@/components/ui/Button";
+import { Fold } from "@/components/ui/Fold";
+import { useWorkshops } from "@/lib/db/dealership";
 import { ErrorNote, SoftWarning } from "@/components/ui/Field";
 import {
   addRepair,
@@ -37,8 +42,11 @@ import {
   byTitle,
   daysOpen,
   daysUntilArchive,
+  groupByCode,
   manualRepair,
+  MT_CODE,
   shelfFor,
+  splitCode,
   type Shelf,
 } from "@/lib/repairs";
 import { stationDateLabel } from "@/lib/constants";
@@ -289,6 +297,24 @@ export function RepairsBoard({ uid }: { uid: string }) {
 
   const showing = lists[shelf];
 
+  /** Who jobs go to: the letters in front of them, and whose letters they are. */
+  const workshops = useWorkshops();
+  const [sharing, setSharing] = useState<string | null>(null);
+  const closeShare = useCallback(() => setSharing(null), []);
+  const searching = query.trim() !== "";
+  /** Only To do is sorted by who has it. What is done is read by when. */
+  const groups =
+    shelf === "todo" ? groupByCode(showing, workshops.codes) : [{ code: "", tasks: showing }];
+  const shared = groups.find((group) => group.code !== "" && group.code === sharing);
+
+  function nameOf(code: string): string {
+    const name =
+      code === MT_CODE
+        ? "Our maintenance team"
+        : [...workshops.list, ...workshops.people].find((each) => each.code === code)?.name;
+    return name ? `${code} ${name}` : code;
+  }
+
   /**
    * Every write on this board goes through here.
    *
@@ -332,6 +358,30 @@ export function RepairsBoard({ uid }: { uid: string }) {
     run(
       task.done ? "Putting that back" : "Ticking that off",
       setRepairDone(task.id, !task.done, uid),
+    );
+  }
+
+  function row(task: RepairTask) {
+    return (
+      <TaskRow
+        task={task}
+        daysLeft={now === null ? null : daysUntilArchive(task, now)}
+        age={now === null ? null : daysOpen(task, now)}
+        leaving={lingering.has(task.id)}
+        lookup={lookup}
+        inline={inline}
+        onToggle={() => toggle(task)}
+        onOpen={() => {
+          setFailure(null);
+          setEditing(task);
+        }}
+        onRename={(title) =>
+          run("That change", editRepair(task.id, title, uid))
+        }
+        onRemove={() =>
+          run("Removing that repair", removeRepair(task.id))
+        }
+      />
     );
   }
 
@@ -538,31 +588,49 @@ export function RepairsBoard({ uid }: { uid: string }) {
             <Empty shelf={shelf} />
           )
         ) : (
-          <ul className="space-y-2">
-            {showing.map((task) => (
-              <li key={task.id}>
-                <TaskRow
-                  task={task}
-                  daysLeft={now === null ? null : daysUntilArchive(task, now)}
-                  age={now === null ? null : daysOpen(task, now)}
-                  leaving={lingering.has(task.id)}
-                  lookup={lookup}
-                  inline={inline}
-                  onToggle={() => toggle(task)}
-                  onOpen={() => {
-                    setFailure(null);
-                    setEditing(task);
-                  }}
-                  onRename={(title) =>
-                    run("That change", editRepair(task.id, title, uid))
+          <div className="space-y-4">
+            {groups.map(({ code, tasks: list }) => {
+              const rows = (
+                <ul className="space-y-2">
+                  {list.map((task) => (
+                    <li key={task.id}>{row(task)}</li>
+                  ))}
+                </ul>
+              );
+              if (!code) {
+                return groups.length === 1 ? (
+                  <div key="nobody">{rows}</div>
+                ) : (
+                  <section key="nobody" className="space-y-2">
+                    <h2 className="px-1 text-[13px] leading-snug text-ink-muted">
+                      Not assigned · {list.length}
+                    </h2>
+                    {rows}
+                  </section>
+                );
+              }
+              return (
+                <Fold
+                  /* A search opens every group it found something in. */
+                  key={`${code}:${searching}`}
+                  startsOpen={searching}
+                  card={false}
+                  label={nameOf(code)}
+                  count={list.length}
+                  action={
+                    <Button
+                      onClick={() => setSharing(code)}
+                      aria-label={`Share the ${code} repairs`}
+                    >
+                      Share
+                    </Button>
                   }
-                  onRemove={() =>
-                    run("Removing that repair", removeRepair(task.id))
-                  }
-                />
-              </li>
-            ))}
-          </ul>
+                >
+                  {rows}
+                </Fold>
+              );
+            })}
+          </div>
         )}
 
         <p className="pt-1 text-[12px] leading-relaxed text-ink-faint">
@@ -572,6 +640,18 @@ export function RepairsBoard({ uid }: { uid: string }) {
           {inline ? " Click a repair's words to change them; click away to save." : ""}
         </p>
       </div>
+
+      {shared ? (
+        <ShareSheet
+          title={`Share ${shared.code} repairs`}
+          heading={`Repairs for ${nameOf(shared.code)}`}
+          items={shared.tasks.map((task) => ({
+            id: task.id,
+            text: splitCode(task.title, workshops.codes).rest.replace(/\s*\n\s*/g, ", "),
+          }))}
+          onClose={closeShare}
+        />
+      ) : null}
 
       {sheet ? (
         <TaskSheet
@@ -1001,7 +1081,7 @@ function VanFact({
 }
 
 /**
- * Jobs, Available Vans & Fuel Cards, Vans Database, Status, Dealership, MT Inventory — the
+ * Jobs, Available Vans & Fuel Cards, Vans Database, Status, Workshops, MT Inventory — the
  * board's views.
  *
  * The same switch on a phone and a laptop. Each option carries the number its
@@ -1026,7 +1106,7 @@ function ViewSwitch({
   vans: number | null;
   /** Vans with us marked "Yes, (van issue)". */
   issues: number | null;
-  /** Vans at the dealership. */
+  /** Vans at a workshop. */
   away: number | null;
   /** Already worded — "3 low" or "12 items". */
   inventory: string | null;
@@ -1066,8 +1146,8 @@ function ViewSwitch({
     },
     {
       key: "dealership",
-      label: "Dealership",
-      short: "Dealership",
+      label: "Workshops",
+      short: "Workshops",
       count: away === null ? null : `${away} away`,
     },
     {
@@ -1081,7 +1161,7 @@ function ViewSwitch({
   return (
     <Segmented
       role="tablist"
-      ariaLabel="Repairs, available vans and fuel cards, the vans database, van status, the dealership, or the MT inventory"
+      ariaLabel="Repairs, available vans and fuel cards, the vans database, van status, the workshops, or the MT inventory"
       tone="caution"
       size="lg"
       fill

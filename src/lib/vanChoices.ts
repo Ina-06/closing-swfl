@@ -74,7 +74,7 @@ export function vanProblem(
   if (owner) return `also given to ${owner}`;
   const record = vans.find((van) => van.key === key);
   if (!record) return "not in the vans database";
-  if (record.dealership) return "at the dealership";
+  if (record.dealership) return "at a workshop";
   if (!record.active) return "returned (No)";
   if (record.issue) return `issue: ${record.issue}`;
   return null;

@@ -49,6 +49,7 @@ export async function saveClosingForm(form: FormLayout, updatedBy: string) {
       label: box.label.trim(),
       width: box.width,
       tall: box.tall,
+      track: box.track,
     }));
   await setDoc(formRef(), {
     above: stored(form.above),

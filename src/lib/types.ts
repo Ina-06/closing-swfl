@@ -1,6 +1,7 @@
 import type { Timestamp } from "firebase/firestore";
 import type { ReturnsReason } from "@/lib/returns";
 import type { CheckField, Metric, Scorecard } from "@/lib/constants";
+import type { WeekCard } from "@/lib/scorecards";
 import type { VanSpecs } from "@/lib/vanSpecs";
 
 /**
@@ -22,6 +23,8 @@ export type Driver = {
    * by the closer's phone rather than copied onto every entry.
    */
   scorecard: Scorecard | null;
+  /** The weeks before this one, oldest first. See lib/scorecards. */
+  scorecards: WeekCard[];
   createdAt: Timestamp | null;
 };
 
@@ -84,6 +87,12 @@ export type RosterEntry = {
    * the night before, so the closer is told to remind him tonight.
    */
   postDvicMissed: boolean;
+  /**
+   * What the opener's sheet said about his DVIC, "⏰DVIC 82 sec", or "". The
+   * closer's own phone reads the opening live; this is for a code issued only
+   * for the closing, which cannot.
+   */
+  dvic: string;
 };
 
 /**
@@ -147,6 +156,8 @@ export type Opening = {
    */
   extraVansAdded: string[];
   extraVansRemoved: string[];
+  /** What the opener wants to say at this morning's stand up meeting. */
+  talkingPoints: string;
 };
 
 /** One change to a driver's hours, open until it is submitted. See lib/timeEdits. */
@@ -279,6 +290,11 @@ export type Entry = {
   sandBags: boolean | null;
   /** Boxes added on the settings screen, by box id — see lib/formBoxes. */
   extraChecks: Record<string, boolean>;
+  /**
+   * Boxes the app ticked because they were off his form that night: he had
+   * them seven shifts in a row. See lib/boxStreaks.
+   */
+  assumedChecks: string[];
   /**
    * Turned up without being announced, and is not on tonight's roster either.
    *

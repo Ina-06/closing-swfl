@@ -1,4 +1,5 @@
 import { countInfractions } from "@/lib/infractions";
+import { oodtOn } from "@/lib/returnTypes";
 import type { Entry } from "@/lib/types";
 
 /**
@@ -65,6 +66,8 @@ export type BreakdownLine = {
   driverId: string;
   fullName: string;
   count: number;
+  /** Of his returns, how many were out of delivery time. */
+  oodt?: number;
 };
 
 /**
@@ -132,7 +135,11 @@ export function infractionsByDriver(entries: Entry[]): BreakdownLine[] {
  * each off seven are the same total and two completely different nights.
  */
 export function returnsByDriver(entries: Entry[]): BreakdownLine[] {
-  return byDriver(entries, returnsOn);
+  const late = new Map(byDriver(entries, oodtOn).map((line) => [line.driverId || line.fullName, line.count]));
+  return byDriver(entries, returnsOn).map((line) => ({
+    ...line,
+    oodt: late.get(line.driverId || line.fullName),
+  }));
 }
 
 export function nightTotals(entries: Entry[]): NightTotals {

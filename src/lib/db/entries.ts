@@ -11,6 +11,7 @@ import {
   query,
   serverTimestamp,
   updateDoc,
+  where,
 } from "firebase/firestore";
 import { listen } from "@/lib/db/listen";
 import type { DocumentData } from "firebase/firestore";
@@ -112,6 +113,9 @@ function toEntry(data: DocumentData, id: string): Entry {
         (pair): pair is [string, boolean] => typeof pair[1] === "boolean",
       ),
     ),
+    assumedChecks: Array.isArray(data.assumedChecks)
+      ? data.assumedChecks.filter((id: unknown): id is string => typeof id === "string")
+      : [],
     addedByCloser: data.addedByCloser === true,
     openedSeq: typeof data.openedSeq === "number" ? data.openedSeq : null,
     secondTrip: data.secondTrip === true,
@@ -176,6 +180,14 @@ export function useEntries(nightKey: string | null) {
 }
 
 /** One past night's entries, read once: nobody is working on them any more. */
+/** One driver's rows on one night, and nobody else's. */
+export async function readDriverEntries(nightKey: string, driverId: string): Promise<Entry[]> {
+  const snapshot = await getDocs(
+    query(collection(getDb(), "sessions", nightKey, "entries"), where("driverId", "==", driverId)),
+  );
+  return snapshot.docs.map((document) => toEntry(document.data(), document.id));
+}
+
 export async function readEntries(nightKey: string): Promise<Entry[]> {
   const snapshot = await getDocs(entriesCollection(nightKey));
   return snapshot.docs.map((document) => toEntry(document.data(), document.id));

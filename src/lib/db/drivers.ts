@@ -11,19 +11,29 @@ import {
   orderBy,
   query,
   serverTimestamp,
-  setDoc,
   updateDoc,
   where,
+  writeBatch,
 } from "firebase/firestore";
 import { listen } from "@/lib/db/listen";
 import { getDb } from "@/lib/firebase/client";
 import { nameKey } from "@/lib/names";
 import { SCORECARDS, type Scorecard } from "@/lib/constants";
+import { fileCard, type WeekCard } from "@/lib/scorecards";
 import type { Driver } from "@/lib/types";
 
 const SCORECARD_VALUES = new Set<string>(SCORECARDS.map((tier) => tier.value));
 
 const COLLECTION = "drivers";
+
+function readCards(raw: unknown): WeekCard[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((card) =>
+    SCORECARD_VALUES.has(card?.value)
+      ? [{ week: typeof card.week === "number" ? card.week : null, value: card.value }]
+      : [],
+  );
+}
 
 function driversQuery() {
   return query(collection(getDb(), COLLECTION), orderBy("fullName"));
@@ -56,6 +66,7 @@ export function useDrivers() {
               scorecard: SCORECARD_VALUES.has(data.scorecard)
                 ? (data.scorecard as Scorecard)
                 : null,
+              scorecards: readCards(data.scorecards),
               createdAt: data.createdAt ?? null,
             };
           }),
@@ -181,11 +192,28 @@ export function useScorecardWeek() {
   return { week, loading, error };
 }
 
-/** Set the scorecard week, or clear it with null. Dispatcher only. */
-export async function setScorecardWeek(week: number | null, updatedBy: string) {
-  await setDoc(
-    weekRef(),
-    { week, updatedAt: serverTimestamp(), updatedBy },
-    { merge: true },
-  );
+/**
+ * Start a scorecard week. Dispatcher only.
+ *
+ * Everybody's card is filed under the week it was for and cleared for the new
+ * one. With no cards in yet there is nothing to file, so a week typed wrong is
+ * put right by starting the right one.
+ *
+ * All in one batch, or a card could be cleared and never filed.
+ */
+export async function startScorecardWeek(
+  week: number,
+  was: number | null,
+  drivers: readonly Driver[],
+  updatedBy: string,
+) {
+  const batch = writeBatch(getDb());
+  for (const driver of drivers.filter((each) => each.scorecard).slice(0, 499)) {
+    batch.update(doc(getDb(), COLLECTION, driver.id), {
+      scorecard: null,
+      scorecards: fileCard(driver, was),
+    });
+  }
+  batch.set(weekRef(), { week, updatedAt: serverTimestamp(), updatedBy }, { merge: true });
+  await batch.commit();
 }

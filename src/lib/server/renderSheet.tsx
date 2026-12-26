@@ -48,6 +48,7 @@ function rosterOf(data: DocumentData): RosterEntry[] {
     route: typeof row?.route === "string" ? row.route : "",
     openerName: typeof row?.openerName === "string" ? row.openerName : "",
     postDvicMissed: row?.postDvicMissed === true,
+    dvic: typeof row?.dvic === "string" ? row.dvic : "",
   }));
 }
 

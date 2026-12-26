@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   arrayRemove,
   arrayUnion,
   collection,
+  deleteField,
   doc,
   serverTimestamp,
   setDoc,
@@ -16,12 +17,16 @@ import {
 import { PO_MAX, WORKSHOP_MAX } from "@/lib/dealership";
 import { listen } from "@/lib/db/listen";
 import { getDb } from "@/lib/firebase/client";
+import { tidyCode } from "@/lib/repairs";
 import type { DealershipVisit, VanRecord } from "@/lib/types";
 
 /**
  *   dealershipVisits/{id}            one van's trip to a workshop, open until
  *                                    `inAt` is filled in, then kept.
- *   dealershipSettings/workshops     `names`: the form's dropdown.
+ *   dealershipSettings/workshops     `names`: the form's dropdown. `codes`:
+ *                                    what each is written as on a job. A
+ *                                    name in `codes` and not in `names` is a
+ *                                    person: given jobs, never sent a van.
  *
  * Sending a van out and bringing it back write the visit and the van together,
  * so a van is never away with nothing saying where. See lib/dealership.ts.
@@ -70,32 +75,86 @@ export function useDealershipVisits() {
   return { visits: state ?? [], loading: state === null, error };
 }
 
-/** The workshops to pick from, A to Z. */
+export type Workshop = { name: string; /** "EC", or "" until it has one. */ code: string };
+
+/**
+ * The workshops to pick from, A to Z, and what each is written as on a job.
+ * `people` are the ones jobs go to by their initials: no van is sent to them.
+ */
 export function useWorkshops() {
-  const [names, setNames] = useState<string[] | null>(null);
+  const [all, setAll] = useState<{ list: Workshop[]; people: Workshop[] } | null>(null);
   useEffect(
     () =>
       listen(
         workshops(),
         (snapshot) => {
           const saved: unknown = snapshot.data()?.names;
-          setNames(
-            (Array.isArray(saved) ? saved : [])
-              .filter((name): name is string => typeof name === "string" && name !== "")
-              .sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" })),
+          const codes = snapshot.data()?.codes ?? {};
+          const names = (Array.isArray(saved) ? saved : []).filter(
+            (name): name is string => typeof name === "string" && name !== "",
           );
+          const withCodes = (some: readonly string[]) =>
+            [...some]
+              .sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }))
+              .map((name) => ({
+                name,
+                code: typeof codes[name] === "string" ? tidyCode(codes[name]) : "",
+              }));
+          setAll({
+            list: withCodes(names),
+            people: withCodes(Object.keys(codes).filter((name) => !names.includes(name))),
+          });
         },
-        () => setNames([]),
+        () => setAll({ list: [], people: [] }),
       ),
     [],
   );
-  return { names: names ?? [], loading: names === null };
+  return useMemo(() => {
+    const { list, people } = all ?? { list: [], people: [] };
+    return {
+      list,
+      people,
+      names: list.map((workshop) => workshop.name),
+      codes: [...list, ...people].map((each) => each.code).filter(Boolean),
+      loading: all === null,
+    };
+  }, [all]);
 }
 
-export async function addWorkshop(name: string, updatedBy: string) {
+export async function addWorkshop(name: string, code: string, updatedBy: string) {
+  const tidied = tidy(name, WORKSHOP_MAX);
   await setDoc(
     workshops(),
-    { names: arrayUnion(tidy(name, WORKSHOP_MAX)), updatedAt: serverTimestamp(), updatedBy },
+    {
+      names: arrayUnion(tidied),
+      codes: { [tidied]: tidyCode(code) },
+      updatedAt: serverTimestamp(),
+      updatedBy,
+    },
+    { merge: true },
+  );
+}
+
+/** Somebody jobs are given to by their initials. Removed like a workshop is. */
+export async function addPerson(name: string, code: string, updatedBy: string) {
+  const tidied = tidy(name, WORKSHOP_MAX);
+  await setDoc(
+    workshops(),
+    {
+      // Not one of the workshops, and the list has to be there for the rules.
+      names: arrayRemove(tidied),
+      codes: { [tidied]: tidyCode(code) },
+      updatedAt: serverTimestamp(),
+      updatedBy,
+    },
+    { merge: true },
+  );
+}
+
+export async function setWorkshopCode(name: string, code: string, updatedBy: string) {
+  await setDoc(
+    workshops(),
+    { codes: { [name]: tidyCode(code) }, updatedAt: serverTimestamp(), updatedBy },
     { merge: true },
   );
 }
@@ -103,7 +162,12 @@ export async function addWorkshop(name: string, updatedBy: string) {
 export async function removeWorkshop(name: string, updatedBy: string) {
   await setDoc(
     workshops(),
-    { names: arrayRemove(name), updatedAt: serverTimestamp(), updatedBy },
+    {
+      names: arrayRemove(name),
+      codes: { [name]: deleteField() },
+      updatedAt: serverTimestamp(),
+      updatedBy,
+    },
     { merge: true },
   );
 }

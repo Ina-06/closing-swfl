@@ -19,9 +19,14 @@ import { Button } from "@/components/ui/Button";
 import { CheckBar, CheckCycle, type Check } from "@/components/ui/Checks";
 import { ErrorNote } from "@/components/ui/Field";
 import { FlagTag } from "@/components/ui/FlagToggle";
+import { Fold } from "@/components/ui/Fold";
 import { ScorecardBubble } from "@/components/ui/Scorecard";
+import { None, Performance, Rescues, Tinted } from "@/components/closer/DispatchFacts";
 import { flagsOn } from "@/components/closer/DriverCard";
+import { PendingRepairs } from "@/components/closer/PendingRepairs";
+import { TrackRecordSheet } from "@/components/closer/TrackRecordSheet";
 import {
+  assumeBoxes,
   clockOut,
   correctClockOut,
   reopenEntry,
@@ -33,8 +38,6 @@ import {
   stationInstant,
   stationTimeInputValue,
   stationTimeLabel,
-  type MetricTone,
-  type Scorecard,
 } from "@/lib/constants";
 import {
   etaMinutes,
@@ -48,6 +51,7 @@ import { DispatchReminder } from "@/components/closer/DispatchReminder";
 import { TimeEditList } from "@/components/closer/TimeEditList";
 import { boxPatch, boxValue, type FormBox, type FormLayout } from "@/lib/formBoxes";
 import { boxSpan } from "@/components/ui/boxSpan";
+import type { WeekCard } from "@/lib/scorecards";
 import { withNotes, type VanFlags } from "@/lib/vanIssues";
 import { vanDigits } from "@/lib/vans";
 import { setTimeEditSubmitted } from "@/lib/db/timeEdits";
@@ -73,8 +77,10 @@ export function ArrivalSheet({
   broadcast,
   wave,
   waveNote,
-  scorecard,
-  scorecardWeek,
+  scorecards,
+  dvic,
+  names,
+  hiddenBoxes,
   now,
   uid,
   openOnVan = false,
@@ -113,14 +119,18 @@ export function ArrivalSheet({
   wave: string | null;
   waveNote: string;
   /**
-   * His last scorecard tier, off the driver record, or null if none is set.
+   * His scorecards, newest first, off the driver record. The first is his last.
    *
    * Passed in for the same reason again: it is about the person, not tonight's
    * row, so it lives on the driver and is looked up by the board.
    */
-  scorecard: Scorecard | null;
-  /** The week the scorecards are for, set on the driver database, or null. */
-  scorecardWeek: number | null;
+  scorecards: readonly WeekCard[];
+  /** What the opening said about his DVIC this morning. */
+  dvic: readonly string[];
+  /** Every way his name is written, for finding him on past openings. */
+  names: readonly string[];
+  /** Trackable boxes he has had seven shifts running, off the form this week. */
+  hiddenBoxes: readonly string[];
   /** Where we are on tonight's timeline, or null before the client hydrates. */
   now: number | null;
   uid: string;
@@ -150,6 +160,8 @@ export function ArrivalSheet({
    * actually finished and he only got to the phone now.
    */
   const [pickingClockOut, setPickingClockOut] = useState(false);
+  const [showingRecord, setShowingRecord] = useState(false);
+  const closeRecord = useCallback(() => setShowingRecord(false), []);
   /**
    * How many times Clock out was pressed on a van nobody saved. Each press
    * turns the van box red and brings it back on screen; the count is what
@@ -309,9 +321,20 @@ export function ArrivalSheet({
     return true;
   }
 
+  /** What was left off his form counts as a yes, unless somebody answered it. */
+  function assumeHidden() {
+    const unanswered = hiddenBoxes.filter((id) => boxValue(entry, id) === null);
+    if (unanswered.length === 0) return;
+    write(
+      assumeBoxes(nightKey, entry.id, unanswered, uid),
+      "The boxes counted as yes did not save.",
+    );
+  }
+
   /** The clock-out, and the way out. He is finished with this driver. */
   function finish() {
     if (vanBlocks()) return;
+    assumeHidden();
     write(clockOut(nightKey, entry.id, uid), "The clock-out did not save.");
     onClockedOut();
     onClose();
@@ -331,6 +354,7 @@ export function ArrivalSheet({
    */
   function finishAt(value: ClockValue) {
     const { hours, minutes } = clockTo24(value);
+    assumeHidden();
     write(
       correctClockOut(
         nightKey,
@@ -424,8 +448,9 @@ export function ArrivalSheet({
               the order the closer asked for, so the whole picture is one list. */}
           <FromDispatch
             entry={entry}
-            scorecard={scorecard}
-            scorecardWeek={scorecardWeek}
+            scorecard={scorecards[0] ?? null}
+            dvic={dvic}
+            onOpen={() => setShowingRecord(true)}
             timeEdits={timeEdits}
             onSubmitted={(edit, submitted) =>
               write(
@@ -491,6 +516,7 @@ export function ArrivalSheet({
           <VanPanel
               entry={entry}
               form={form}
+              hiddenBoxes={hiddenBoxes}
               lookupVan={lookupVan}
               onSave={writeYard}
               /* Only for a row just made from the roster or Add driver.
@@ -579,6 +605,17 @@ export function ArrivalSheet({
         </div>
       </div>
     </div>
+
+    {showingRecord ? (
+      <TrackRecordSheet
+        nightKey={nightKey}
+        driverId={entry.driverId}
+        fullName={entry.fullName}
+        names={names}
+        scorecards={scorecards}
+        onClose={closeRecord}
+      />
+    ) : null}
 
     {/* Over the sheet rather than inside it. Opening it must not move the
         record underneath, because the blue button the closer might press instead is
@@ -762,6 +799,7 @@ function ArrowRight() {
 function VanPanel({
   entry,
   form,
+  hiddenBoxes,
   lookupVan,
   onSave,
   focusVan,
@@ -770,6 +808,7 @@ function VanPanel({
 }: {
   entry: Entry;
   form: FormLayout;
+  hiddenBoxes: readonly string[];
   lookupVan: (written: string) => VanRecord | null;
   onSave: (fields: YardFields) => void;
   /** Put the caret in the van number as this panel appears. See `arrive`. */
@@ -1040,6 +1079,15 @@ function VanPanel({
     onSave({ vanOk: value });
   }
 
+  /** A box he has already answered tonight is on the form, tracked or not. */
+  const off = (box: FormBox) =>
+    hiddenBoxes.includes(box.id) &&
+    (boxValue(entry, box.id) === null || entry.assumedChecks.includes(box.id)) &&
+    boxValue(entry, box.id) !== false;
+  const above = form.above.filter((box) => !off(box));
+  const below = form.below.filter((box) => !off(box));
+  const assumed = [...form.above, ...form.below].filter(off);
+
   return (
     <section ref={panel} className="mt-6">
       {/* Details only once the van is his — saved, black — so what it opens is
@@ -1199,8 +1247,8 @@ function VanPanel({
 
       {/* Three across: six would put the last one past the reach of a thumb
           on the hand holding the phone. */}
-      {form.above.length > 0 ? (
-        <BoxGrid boxes={form.above} entry={entry} onChange={setBox} className="mt-2.5" />
+      {above.length > 0 ? (
+        <BoxGrid boxes={above} entry={entry} onChange={setBox} className="mt-2.5" />
       ) : null}
 
       {/* A rule, not a heading. "Van issues" was written twice here — once in
@@ -1213,6 +1261,10 @@ function VanPanel({
         aria-hidden="true"
         className="mt-5 border-t border-dashed border-line-strong"
       />
+
+      {confirmed && !typing ? (
+        <PendingRepairs van={entry.van} lookupVan={lookupVan} />
+      ) : null}
 
       {/* The gate. Most vans come back with nothing wrong, and for those this
           is the whole of it — one tap, green, done, and the sheet stays as
@@ -1289,14 +1341,30 @@ function VanPanel({
 
       {/* Everything the settings screen has under the bar. Another dashed
           rule, because this is a different list rather than more of the same. */}
-      {form.below.length > 0 ? (
+      {below.length > 0 ? (
         <>
           <div
             aria-hidden="true"
             className="mt-5 border-t border-dashed border-line-strong"
           />
-          <BoxGrid boxes={form.below} entry={entry} onChange={setBox} className="mt-3" />
+          <BoxGrid boxes={below} entry={entry} onChange={setBox} className="mt-3" />
         </>
+      ) : null}
+
+      {/* Folded out of the way, and still there for the night he turns up
+          without them. */}
+      {assumed.length > 0 ? (
+        <Fold
+          className="mt-4"
+          card={false}
+          label="Counted as yes"
+          note={assumed.map((box) => box.label).join(", ")}
+        >
+          <p className="mb-2 px-1 text-[13px] leading-snug text-ink-muted">
+            Yes 7 shifts in a row, so not asked this week. Tap one to change it.
+          </p>
+          <BoxGrid boxes={assumed} entry={entry} onChange={setBox} assume className="" />
+        </Fold>
       ) : null}
     </section>
   );
@@ -1307,10 +1375,13 @@ function BoxGrid({
   boxes,
   entry,
   onChange,
+  assume = false,
   className,
 }: {
   boxes: readonly FormBox[];
   entry: Entry;
+  /** Shown as a yes where nobody has answered: one tap makes it an X. */
+  assume?: boolean;
   onChange: (id: string, value: Check) => void;
   className: string;
 }) {
@@ -1320,7 +1391,7 @@ function BoxGrid({
         <CheckCycle
           key={box.id}
           label={box.label}
-          value={boxValue(entry, box.id)}
+          value={assume ? (boxValue(entry, box.id) ?? true) : boxValue(entry, box.id)}
           onChange={(value) => onChange(box.id, value)}
           className={boxSpan(box)}
         />
@@ -1352,7 +1423,8 @@ function BoxGrid({
 function FromDispatch({
   entry,
   scorecard,
-  scorecardWeek,
+  dvic,
+  onOpen,
   timeEdits,
   onSubmitted,
   broadcast,
@@ -1360,8 +1432,10 @@ function FromDispatch({
   waveNote,
 }: {
   entry: Entry;
-  scorecard: Scorecard | null;
-  scorecardWeek: number | null;
+  scorecard: WeekCard | null;
+  dvic: readonly string[];
+  /** His track record, asked for by a tap anywhere on the list. */
+  onOpen: () => void;
   timeEdits: readonly TimeEdit[];
   onSubmitted: (edit: TimeEdit, submitted: boolean) => void;
   broadcast: string;
@@ -1384,7 +1458,19 @@ function FromDispatch({
 
   return (
     <section className="mt-5">
-      <SectionTitle>Before you start</SectionTitle>
+      <div className="flex min-h-10 items-center justify-between gap-3">
+        <SectionTitle>Before you start</SectionTitle>
+        <button
+          type="button"
+          onClick={onOpen}
+          className="-mr-2 inline-flex min-h-10 items-center gap-0.5 rounded-lg px-2 text-[13px] font-semibold text-brand transition-colors hover:bg-brand-soft active:bg-brand-soft"
+        >
+          Track record
+          <svg viewBox="0 0 20 20" className="size-4" aria-hidden="true">
+            <path d="M7.5 5l5 5-5 5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </button>
+      </div>
 
       {entry.addedByCloser && dispatchBlank ? (
         <p className="mt-1.5 text-[12.5px] leading-relaxed text-ink-faint">
@@ -1392,7 +1478,24 @@ function FromDispatch({
         </p>
       ) : null}
 
-      <dl className="mt-2 divide-y divide-line rounded-xl border border-line bg-sunken/50">
+      {/* The button above is the way in for a keyboard; this is the same thing
+          for a thumb. A control inside a row keeps its own tap. */}
+      <dl
+        onClick={(event) => {
+          if (!(event.target as Element).closest("button, a, input, label")) onOpen();
+        }}
+        className="mt-1 cursor-pointer divide-y divide-line rounded-xl border border-line bg-sunken/50 transition-colors active:bg-sunken"
+      >
+        {dvic.length > 0 ? (
+          <Row
+            term="DVIC"
+            value={
+              <Tinted tone="border-warn-line bg-warn-soft font-semibold text-warn">
+                {dvic.join(", ")}
+              </Tinted>
+            }
+          />
+        ) : null}
         <Row
           term="Productivity"
           value={<Performance direction={entry.performance} metric={metric} />}
@@ -1432,7 +1535,7 @@ function FromDispatch({
           term="Last scorecard"
           value={
             scorecard ? (
-              <ScorecardBubble value={scorecard} week={scorecardWeek} size="lg" />
+              <ScorecardBubble value={scorecard.value} week={scorecard.week} size="lg" />
             ) : (
               <None>Not set</None>
             )
@@ -1485,116 +1588,6 @@ function FromDispatch({
         />
       </dl>
     </section>
-  );
-}
-
-/** A filled-in row's value, in the colour of what it is. */
-function Tinted({
-  tone,
-  children,
-}: {
-  tone: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <span className={`-my-0.5 block rounded-md border px-2 py-1.5 ${tone}`}>
-      {children}
-    </span>
-  );
-}
-
-/** Nothing here, said quietly so the rows that do say something stand out. */
-function None({ children = "None" }: { children?: React.ReactNode }) {
-  return <span className="text-ink-faint">{children}</span>;
-}
-
-/**
- * Rescues, signed and nothing else.
- *
- * Green for packages this driver picked up off someone else, red for packages
- * that had to be taken off him. The sign carries the whole meaning, so the
- * number keeps its `+` — a bare "23" would be the same glyphs as "-23" minus
- * the one character that matters.
- */
-function Rescues({ count }: { count: number }) {
-  if (count === 0) return <None />;
-
-  const took = count > 0;
-
-  return (
-    <span
-      className={`tnum inline-block rounded-md border px-2 py-0.5 font-mono text-[17px] font-bold ${
-        took
-          ? "border-arrived-line bg-arrived-soft text-arrived"
-          : "border-overdue-line bg-overdue-soft text-overdue"
-      }`}
-    >
-      {took ? "+" : "-"}
-      {Math.abs(count)}
-    </span>
-  );
-}
-
-/** The scale reads as a scale: green down to amber, orange, red, then darker. */
-const METRIC_TONE: Record<MetricTone, string> = {
-  good: "border-arrived-line bg-arrived-soft text-arrived",
-  warn: "border-warn-line bg-warn-soft text-warn",
-  caution: "border-caution-line bg-caution-soft text-caution",
-  bad: "border-overdue-line bg-overdue-soft text-overdue",
-  critical: "border-critical-line bg-critical-soft text-critical",
-};
-
-/**
- * Which way the driver's week is going, and where he sits on the scale.
- *
- * For the closer's eyes only — it is not a column on the paper sheet, so it will not
- * appear on the PDF. He is about to talk to this person; the arrow and the
- * colour are the part of that conversation he wants before he opens his mouth.
- *
- * And the scale said out loud, in grey, beside the code. The codes are the
- * dispatcher's shorthand: they type them all night and know them cold. The closer
- * reads one every few minutes, nine of them exist, and four begin with a J or a
- * W — O.I. against J.A. against J.B. is three letters apart and the whole
- * difference between a driver who is fine and one who is not. A tooltip is not
- * an answer on a phone, so the words are simply there.
- *
- * Small and faint on purpose. The pill is still the thing being read; this is
- * the gloss under it, and it must not compete with the colour that is doing the
- * real work.
- */
-function Performance({
-  direction,
-  metric,
-}: {
-  direction: Entry["performance"];
-  metric: (typeof METRICS)[number] | undefined;
-}) {
-  if (!direction && !metric) return <None>Not set</None>;
-
-  return (
-    <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-      {direction ? (
-        <span
-          role="img"
-          aria-label={direction === "up" ? "Trending up" : "Trending down"}
-          className="text-[24px] leading-none"
-        >
-          {direction === "up" ? "📈" : "📉"}
-        </span>
-      ) : null}
-      {metric ? (
-        <>
-          <span
-            className={`rounded-md border px-2 py-0.5 font-mono text-[16px] font-bold ${METRIC_TONE[metric.tone]}`}
-          >
-            {metric.label}
-          </span>
-          <span className="text-[14px] font-medium leading-none text-ink-faint">
-            {metric.title}
-          </span>
-        </>
-      ) : null}
-    </span>
   );
 }
 

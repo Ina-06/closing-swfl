@@ -11,7 +11,7 @@ import {
   deleteDriver,
   renameDriver,
   setScorecard,
-  setScorecardWeek,
+  startScorecardWeek,
   useDrivers,
   useScorecardWeek,
 } from "@/lib/db/drivers";
@@ -87,7 +87,7 @@ export default function DriversPage() {
         </p>
       </div>
 
-      <ScorecardWeek onError={setActionError} />
+      <ScorecardWeek drivers={drivers} onError={setActionError} />
 
       <section className="rounded-xl border border-line bg-surface p-5">
         <Label htmlFor="new-driver">Add a driver</Label>
@@ -269,9 +269,17 @@ function DriverRow({
  * The week the scorecards below are for. One number for the whole database —
  * the closer's phone shows it inside every bubble ("Bronze · Wk 43").
  *
- * Saves on blur or Enter, like a driver's name. Empty clears it.
+ * Starting a week files everybody's card under the old one and clears it for
+ * the new, so the number goes in first and the cards after. A button and not a
+ * save on blur, because it changes the whole list underneath.
  */
-function ScorecardWeek({ onError }: { onError: (message: string) => void }) {
+function ScorecardWeek({
+  drivers,
+  onError,
+}: {
+  drivers: Driver[] | null;
+  onError: (message: string) => void;
+}) {
   const auth = useAuth();
   const uid = auth.status === "signedIn" ? auth.uid : "";
   const { week, loading, error } = useScorecardWeek();
@@ -285,29 +293,30 @@ function ScorecardWeek({ onError }: { onError: (message: string) => void }) {
   }
 
   const saved = week === null ? "" : String(week);
-  const dirty = draft.trim() !== saved;
+  const dirty = draft.trim() !== "" && Number(draft) !== week;
+  const graded = (drivers ?? []).filter((driver) => driver.scorecard).length;
 
-  function save() {
-    const trimmed = draft.trim();
-    if (trimmed === saved) return;
-    const next = trimmed === "" ? null : Number(trimmed);
-    if (next !== null && (!Number.isInteger(next) || next < 1 || next > 53)) {
+  function start() {
+    if (!dirty || drivers === null) return;
+    const next = Number(draft);
+    if (!Number.isInteger(next) || next < 1 || next > 53) {
       onError("The week is a number from 1 to 53.");
       setDraft(saved);
       return;
     }
-    setScorecardWeek(next, uid).catch((err: unknown) =>
+    startScorecardWeek(next, week, drivers, uid).catch((err: unknown) =>
       onError(err instanceof Error ? err.message : "The week did not save."),
     );
   }
 
   return (
     <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-surface p-5">
-      <div>
+      <div className="min-w-0 flex-1 basis-64">
         <Label htmlFor="scorecard-week">Scorecard week</Label>
         <p className="mt-1 text-[13px] text-ink-muted">
-          The week these scorecards are for. Shows in every bubble on the
-          closer&rsquo;s phone.
+          {dirty && graded > 0
+            ? `This saves the ${graded} ${graded === 1 ? "scorecard" : "scorecards"} below under ${week === null ? "no week" : `week ${week}`} and clears them for week ${Number(draft)}.`
+            : "Each new week, change this number first. Then enter the new scorecards below."}
         </p>
         {error ? (
           <p className="mt-1 text-[12px] text-overdue">
@@ -325,9 +334,11 @@ function ScorecardWeek({ onError }: { onError: (message: string) => void }) {
           onChange={(event) =>
             setDraft(event.target.value.replace(/\D/g, "").slice(0, 2))
           }
-          onBlur={save}
+          onBlur={() => {
+            if (draft.trim() === "") setDraft(saved);
+          }}
           onKeyDown={(event) => {
-            if (event.key === "Enter") event.currentTarget.blur();
+            if (event.key === "Enter") start();
             if (event.key === "Escape") {
               setDraft(saved);
               event.currentTarget.blur();
@@ -337,9 +348,9 @@ function ScorecardWeek({ onError }: { onError: (message: string) => void }) {
           className="tnum h-12 w-20 rounded-lg border border-line-strong bg-surface text-center font-mono text-[20px] font-bold text-ink outline-none transition-colors focus:border-brand disabled:opacity-60"
         />
         {dirty ? (
-          <span className="text-[11px] font-semibold uppercase tracking-wider text-warn">
-            Unsaved
-          </span>
+          <Button variant="primary" size="lg" disabled={drivers === null} onClick={start}>
+            Start week {Number(draft)}
+          </Button>
         ) : null}
       </div>
     </section>

@@ -24,7 +24,7 @@ const EDGE = 96;
  * Van issues, standing in the grid with the boxes so they can be carried over
  * it. It is never lifted, sized, renamed or taken off, and never saved.
  */
-const ANCHOR: FormBox = { id: "vanIssues", label: "Van issues", width: 3, tall: false };
+const ANCHOR: FormBox = { id: "vanIssues", label: "Van issues", width: 3, tall: false, track: false };
 
 /** Both sides end to end, which is how they are arranged. */
 export function flatten(form: FormLayout): FormBox[] {

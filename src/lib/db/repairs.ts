@@ -12,6 +12,7 @@ import {
   query,
   serverTimestamp,
   updateDoc,
+  where,
   writeBatch,
 } from "firebase/firestore";
 import { listen } from "@/lib/db/listen";
@@ -98,6 +99,51 @@ export function useRepairs() {
     capped: (tasks?.length ?? 0) >= MAX_TASKS,
     error,
   };
+}
+
+/** The last answer, so the next van's form does not start from nothing. */
+let lastOpen: RepairTask[] = [];
+
+/** Every job not done yet, for the closing form. The done ones are never read. */
+export function useOpenRepairs(): RepairTask[] {
+  const [tasks, setTasks] = useState(lastOpen);
+  useEffect(
+    () =>
+      listen(
+        query(repairsCollection(), where("done", "==", false), limit(MAX_TASKS)),
+        (snapshot) => {
+          lastOpen = snapshot.docs.map((document) =>
+            toTask(document.data({ serverTimestamps: "estimate" }), document.id),
+          );
+          setTasks(lastOpen);
+        },
+        // A reminder, not the record: without it the form works as it always did.
+        (error) => console.warn("Could not read the open repairs:", error),
+      ),
+    [],
+  );
+  return tasks;
+}
+
+/**
+ * Of tonight's van issues, the ones the board has not got, to be looked at
+ * before they are sent. With no signal the wait is short and the answer is all
+ * of them: pushRepairs asks the board again when it writes.
+ */
+export async function newRepairs(candidates: NewRepair[]): Promise<NewRepair[]> {
+  if (candidates.length === 0) return [];
+  const board = getDocs(
+    query(repairsCollection(), orderBy("createdAt", "desc"), limit(MAX_TASKS)),
+  ).then((snapshot) =>
+    unseenRepairs(
+      candidates,
+      snapshot.docs.map((document) => toTask(document.data(), document.id)),
+    ),
+  );
+  const patience = new Promise<NewRepair[]>((resolve) =>
+    setTimeout(() => resolve(candidates), 4000),
+  );
+  return Promise.race([board, patience]).catch(() => candidates);
 }
 
 /** The shape every write puts on a new document. */

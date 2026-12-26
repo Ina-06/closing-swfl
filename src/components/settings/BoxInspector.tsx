@@ -57,7 +57,7 @@ export function BoxInspector({
       ref={panel}
       role="group"
       aria-label={`Change ${box.label || "the new box"}`}
-      className="sticky bottom-3 z-10 mt-3 rounded-2xl border border-brand-line bg-surface p-4 shadow-[0_8px_24px_rgb(14_20_25/0.16)]"
+      className="sticky bottom-3 z-10 mt-3 max-h-[calc(100dvh-15rem)] overflow-y-auto overscroll-contain rounded-2xl border border-brand-line bg-surface p-4 shadow-[0_8px_24px_rgb(14_20_25/0.16)]"
     >
       <label htmlFor="box-label" className="text-[13px] font-semibold text-ink-muted">
         Name
@@ -77,7 +77,7 @@ export function BoxInspector({
         className="mt-1.5 h-12 w-full rounded-lg border border-line-strong bg-surface px-3.5 text-[16px] font-semibold text-ink outline-none transition-colors placeholder:font-normal placeholder:text-ink-faint focus:border-brand"
       />
 
-      <div className="mt-4 grid grid-cols-2 gap-4">
+      <div className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3">
         <div>
           <p className="mb-1.5 text-[13px] font-semibold text-ink-muted">Width</p>
           <Segmented<"1" | "2" | "3">
@@ -107,7 +107,28 @@ export function BoxInspector({
             ]}
           />
         </div>
+        <div className="col-span-2 flex items-center justify-between gap-3 sm:col-span-1 sm:block">
+          <p id="box-track" className="text-[13px] font-semibold text-ink-muted sm:mb-1.5">
+            Trackable
+          </p>
+          <Segmented<"no" | "yes">
+            ariaLabelledBy="box-track"
+            tone="brand"
+            value={box.track ? "yes" : "no"}
+            onChange={(track) => onChange({ track: track === "yes" })}
+            options={[
+              { key: "no", label: "Off" },
+              { key: "yes", label: "On" },
+            ]}
+          />
+        </div>
       </div>
+
+      {box.track ? (
+        <p className="mt-2 text-[13px] leading-snug text-ink-muted">
+          Yes 7 shifts in a row hides it from that DA’s form for a week and counts as yes.
+        </p>
+      ) : null}
 
       {box.id === "fuel" || box.id === "key" ? (
         <p className="mt-2 text-[13px] leading-snug text-ink-muted">

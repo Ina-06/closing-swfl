@@ -2,6 +2,7 @@ import { getAdminDb } from "@/lib/firebase/admin";
 import { cronAuthorised } from "@/lib/server/cronAuth";
 import { stationNightKey } from "@/lib/constants";
 import { archiveSheet, needsArchive } from "@/lib/server/archiveSheet";
+import { updateBoxStreaks } from "@/lib/server/boxStreaks";
 import { autoCloseNight, SYSTEM } from "@/lib/server/autoClose";
 
 /**
@@ -26,6 +27,8 @@ import { autoCloseNight, SYSTEM } from "@/lib/server/autoClose";
  *      filed gets one. That covers the nights pass 1 just closed, an End Day
  *      whose own filing never left the yard, and a night reopened and closed
  *      again.
+ *
+ * Then the trackable boxes, once a day: see updateBoxStreaks.
  *
  * One bad night never stops the others: each is tried on its own and its
  * failure goes into `errors`. `?dryRun=1` does every read and decision and
@@ -68,7 +71,7 @@ type Summary = {
   repairsPushed: number;
   archived: { night: string; path: string; rows: number }[];
   skipped: { night: string; reason: string }[];
-  errors: { night: string; step: "close" | "archive"; message: string }[];
+  errors: { night: string; step: "close" | "archive" | "boxes"; message: string }[];
 };
 
 function messageOf(error: unknown): string {
@@ -184,6 +187,12 @@ export async function GET(request: Request) {
     } catch (error) {
       summary.errors.push({ night, step: "archive", message: messageOf(error) });
     }
+  }
+
+  try {
+    if (!dryRun) await updateBoxStreaks(tonight);
+  } catch (error) {
+    summary.errors.push({ night: lastNight, step: "boxes", message: messageOf(error) });
   }
 
   console.log("Autoclose:", JSON.stringify(summary));

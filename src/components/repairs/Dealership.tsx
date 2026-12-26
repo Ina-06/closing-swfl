@@ -9,14 +9,18 @@ import { SearchClear } from "@/components/ui/SearchClear";
 import { stationDateLabel, stationTimeLabel } from "@/lib/constants";
 import { WORKSHOP_MAX, daysAway, matchesVisit, splitVisits } from "@/lib/dealership";
 import {
+  addPerson,
   addWorkshop,
   bringBack,
   editVisit,
   removeVisit,
   removeWorkshop,
+  setWorkshopCode,
   useDealershipVisits,
   useWorkshops,
+  type Workshop,
 } from "@/lib/db/dealership";
+import { MT_CODE, tidyCode, VAN_PREFIXES } from "@/lib/repairs";
 import type { DealershipVisit, VanRecord } from "@/lib/types";
 
 /**
@@ -24,7 +28,7 @@ import type { DealershipVisit, VanRecord } from "@/lib/types";
  *
  * One card a van, there until somebody fills in when it came back. That ticks
  * it off, frees the van for the opening again and drops the visit into the
- * history underneath. Vans are sent from the Status tab, with + Dealership.
+ * history underneath. Vans are sent from the Status tab, with + Workshops.
  */
 export function Dealership({
   vans,
@@ -62,24 +66,50 @@ export function Dealership({
       <div
         className="h-48 animate-pulse rounded-xl border border-line bg-surface"
         aria-busy="true"
-        aria-label="Loading the dealership visits"
+        aria-label="Loading the workshop visits"
       />
     );
   }
 
   return (
-    <section aria-label="Dealership" className="space-y-4">
+    <section aria-label="Workshops" className="space-y-4">
       {canManage ? (
-        <Workshops
-          names={workshops.names}
-          onAdd={(name) => run("Adding that workshop", addWorkshop(name, uid))}
-          onRemove={(name) => run("Removing that workshop", removeWorkshop(name, uid))}
-        />
+        <div key={workshops.loading ? "loading" : "ready"} className="space-y-4">
+          <CodeList
+            label="Workshops"
+            startsOpen
+            words={{
+              name: "Workshop name",
+              code: "Abbreviation",
+              example: "EC",
+              hint: "The abbreviation goes in front of a repair to show who has it.",
+            }}
+            list={workshops.list}
+            taken={[...workshops.list, ...workshops.people]}
+            onAdd={(name, code) => run("Adding that workshop", addWorkshop(name, code, uid))}
+            onCode={(name, code) => run("That abbreviation", setWorkshopCode(name, code, uid))}
+            onRemove={(name) => run("Removing that workshop", removeWorkshop(name, uid))}
+          />
+          <CodeList
+            label="People"
+            words={{
+              name: "Full name",
+              code: "Initials",
+              example: "JN",
+              hint: "Repairs can be given to them. Vans can’t be sent to them.",
+            }}
+            list={workshops.people}
+            taken={[...workshops.list, ...workshops.people]}
+            onAdd={(name, code) => run("Adding that person", addPerson(name, code, uid))}
+            onCode={(name, code) => run("Those initials", setWorkshopCode(name, code, uid))}
+            onRemove={(name) => run("Removing that person", removeWorkshop(name, uid))}
+          />
+        </div>
       ) : null}
 
       {error ? (
         <ErrorNote>
-          Could not read the dealership visits: {error}. If this says permission denied, the
+          Could not read the workshop visits: {error}. If this says permission denied, the
           Firestore rules may not be published yet.
         </ErrorNote>
       ) : null}
@@ -91,7 +121,7 @@ export function Dealership({
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder="Find a van, workshop or PO"
-            aria-label="Search the dealership visits"
+            aria-label="Search the workshop visits"
             autoComplete="off"
             spellCheck={false}
             className="min-h-11 w-full rounded-xl border border-line-strong bg-surface px-3.5 pr-11 text-[16px] text-ink outline-none transition-colors placeholder:text-ink-faint focus:border-caution md:text-[14px]"
@@ -101,7 +131,7 @@ export function Dealership({
       ) : null}
 
       {away.length > 0 ? (
-        <ul aria-label="At the dealership now" className="grid gap-3 lg:grid-cols-2">
+        <ul aria-label="At a workshop now" className="grid gap-3 lg:grid-cols-2">
           {away.map((visit) => {
             const van = vanOf(visit);
             const issue = van ? van.issue : visit.issue;
@@ -159,10 +189,10 @@ export function Dealership({
         </ul>
       ) : query.trim() === "" ? (
         <div className="rounded-xl border border-dashed border-line-strong bg-surface/60 px-5 py-10 text-center">
-          <p className="text-[15px] font-semibold text-ink-muted">No vans at the dealership</p>
+          <p className="text-[15px] font-semibold text-ink-muted">No vans at a workshop</p>
           {canMove ? (
             <p className="mt-1.5 text-[13px] text-ink-faint">
-              Send one from the Status tab with + Dealership.
+              Send one from the Status tab with + Workshops.
             </p>
           ) : null}
         </div>
@@ -292,43 +322,49 @@ function Fact({
 }
 
 /**
- * The workshops in the form's dropdown. Filled in once and hardly ever again,
- * so it is one quiet line of text until it is opened.
+ * Who a repair can be given to, and the letters each is written as in front of
+ * it: Economy is EC. The workshops are also the form's dropdown and start open;
+ * the people are only given repairs.
  */
-function Workshops({
-  names,
+function CodeList({
+  label,
+  startsOpen = false,
+  words,
+  list,
+  taken,
   onAdd,
+  onCode,
   onRemove,
 }: {
-  names: readonly string[];
-  onAdd: (name: string) => void;
+  label: string;
+  startsOpen?: boolean;
+  words: { name: string; code: string; example: string; hint: string };
+  list: readonly Workshop[];
+  /** Workshops and people together: no two share a name or letters. */
+  taken: readonly Workshop[];
+  onAdd: (name: string, code: string) => void;
+  onCode: (name: string, code: string) => void;
   onRemove: (name: string) => void;
 }) {
   const [draft, setDraft] = useState("");
+  const [code, setCode] = useState("");
   const name = draft.trim().replace(/\s+/g, " ");
-  const known = names.some((each) => each.toLowerCase() === name.toLowerCase());
+  const known = taken.some((each) => each.name.toLowerCase() === name.toLowerCase());
+  const problem = known ? `${name} is already here.` : codeProblem(code, taken);
 
   return (
-    <Fold label="Workshops" count={names.length}>
-      {names.length > 0 ? (
-        <ul className="mb-2.5 flex flex-wrap gap-1.5">
-          {names.map((each) => (
-            <li
-              key={each}
-              className="flex min-h-10 items-center rounded-lg border border-line pl-3 text-[14px] text-ink"
-            >
-              <span className="break-words">{each}</span>
-              <button
-                type="button"
-                onClick={() => onRemove(each)}
-                aria-label={`Remove ${each}`}
-                className="grid size-10 shrink-0 place-items-center rounded-lg text-ink-faint transition-colors hover:text-overdue"
-              >
-                <svg aria-hidden="true" viewBox="0 0 20 20" className="size-4">
-                  <path d="M6 6l8 8M14 6l-8 8" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-                </svg>
-              </button>
-            </li>
+    <Fold label={label} count={list.length} startsOpen={startsOpen}>
+      {list.length > 0 ? (
+        <ul className="mb-3 divide-y divide-line border-b border-line">
+          {list.map((each) => (
+            <WorkshopRow
+              key={`${each.name}:${each.code}`}
+              workshop={each}
+              codeLabel={words.code}
+              others={taken.filter((other) => other.name !== each.name)}
+              onCode={(next) => onCode(each.name, next)}
+              onRemove={() => onRemove(each.name)}
+            />
           ))}
         </ul>
       ) : null}
@@ -336,25 +372,104 @@ function Workshops({
         className="flex gap-2"
         onSubmit={(event) => {
           event.preventDefault();
-          if (!name || known) return;
-          onAdd(name);
+          if (!name || !code || problem) return;
+          onAdd(name, code);
           setDraft("");
+          setCode("");
         }}
       >
         <input
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
           maxLength={WORKSHOP_MAX}
-          aria-label="Workshop name"
-          placeholder="Workshop name"
+          aria-label={words.name}
+          placeholder={words.name}
           autoComplete="off"
           autoCapitalize="words"
           className="min-h-11 w-full min-w-0 rounded-lg border border-line-strong bg-surface px-3 text-[16px] text-ink outline-none transition-colors placeholder:text-ink-faint focus:border-brand md:text-[14px]"
         />
-        <Button type="submit" className="min-h-11 shrink-0" disabled={!name || known}>
+        <input
+          value={code}
+          onChange={(event) => setCode(tidyCode(event.target.value))}
+          aria-label={words.code}
+          placeholder={words.example}
+          autoComplete="off"
+          autoCapitalize="characters"
+          spellCheck={false}
+          className={CODE_INPUT}
+        />
+        <Button type="submit" className="min-h-11 shrink-0" disabled={!name || !code || problem !== null}>
           Add
         </Button>
       </form>
+      <p className={`mt-2 px-1 text-[13px] leading-snug ${problem ? "text-overdue" : "text-ink-muted"}`} role="status">
+        {problem ?? words.hint}
+      </p>
     </Fold>
+  );
+}
+
+const CODE_INPUT =
+  "min-h-11 w-[72px] shrink-0 rounded-lg border border-line-strong bg-surface px-2 text-center text-[16px] font-bold tracking-wide text-ink outline-none transition-colors placeholder:font-normal placeholder:text-ink-faint focus:border-brand md:text-[14px]";
+
+/** Why these letters cannot be used, or null. */
+function codeProblem(code: string, others: readonly Workshop[]): string | null {
+  if (!code) return null;
+  if (code === MT_CODE) return "MT is our own maintenance team. Pick other letters.";
+  if (VAN_PREFIXES.includes(code)) return `${code} is how our vans start. Pick other letters.`;
+  const taken = others.find((other) => other.code === code);
+  return taken ? `${code} is already ${taken.name}.` : null;
+}
+
+function WorkshopRow({
+  workshop,
+  codeLabel,
+  others,
+  onCode,
+  onRemove,
+}: {
+  workshop: Workshop;
+  /** "Abbreviation" or "Initials". */
+  codeLabel: string;
+  others: readonly Workshop[];
+  onCode: (code: string) => void;
+  onRemove: () => void;
+}) {
+  const [code, setCode] = useState(workshop.code);
+  const problem = codeProblem(code, others);
+  return (
+    <li className="py-1.5">
+      <div className="flex items-center gap-2">
+        <span className="min-w-0 flex-1 break-words px-1 text-[15px] text-ink">{workshop.name}</span>
+        <input
+          value={code}
+          onChange={(event) => setCode(tidyCode(event.target.value))}
+          onBlur={() => {
+            if (!problem && code !== workshop.code) onCode(code);
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") event.currentTarget.blur();
+          }}
+          aria-label={`${codeLabel} for ${workshop.name}`}
+          aria-invalid={problem !== null}
+          placeholder="Add"
+          autoComplete="off"
+          autoCapitalize="characters"
+          spellCheck={false}
+          className={CODE_INPUT}
+        />
+        <button
+          type="button"
+          onClick={onRemove}
+          aria-label={`Remove ${workshop.name}`}
+          className="grid size-10 shrink-0 place-items-center rounded-lg text-ink-faint transition-colors hover:text-overdue"
+        >
+          <svg aria-hidden="true" viewBox="0 0 20 20" className="size-4">
+            <path d="M6 6l8 8M14 6l-8 8" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+          </svg>
+        </button>
+      </div>
+      {problem ? <p className="px-1 pt-1 text-[13px] text-overdue">{problem}</p> : null}
+    </li>
   );
 }
