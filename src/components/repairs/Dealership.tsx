@@ -82,7 +82,7 @@ export function Dealership({
               name: "Workshop name",
               code: "Abbreviation",
               example: "EC",
-              hint: "The abbreviation goes in front of a repair to show who has it.",
+              hint: "Add an abbreviation only if you give repairs to them. It goes in front of the repair.",
             }}
             list={workshops.list}
             taken={[...workshops.list, ...workshops.people]}
@@ -92,6 +92,7 @@ export function Dealership({
           />
           <CodeList
             label="People"
+            codeNeeded
             words={{
               name: "Full name",
               code: "Initials",
@@ -329,6 +330,7 @@ function Fact({
 function CodeList({
   label,
   startsOpen = false,
+  codeNeeded = false,
   words,
   list,
   taken,
@@ -338,6 +340,8 @@ function CodeList({
 }: {
   label: string;
   startsOpen?: boolean;
+  /** A person is only ever their initials. A workshop can do without. */
+  codeNeeded?: boolean;
   words: { name: string; code: string; example: string; hint: string };
   list: readonly Workshop[];
   /** Workshops and people together: no two share a name or letters. */
@@ -351,6 +355,7 @@ function CodeList({
   const name = draft.trim().replace(/\s+/g, " ");
   const known = taken.some((each) => each.name.toLowerCase() === name.toLowerCase());
   const problem = known ? `${name} is already here.` : codeProblem(code, taken);
+  const ready = name !== "" && problem === null && (code !== "" || !codeNeeded);
 
   return (
     <Fold label={label} count={list.length} startsOpen={startsOpen}>
@@ -372,7 +377,7 @@ function CodeList({
         className="flex gap-2"
         onSubmit={(event) => {
           event.preventDefault();
-          if (!name || !code || problem) return;
+          if (!ready) return;
           onAdd(name, code);
           setDraft("");
           setCode("");
@@ -398,7 +403,7 @@ function CodeList({
           spellCheck={false}
           className={CODE_INPUT}
         />
-        <Button type="submit" className="min-h-11 shrink-0" disabled={!name || !code || problem !== null}>
+        <Button type="submit" className="min-h-11 shrink-0" disabled={!ready}>
           Add
         </Button>
       </form>
