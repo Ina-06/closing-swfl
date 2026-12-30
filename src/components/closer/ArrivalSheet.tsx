@@ -23,10 +23,12 @@ import { Fold } from "@/components/ui/Fold";
 import { ScorecardBubble } from "@/components/ui/Scorecard";
 import { None, Performance, Rescues, Tinted } from "@/components/closer/DispatchFacts";
 import { flagsOn } from "@/components/closer/DriverCard";
+import { DvicStrip } from "@/components/closer/DvicStrip";
 import { PendingRepairs } from "@/components/closer/PendingRepairs";
 import { RowRecord, ScorecardRecord } from "@/components/closer/RowRecord";
 import type { RecordOf } from "@/components/closer/DayFact";
 import { TrackRecordSheet } from "@/components/closer/TrackRecordSheet";
+import type { DvicCheck } from "@/lib/db/dvic";
 import {
   assumeBoxes,
   clockOut,
@@ -87,11 +89,14 @@ export function ArrivalSheet({
   uid,
   openOnVan = false,
   lookupVan,
+  postDvic,
   onClockedOut,
   onClose,
 }: {
   /** The van's record in the vans database, for Details — null when it is not there. */
   lookupVan: (written: string) => VanRecord | null;
+  /** Whether the van he saves had its Post DVIC tonight. */
+  postDvic: DvicCheck;
   nightKey: string;
   /** Read live from the snapshot, so a correction on the laptop lands here. */
   entry: Entry;
@@ -522,6 +527,7 @@ export function ArrivalSheet({
               form={form}
               hiddenBoxes={hiddenBoxes}
               lookupVan={lookupVan}
+              postDvic={postDvic}
               onSave={writeYard}
               /* Only for a row just made from the roster or Add driver.
                  Opening an existing driver must not throw a keyboard over the
@@ -805,6 +811,7 @@ function VanPanel({
   form,
   hiddenBoxes,
   lookupVan,
+  postDvic,
   onSave,
   focusVan,
   nags,
@@ -814,6 +821,7 @@ function VanPanel({
   form: FormLayout;
   hiddenBoxes: readonly string[];
   lookupVan: (written: string) => VanRecord | null;
+  postDvic: DvicCheck;
   onSave: (fields: YardFields) => void;
   /** Put the caret in the van number as this panel appears. See `arrive`. */
   focusVan: boolean;
@@ -1083,6 +1091,12 @@ function VanPanel({
     onSave({ vanOk: value });
   }
 
+  const dvic = postDvic.viewOf(entry);
+  const askDvic = useCallback(
+    (again: boolean) => postDvic.ask(entry, again),
+    [postDvic, entry],
+  );
+
   /** A box he has already answered tonight is on the form, tracked or not. */
   const off = (box: FormBox) =>
     hiddenBoxes.includes(box.id) &&
@@ -1275,6 +1289,14 @@ function VanPanel({
           short as the night was. Crossing it is what opens the box, because a
           box is only worth a keyboard when there is something to put in it. */}
       <div className="mt-3">
+        {confirmed && !typing && dvic ? (
+          <DvicStrip
+            key={entry.van}
+            view={dvic}
+            firstName={entry.fullName.trim().split(/\s+/)[0]}
+            onAsk={askDvic}
+          />
+        ) : null}
         <CheckBar
           label="Van issues"
           /* Grey says what the control is, not what state it is in. It is the

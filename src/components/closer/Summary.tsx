@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { DvicMissed } from "@/components/closer/DvicStrip";
 import { ShareSheet } from "@/components/ShareSheet";
 import { Button } from "@/components/ui/Button";
 import { ErrorNote } from "@/components/ui/Field";
@@ -21,7 +22,8 @@ function shareLine(entry: Entry, show: Show): string {
   const note = show === "notes" || !hasIssue(entry);
   const who = note ? entry.fullName : entry.van.trim() || entry.fullName;
   const said = (note ? entry.notes : entry.vanIssues).trim().replace(/\s*\n\s*/g, ", ");
-  return `${who} - ${said}`;
+  // Nothing written against him: he is on the list for his Post DVIC alone.
+  return `${who} - ${said || "Post DVIC not done"}`;
 }
 
 /**
@@ -45,10 +47,13 @@ export function Summary({
   nightKey,
   entries,
   uid,
+  dvicMissed,
 }: {
   nightKey: string;
   entries: Entry[];
   uid: string;
+  /** When his Post DVIC was last found not done after he was clocked out, or null. */
+  dvicMissed: (entry: Entry) => number | null;
 }) {
   /** The driver whose van issues are open for editing, by id. */
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -60,7 +65,9 @@ export function Summary({
 
   if (entries.length === 0) return null;
 
-  const flagged = entries.filter((entry) => hasIssue(entry) || hasNote(entry));
+  const flagged = entries.filter(
+    (entry) => hasIssue(entry) || hasNote(entry) || dvicMissed(entry) !== null,
+  );
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   const found = flagged.filter((entry) => {
     const said = `${entry.fullName} ${entry.van} ${entry.vanIssues} ${entry.notes}`.toLowerCase();
@@ -209,6 +216,7 @@ export function Summary({
                           2nd
                         </span>
                       ) : null}
+                      <MissedTag at={dvicMissed(entry)} />
                     </td>
                   </tr>
                 ))}
@@ -254,6 +262,15 @@ export function Summary({
         />
       ) : null}
     </section>
+  );
+}
+
+/** On its own line under the name, so a long name does not squeeze it. */
+function MissedTag({ at }: { at: number | null }) {
+  return at === null ? null : (
+    <span className="mt-1 flex">
+      <DvicMissed at={at} short />
+    </span>
   );
 }
 

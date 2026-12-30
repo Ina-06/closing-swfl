@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/Button";
 import { ErrorNote } from "@/components/ui/Field";
 import { WaveBubble } from "@/components/ui/WaveBubble";
 import { AllReturning } from "@/components/dispatch/AllReturning";
+import { DvicLaptopLine } from "@/components/dispatch/DvicLaptopLine";
 import {
   EntriesTable,
   SHEET_SORTS,
@@ -101,6 +102,7 @@ export function TonightBoard({
           <p className="mt-1 text-[13px] text-ink-muted">
             Managed by {session.managedBy || "—"}
           </p>
+          {session.status === "closed" ? null : <DvicLaptopLine />}
         </div>
 
         {/* The middle of the header, between who the night belongs to and what

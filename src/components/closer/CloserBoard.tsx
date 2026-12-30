@@ -51,12 +51,14 @@ import {
 } from "@/lib/totals";
 import type { Entry, RosterEntry, Session } from "@/lib/types";
 import { hiddenTonight } from "@/lib/boxStreaks";
+import { useDvic } from "@/lib/db/dvic";
 import { useHiddenBoxes } from "@/lib/db/boxStreaks";
 import { allBoxes } from "@/lib/formBoxes";
 import { returnsByType } from "@/lib/returnTypes";
 import { cardHistory } from "@/lib/scorecards";
 import { dvicNotes } from "@/lib/trackRecord";
 import { useVans } from "@/lib/db/vans";
+import { missedAt } from "@/lib/dvic";
 import { findVan } from "@/lib/vans";
 
 /**
@@ -190,6 +192,15 @@ export function CloserBoard({
   const [sort, setSort] = useState<SortKey>("eta");
   /** The vans database, for the Details sheet on a saved van. */
   const vansDb = useVans();
+  const lookupVan = useCallback(
+    (written: string) => findVan(written, vansDb.byKey, vansDb.byNumber),
+    [vansDb.byKey, vansDb.byNumber],
+  );
+  /** Whether each saved van's Post DVIC is done, off the dispatch laptop. */
+  const dvicCheck = useDvic(nightKey, session.status !== "closed", lookupVan);
+  /** Only once he is clocked out: until then the form is where it is said. */
+  const dvicMissed = (entry: Entry) =>
+    entry.status === "clockedOut" ? missedAt(dvicCheck.viewOf(entry)) : null;
   /**
    * Narrows what is on screen, never what is counted. End Day, the totals and
    * the headline figures all read the full lists; a search is only a way of
@@ -947,6 +958,7 @@ export function CloserBoard({
                   <li key={entry.id}>
                     <DoneCard
                       entry={entry}
+                      dvicMissed={dvicMissed(entry)}
                       wave={waveFor(session, entry.driverId)}
                       timeEdit={openEditText(edits, entry.driverId)}
                       onOpen={() => setOpenId(entry.id)}
@@ -962,7 +974,7 @@ export function CloserBoard({
       {/* The last thing on the screen that is information rather than a
           decision. End Day is underneath it on purpose: this is what he reads
           before he presses that. */}
-      <Summary nightKey={nightKey} entries={entries} uid={uid} />
+      <Summary nightKey={nightKey} entries={entries} uid={uid} dvicMissed={dvicMissed} />
 
       <EndDay
         nightKey={nightKey}
@@ -1061,7 +1073,8 @@ export function CloserBoard({
           now={now}
           uid={uid}
           openOnVan={openOnVan}
-          lookupVan={(written) => findVan(written, vansDb.byKey, vansDb.byNumber)}
+          lookupVan={lookupVan}
+          postDvic={dvicCheck}
           /* Found, finished with: the next driver is somebody else, so the
              whole list comes back. Closing the sheet without clocking him out
              leaves the search alone. */

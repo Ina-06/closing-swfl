@@ -422,7 +422,51 @@ service cloud.firestore {
                             && request.resource.data.get('above', []).size() <= 24
                             && request.resource.data.boxes is list
                             && request.resource.data.boxes.size() <= 24;
+      allow create, update: if isSettings()
+                            && docId == 'dvic'
+                            && request.resource.data.keys().hasOnly(['enabled', 'updatedAt', 'updatedBy'])
+                            && request.resource.data.enabled is bool;
       allow delete: if false;
+    }
+
+    // Who is emailed when the DVIC laptop is signed out or offline, and on
+    // which days. Not in `settings`, which every screen can read: these are
+    // people's addresses, and only the settings screen has any use for them.
+    match /dvicAlerts/{docId} {
+      allow read: if isSettings();
+      allow create, update: if isSettings()
+                            && docId == 'schedule'
+                            && request.resource.data.keys().hasOnly(['people', 'updatedAt', 'updatedBy'])
+                            && request.resource.data.people is list
+                            && request.resource.data.people.size() <= 10;
+      allow delete: if false;
+    }
+
+    // Tonight's DVICs, one document a van, and whether a laptop is reading
+    // Cortex. Written only by the server, in /api/dvic. An opening code and HR
+    // have no use for either.
+    match /dvicNights/{night}/vans/{vanId} {
+      allow read: if isCloser() || isDispatcher();
+      allow write: if false;
+    }
+    match /dvicMeta/{docId} {
+      allow read: if isCloser() || isDispatcher();
+      allow write: if false;
+    }
+
+    // The queue, the connected laptops, their pairing codes and the vans'
+    // pages in Cortex: the server's alone, like accessKeys.
+    match /dvicWants/{wantId} {
+      allow read, write: if false;
+    }
+    match /dvicConnections/{connectionId} {
+      allow read, write: if false;
+    }
+    match /dvicPairing/{codeId} {
+      allow read, write: if false;
+    }
+    match /dvicLinks/{vanId} {
+      allow read, write: if false;
     }
 
     // The trackable boxes each driver has earned a week off, worked out by the

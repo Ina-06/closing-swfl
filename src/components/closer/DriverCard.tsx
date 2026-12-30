@@ -1,5 +1,6 @@
 "use client";
 
+import { DvicMissed } from "@/components/closer/DvicStrip";
 import { FLAGS, FlagTag } from "@/components/ui/FlagToggle";
 import { WaveBubble } from "@/components/ui/WaveBubble";
 import { stationTimeLabel } from "@/lib/constants";
@@ -334,11 +335,14 @@ export function DoneCard({
   entry,
   wave = null,
   timeEdit,
+  dvicMissed = null,
   onOpen,
 }: {
   entry: Entry;
   wave?: string | null;
   timeEdit: string;
+  /** When his Post DVIC was last found not done, or null. */
+  dvicMissed?: number | null;
   onOpen: () => void;
 }) {
   // Stamped when the closer clocked him out, or relayed to the dispatcher over the
@@ -411,6 +415,11 @@ export function DoneCard({
           come out: it needs its own scale of five colours to mean anything, and
           this row has room for a signal, not a legend. */}
       <Signals entry={entry} wave={wave} className="mt-1.5 pl-[76px]" />
+      {dvicMissed !== null ? (
+        <span className="mt-1.5 flex pl-[76px]">
+          <DvicMissed at={dvicMissed} />
+        </span>
+      ) : null}
 
       {/* Deliberately still here after he has gone home. A time edit is a
           record rather than a reminder, and this list is what the closer reads back

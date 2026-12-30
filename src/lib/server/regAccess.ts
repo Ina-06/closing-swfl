@@ -193,6 +193,23 @@ export async function noteWrongPin(ip: string) {
   ]);
 }
 
+/** Whether pairing a DVIC laptop is shut for this address, or for everybody. */
+export async function pairingLocked(ip: string): Promise<boolean> {
+  const [mine, all] = await Promise.all([
+    atLimit(`dvic-pair-${ipKey(ip)}`, PIN_PER_IP, PIN_WINDOW),
+    atLimit("dvic-pair-all", PIN_STATION, PIN_WINDOW),
+  ]);
+  return mine || all;
+}
+
+/** One wrong pairing code, counted against the address and the station. */
+export async function notePairing(ip: string) {
+  await Promise.all([
+    bump(`dvic-pair-${ipKey(ip)}`, PIN_PER_IP, PIN_WINDOW),
+    bump("dvic-pair-all", PIN_STATION, PIN_WINDOW),
+  ]);
+}
+
 /** What every reg response carries: never cached, never indexed. */
 export const REG_HEADERS = {
   "Cache-Control": "private, no-store",

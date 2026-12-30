@@ -1,4 +1,5 @@
 import { CloserKeys } from "@/components/dispatch/CloserKeys";
+import { DvicLaptops } from "@/components/dispatch/DvicLaptops";
 
 export const metadata = { title: "Codes — Closing SWFL" };
 
@@ -15,6 +16,10 @@ export default function KeysPage() {
       </header>
 
       <CloserKeys />
+
+      <div className="border-t border-line pt-6">
+        <DvicLaptops />
+      </div>
     </div>
   );
 }
