@@ -179,7 +179,7 @@ export function snapshot(root: Document, path: string, loadedAt: number): Snapsh
   return { loadedAt, kind: "other" };
 }
 
-/* ---- The only three things it ever does to a page. None change anything. */
+/* ---- The only four things it ever does to a page. None change anything. */
 
 /** Type in the fleet list's own search box. */
 export function searchFor(root: Document, text: string) {
@@ -192,6 +192,14 @@ export function searchFor(root: Document, text: string) {
 /** Turn to another page of the fleet list. */
 export function turnTo(root: Document, page: number) {
   pageButtons(root).find((one) => one.page === page && !one.current)?.button.click();
+}
+
+/** Turn to a van's Inspections, on its own page. */
+export function showInspections(root: Document) {
+  [...root.querySelectorAll<HTMLElement>("button, a, div, span, p")]
+    .filter((element) => clean(element.textContent) === "Inspections")
+    .at(-1)
+    ?.click();
 }
 
 /** Open a van from the list, by its name in the first column. */

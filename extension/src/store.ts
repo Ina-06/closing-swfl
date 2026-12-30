@@ -20,6 +20,8 @@ export type Status = {
   open: boolean;
   stillOut: number;
   contactAt: number;
+  /** The last ask we know of, by the server's clock. */
+  asked: number;
   nextAt: number;
   problem: Problem;
   tabId: number;
@@ -27,7 +29,7 @@ export type Status = {
 
 const START: Status = {
   cortex: "ok", cortexOkAt: 0, outSince: 0, tryAgain: false, triedAt: 0,
-  enabled: true, open: false, stillOut: 0, contactAt: 0, nextAt: 0, problem: "", tabId: 0,
+  enabled: true, open: false, stillOut: 0, contactAt: 0, asked: 0, nextAt: 0, problem: "", tabId: 0,
 };
 
 export type Link = { token: string; label: string };

@@ -22,6 +22,7 @@ import { sendEmail } from "@/lib/server/email";
  *
  *   dvicNights/{night}/vans/{vanId}   what is known about a van tonight
  *   dvicMeta/connector                whether a laptop is working for us
+ *   dvicMeta/asked                    when a closer last asked for any van
  *   dvicWants/{night}_{vanId}         the queue, closed to clients
  *   dvicConnections/{id}              connected laptops, closed to clients
  *   dvicPairing/{hash}                pairing codes waiting, closed to clients
@@ -44,6 +45,8 @@ export const newSecret = () => randomBytes(32).toString("base64url");
 export const connections = () => getAdminDb().collection("dvicConnections");
 export const pairings = () => getAdminDb().collection("dvicPairing");
 const connectorRef = () => getAdminDb().doc("dvicMeta/connector");
+/** When a van was last asked for. One small document, so it is cheap to watch. */
+const askedRef = () => getAdminDb().doc("dvicMeta/asked");
 export const wantRef = (night: string, vanId: string) =>
   getAdminDb().doc(`dvicWants/${night}_${vanId}`);
 export const vanNightRef = (night: string, vanId: string) =>
@@ -328,6 +331,11 @@ export async function saveReport(
   });
 }
 
+/** The last time any van was asked for, or 0. */
+export async function lastAsked(): Promise<number> {
+  return ms((await askedRef().get()).get("at"));
+}
+
 /** Put a van at the front. False when it was asked for a moment ago already. */
 export async function askFor(
   { night, vanId, entryId, again }: { night: string; vanId: string; entryId: string; again: boolean },
@@ -360,6 +368,7 @@ export async function askFor(
       },
       { merge: true },
     );
+    transaction.set(askedRef(), { at });
     return true;
   });
 }

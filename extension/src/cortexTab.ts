@@ -17,7 +17,7 @@ export class ReadFailed extends Error {
   }
 }
 
-const LOOK_EVERY_MS = 500;
+const LOOK_EVERY_MS = 250;
 /** Sign-in can pass through another address and come straight back. */
 const AWAY_MS = 6_000;
 /** Between two pages. Cortex is somebody else's site. */
@@ -109,7 +109,7 @@ async function waitFor<T extends Snapshot>(
     const page = await look(tabId);
     if (!page) {
       // Chrome's own "no internet" page cannot be read.
-      if (tab.status === "complete" && ++unreadable > 6) throw new ReadFailed("network");
+      if (tab.status === "complete" && ++unreadable > 12) throw new ReadFailed("network");
       continue;
     }
     unreadable = 0;
@@ -150,6 +150,9 @@ async function openList(tabId: number, until: number) {
   );
 }
 
+/** A list this fresh is still a list of our vans. It is not read for anything else. */
+const LIST_GOOD_MS = 10 * 60_000;
+
 /** Whether Cortex lets us in, before a closer is waiting on it. */
 export async function checkCortex() {
   await openList(await ourTab(), Date.now() + 30_000);
@@ -167,7 +170,8 @@ export async function freeToTry(): Promise<boolean> {
   return page !== null && (page.kind === "list" || page.kind === "van" || page.kind === "other");
 }
 
-async function search(tabId: number, text: string, until: number): Promise<ListRow[]> {
+/** Every row that matches, and whether they are all on the screen at once. */
+async function search(tabId: number, text: string, until: number) {
   const wanted = text.toUpperCase();
   await chrome.scripting.executeScript({
     target: { tabId },
@@ -181,7 +185,7 @@ async function search(tabId: number, text: string, until: number): Promise<ListR
         page.rows.length > 0 &&
         page.rows.every((row) => row.text.toUpperCase().includes(wanted))));
   const first = await waitFor(tabId, showing(1), until);
-  const rows = first.empty ? [] : [...first.rows];
+  const rows: ListRow[] = first.empty ? [] : [...first.rows];
   for (let number = 2; number <= Math.min(first.pages, 6) && !first.empty; number++) {
     await chrome.scripting.executeScript({
       target: { tabId },
@@ -190,19 +194,20 @@ async function search(tabId: number, text: string, until: number): Promise<ListR
     });
     rows.push(...(await waitFor(tabId, showing(number), until)).rows);
   }
-  return rows;
+  return { rows, together: first.pages === 1 };
 }
 
 /** Go through the fleet list for a van seen for the first time. */
-async function findVan(tabId: number, job: Job, until: number): Promise<string> {
-  await openList(tabId, until);
+async function findVan(tabId: number, job: Job, until: number): Promise<VanPage | string> {
+  const now = onCortex(await chrome.tabs.get(tabId)) ? await look(tabId) : null;
+  if (now?.kind !== "list" || Date.now() - now.loadedAt > LIST_GOOD_MS) await openList(tabId, until);
   for (const text of [searchText(job.van), job.vin.trim()]) {
     if (!text) continue;
-    const rows = await search(tabId, text, until);
+    const { rows, together } = await search(tabId, text, until);
     const row = pickVan(job, rows);
     if (!row) continue;
     // Back to the page it is on: the VIN is on one row only.
-    if (row.vin) await search(tabId, row.vin, until);
+    if (row.vin && !together) await search(tabId, row.vin, until);
     await chrome.scripting.executeScript({
       target: { tabId },
       func: (name: string, vin: string) => (globalThis as InPage).swflReader?.open(name, vin),
@@ -213,7 +218,21 @@ async function findVan(tabId: number, job: Job, until: number): Promise<string> 
       (one): one is VanPage => one.kind === "van" && one.name === row.name,
       until,
     );
-    return page.cortexId;
+    // Its inspections are a tab on the same page, so there is no need to load
+    // another. Should that not work, the caller opens them by address.
+    await chrome.scripting.executeScript({
+      target: { tabId },
+      func: () => (globalThis as InPage).swflReader?.inspections(),
+    });
+    return waitFor(
+      tabId,
+      (one): one is VanPage =>
+        one.kind === "van" && one.cortexId === page.cortexId && one.inspections !== null,
+      Math.min(until, Date.now() + 8_000),
+    ).catch((error) => {
+      if (error instanceof ReadFailed && error.trouble !== "pageChanged") throw error;
+      return page.cortexId;
+    });
   }
   throw new ReadFailed("vanNotFound");
 }
@@ -254,9 +273,10 @@ export async function readVan(job: Job): Promise<{ cortexId: string; inspections
     if (page && ours(page)) return answer(page);
     await sleep(BETWEEN_PAGES_MS);
   }
-  const cortexId = await findVan(tabId, job, until);
+  const found = await findVan(tabId, job, until);
+  if (typeof found !== "string") return answer(found);
   await sleep(BETWEEN_PAGES_MS);
-  const page = await openVan(tabId, cortexId, until);
+  const page = await openVan(tabId, found, until);
   if (!ours(page)) throw new ReadFailed("vanNotFound");
   return answer(page);
 }

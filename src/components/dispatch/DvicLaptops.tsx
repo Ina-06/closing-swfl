@@ -24,6 +24,7 @@ export function DvicLaptops() {
   const [busy, setBusy] = useState<string | null>(null);
   const [asking, setAsking] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
 
   const load = useCallback(async () => {
     const response = await requestAuthed(PATH, { method: "GET" });
@@ -69,9 +70,20 @@ export function DvicLaptops() {
         const made: Pairing = await response.json();
         setPairing({ ...made, known: list?.laptops.map((laptop) => laptop.id) ?? [] });
         setLabel("");
+        setCopied(false);
       },
       "Could not make a code.",
     );
+
+  async function copy(code: string) {
+    setError(null);
+    try {
+      await navigator.clipboard.writeText(code);
+      setCopied(true);
+    } catch {
+      setError("Could not copy. Type it in from the screen instead.");
+    }
+  }
 
   const disconnect = (id: string) =>
     run(
@@ -106,7 +118,7 @@ export function DvicLaptops() {
           ) : (
             <>
               <p className="text-[12px] font-semibold uppercase tracking-[0.1em] text-brand">
-                Type this into the extension
+                Put this into the extension
               </p>
               <p className="tnum mt-2 font-mono text-[34px] font-bold leading-none tracking-[0.1em] text-ink">
                 {pairing.code.slice(0, 4)} {pairing.code.slice(4)}
@@ -116,9 +128,16 @@ export function DvicLaptops() {
               </p>
             </>
           )}
-          <Button size="lg" className="mt-4" onClick={() => setPairing(null)}>
-            Done
-          </Button>
+          <div className="mt-4 flex justify-center gap-2">
+            {joined ? null : (
+              <Button variant="primary" size="lg" onClick={() => void copy(pairing.code)}>
+                {copied ? "Copied" : "Copy the code"}
+              </Button>
+            )}
+            <Button size="lg" onClick={() => setPairing(null)}>
+              Done
+            </Button>
+          </div>
         </div>
       ) : (
         <form

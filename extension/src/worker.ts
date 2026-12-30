@@ -5,6 +5,8 @@ import { readLink, readStatus, saveLink, saveStatus, type CortexState } from "./
 
 /**
  * Every half minute: say we are here, ask which van to read, read it, report.
+ * In between, with a night open, look every few seconds whether a closer has
+ * just saved a van, so he is not kept waiting for the half minute.
  *
  * Chrome may stop this at any moment. Whatever was half done is simply handed
  * out again by the server a minute later.
@@ -19,9 +21,45 @@ const CHECK_AGAIN_MS = 5 * 60_000;
 const GIVE_UP_MS = 30 * 60_000;
 const TRY_AGAIN_MS = 60_000;
 const MOST_IN_A_ROW = 15;
+const PEEK_EVERY_S = 4;
+/** Until the next alarm takes over. */
+const WATCH_MS = 28_000;
 
 let running: Promise<void> | null = null;
-const run = () => (running ??= round().catch(console.error).finally(() => (running = null)));
+let again = false;
+let watchUntil = 0;
+
+/** Go now. If it is already going, once more straight after. */
+function run() {
+  watchUntil = Date.now() + WATCH_MS;
+  again = true;
+  running ??= keepGoing().catch(console.error).finally(() => (running = null));
+}
+
+async function keepGoing() {
+  do {
+    if (again) {
+      again = false;
+      await round();
+    }
+  } while (again || (await asked()));
+}
+
+/** Wait a few seconds, then see. False once there is nothing to watch for. */
+async function asked(): Promise<boolean> {
+  for (let second = 0; second < PEEK_EVERY_S && !again; second++) await sleep(1_000);
+  if (again) return true;
+  const [link, status] = await Promise.all([readLink(), readStatus()]);
+  const watching = link && status.enabled && status.open && status.cortex === "ok" && !status.problem;
+  if (!watching || Date.now() > watchUntil) return false;
+  // No answer is for the next round to deal with.
+  const said = await call<{ asked: number }>("work", { peek: true }, link.token).catch(() => null);
+  if (said && said.asked !== status.asked) {
+    await saveStatus({ asked: said.asked });
+    again = true;
+  }
+  return true;
+}
 
 function keepAwake(yes: boolean) {
   if (yes) chrome.power.requestKeepAwake("system");

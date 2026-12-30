@@ -4,6 +4,7 @@ import { getAdminDb } from "@/lib/firebase/admin";
 import {
   alertOutage,
   dvicEnabled,
+  lastAsked,
   leaseJob,
   noteLaptop,
   refuse,
@@ -17,6 +18,9 @@ import {
  *
  * { state, version } → { enabled, open, stillOut, job }. One van at a time;
  * the laptop asks again once it has reported.
+ *
+ * { peek: true } → { asked }. Only whether a closer has asked for anything
+ * since, for every few seconds in between.
  */
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -24,7 +28,8 @@ export const dynamic = "force-dynamic";
 export async function POST(request: Request) {
   const laptop = await requireLaptop(request);
   if (!laptop) return refuse("This laptop is not connected any more.", 401);
-  const body: { state?: unknown; version?: unknown } = await request.json().catch(() => ({}));
+  const body: { state?: unknown; version?: unknown; peek?: unknown } = await request.json().catch(() => ({}));
+  if (body?.peek === true) return reply({ asked: await lastAsked() });
   if (!CONNECTOR_STATES.includes(body?.state as ConnectorState)) return refuse("Malformed request.", 400);
   const own = body.state as ConnectorState;
   const version = typeof body.version === "string" ? body.version.slice(0, 20) : "";
