@@ -31,7 +31,8 @@ import { findVan, vanNumber } from "@/lib/vans";
 
 const PROVIDERS: Record<DvicModel["provider"], AiProvider> = { gemini };
 
-const TRIES = 3;
+/** Once, and once more if that failed for any reason. Nothing else asks again: it costs money. */
+const TRIES = 2;
 /** Longer than a model is given to answer. */
 const LEASE_MS = 200_000;
 const AGAIN_MS = 20_000;
@@ -201,7 +202,7 @@ export async function checkPhotos(night: string, vanId: string): Promise<void> {
     const was = stored.get("ai")?.[post.id];
     if (was?.leaseId !== leaseId) return;
 
-    const more = !result && error!.again && tries < TRIES;
+    const more = !result && tries < TRIES;
     const nextAt = Timestamp.fromMillis(now.toMillis() + AGAIN_MS * tries);
     const common = {
       at: now,

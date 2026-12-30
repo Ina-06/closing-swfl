@@ -38,8 +38,4 @@ export class AiError extends Error {
   ) {
     super(message);
   }
-  /** Whether asking again could go any better. */
-  get again() {
-    return this.code === "busy" || this.code === "badAnswer" || this.code === "photos";
-  }
 }
