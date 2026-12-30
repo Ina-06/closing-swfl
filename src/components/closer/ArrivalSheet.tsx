@@ -1293,6 +1293,8 @@ function VanPanel({
           <DvicStrip
             key={entry.van}
             view={dvic}
+            nightKey={postDvic.nightKey}
+            van={entry.van}
             firstName={entry.fullName.trim().split(/\s+/)[0]}
             onAsk={askDvic}
           />

@@ -1,6 +1,16 @@
 import { CORTEX } from "./cortexPage";
-import { BETWEEN_PAGES_MS, ReadFailed, checkCortex, closeTab, freeToTry, readVan, sleep } from "./cortexTab";
-import { Refused, call, type Job, type Work } from "./site";
+import {
+  BETWEEN_PAGES_MS,
+  ReadFailed,
+  checkCortex,
+  closeTab,
+  copyPhoto,
+  freeToTry,
+  listPhotos,
+  readVan,
+  sleep,
+} from "./cortexTab";
+import { Refused, call, type Job, type PhotosFor, type Work } from "./site";
 import { readLink, readStatus, saveLink, saveStatus, type CortexState } from "./store";
 
 /**
@@ -52,13 +62,19 @@ async function asked(): Promise<boolean> {
   const [link, status] = await Promise.all([readLink(), readStatus()]);
   const watching = link && status.enabled && status.open && status.cortex === "ok" && !status.problem;
   if (!watching || Date.now() > watchUntil) return false;
+  await peek(link.token);
+  return true;
+}
+
+/** Whether a closer has saved a van since we last knew. */
+async function peek(token: string): Promise<boolean> {
   // No answer is for the next round to deal with.
-  const said = await call<{ asked: number }>("work", { peek: true }, link.token).catch(() => null);
-  if (said && said.asked !== status.asked) {
+  const said = await call<{ asked: number }>("work", { peek: true }, token).catch(() => null);
+  if (said && said.asked !== (await readStatus()).asked) {
     await saveStatus({ asked: said.asked });
     again = true;
   }
-  return true;
+  return again;
 }
 
 function keepAwake(yes: boolean) {
@@ -114,11 +130,48 @@ async function backIn() {
 async function report(job: Job, token: string) {
   const { night, vanId, leaseId } = job;
   const read = await inCortex(() => readVan(job));
-  await call(
+  const failed = read instanceof ReadFailed;
+  const { photos } = await call<{ photos?: PhotosFor[] }>(
     "report",
-    { night, vanId, leaseId, ...(read instanceof ReadFailed ? { error: read.trouble } : read) },
+    { night, vanId, leaseId, ...(failed ? { error: read.trouble } : read) },
     token,
   );
+  // Done or not done is with the closer by now. The photos come after, and
+  // give way to the next van he saves: the server asks for the rest again.
+  if (failed || !photos?.length) return;
+  try {
+    for (const wanted of photos) {
+      if (!(await sendPhotos(job, read.cortexId, wanted, token))) return;
+    }
+  } catch (error) {
+    if (error instanceof Refused && error.status === 401) throw error;
+    console.warn("Photos left for later:", error);
+  }
+}
+
+const AT_ONCE = 3;
+
+/** Copy one inspection's photos across. False when called away half way. */
+async function sendPhotos(job: Job, cortexId: string, wanted: PhotosFor, token: string): Promise<boolean> {
+  const { id: inspectionId, ...which } = wanted;
+  const { night, vanId } = job;
+  const views = (await listPhotos(cortexId, which)) ?? [];
+  for (let from = 0; from < views.length; from += AT_ONCE) {
+    if (await peek(token)) return false;
+    await Promise.all(
+      views.slice(from, from + AT_ONCE).map(async (view) => {
+        const copy = await copyPhoto(which, view);
+        if (!copy) return;
+        const form = new FormData();
+        const fields = { night, vanId, inspectionId, view, width: `${copy.width}`, height: `${copy.height}` };
+        for (const [name, value] of Object.entries(fields)) form.set(name, value);
+        form.set("photo", copy.photo, `${view}.jpg`);
+        await call("photo", form, token);
+      }),
+    );
+  }
+  await call("photo", { night, vanId, inspectionId, count: views.length }, token);
+  return true;
 }
 
 async function round() {

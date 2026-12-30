@@ -17,16 +17,20 @@ export class Refused extends Error {
   }
 }
 
+export type PhotosFor = { id: string; phase: "pre" | "post"; at: string; driverName: string };
+
+/** `body` as JSON, or a form for a photo. */
 export async function call<T>(route: string, body: unknown, token = ""): Promise<T> {
+  const form = body instanceof FormData;
   let response: Response;
   try {
     response = await fetch(`${__SITE__}/api/dvic/${route}`, {
       method: "POST",
       headers: {
-        "Content-Type": "application/json",
+        ...(form ? {} : { "Content-Type": "application/json" }),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
-      body: JSON.stringify(body),
+      body: form ? body : JSON.stringify(body),
       credentials: "omit",
       redirect: "error",
       signal: AbortSignal.timeout(20_000),

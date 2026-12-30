@@ -23,6 +23,14 @@ export const CHECK_AGAIN_MS = 15_000;
 
 export type DvicPhase = "pre" | "post";
 
+/** The six photos of an inspection, in the order Cortex has them. */
+export const PHOTO_VIEWS = ["front", "driver", "back", "passenger", "cab", "cargo"] as const;
+export type DvicPhotoView = (typeof PHOTO_VIEWS)[number];
+export type DvicPhoto = { path: string; width: number; height: number };
+export type DvicPhotos = Partial<Record<DvicPhotoView, DvicPhoto>>;
+/** How often an inspection's photos are gone back for before leaving it. */
+export const PHOTO_TRIES = 3;
+
 export type DvicInspection = {
   id: string;
   phase: DvicPhase;
@@ -30,8 +38,11 @@ export type DvicInspection = {
   driverName: string;
   /** As Cortex writes it: "Passed". */
   result: string;
-  /** Null when nobody looked. 0 is an inspection with no photos on it. */
+  /** How many Cortex has. Null until known, 0 for an inspection with none. */
   photoCount: number | null;
+  /** The ones we have a copy of. */
+  photos: DvicPhotos;
+  photoTries: number;
 };
 
 export const READ_ERRORS = [
@@ -71,6 +82,17 @@ const millis = (value: unknown): number | null =>
     : null;
 const text = (value: unknown) => (typeof value === "string" ? value : "");
 
+function readPhotos(value: unknown): DvicPhotos {
+  const photos: DvicPhotos = {};
+  for (const view of PHOTO_VIEWS) {
+    const one = (value as DvicPhotos | undefined)?.[view];
+    if (typeof one?.path === "string") {
+      photos[view] = { path: one.path, width: Number(one.width) || 0, height: Number(one.height) || 0 };
+    }
+  }
+  return photos;
+}
+
 /** The stored inspections, oldest first, keeping only entries that are whole. */
 export function readInspections(value: unknown): DvicInspection[] {
   if (!Array.isArray(value)) return [];
@@ -87,6 +109,8 @@ export function readInspections(value: unknown): DvicInspection[] {
           driverName: text(item.driverName),
           result: text(item.result),
           photoCount: typeof item.photoCount === "number" ? item.photoCount : null,
+          photos: readPhotos(item.photos),
+          photoTries: typeof item.photoTries === "number" ? item.photoTries : 0,
         },
       ];
     })
@@ -144,7 +168,7 @@ export type DvicReason =
   | "";
 
 export type DvicView =
-  | { state: "done"; post: DvicInspection }
+  | { state: "done"; vanId: string; post: DvicInspection; pre: DvicInspection | null }
   | { state: "checking" }
   | { state: "notDone"; readAt: number }
   | {
@@ -169,6 +193,31 @@ export function inspectionsFor(
   if (clockOut === null) return sorted;
   const next = sorted.findIndex((one) => one.phase === "pre" && one.at > clockOut);
   return next === -1 ? sorted : sorted.slice(0, next);
+}
+
+/** The pre-trip a post-trip answers: the closest one before it. */
+export function preOf(
+  inspections: readonly DvicInspection[],
+  post: DvicInspection,
+): DvicInspection | null {
+  const sorted = [...inspections].sort(byTime);
+  const before = sorted.slice(0, sorted.findIndex((one) => one.id === post.id));
+  const pre = before.filter((one) => one.phase === "pre").at(-1);
+  // One already answered by an earlier post-trip belongs to that trip.
+  return pre && !before.some((one) => one.phase === "post" && byTime(one, pre) > 0) ? pre : null;
+}
+
+/** The inspections of the van's last trip whose photos are still to be copied. */
+export function photosWanted(inspections: readonly DvicInspection[]): DvicInspection[] {
+  const last = [...inspections].sort(byTime).at(-1);
+  if (!last) return [];
+  const trip = last.phase === "pre" ? [last] : [last, preOf(inspections, last)];
+  return trip.filter(
+    (one): one is DvicInspection =>
+      one !== null &&
+      one.photoTries < PHOTO_TRIES &&
+      (one.photoCount === null || Object.keys(one.photos).length < one.photoCount),
+  );
 }
 
 /**
@@ -207,9 +256,12 @@ export function dvicView({
   // A read from before he saved the van may be about the driver before him.
   const read =
     van && wanted !== null && van.readAt !== null && van.readAt >= wanted ? van.readAt : null;
-  const last = van ? inspectionsFor(van.inspections, clockOut).at(-1) : undefined;
+  const his = van ? inspectionsFor(van.inspections, clockOut) : [];
+  const last = his.at(-1);
 
-  if (read !== null && last?.phase === "post") return { state: "done", post: last };
+  if (van && read !== null && last?.phase === "post") {
+    return { state: "done", vanId: van.vanId, post: last, pre: preOf(his, last) };
+  }
 
   const alive =
     connector !== null &&

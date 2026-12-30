@@ -179,7 +179,94 @@ export function snapshot(root: Document, path: string, loadedAt: number): Snapsh
   return { loadedAt, kind: "other" };
 }
 
-/* ---- The only four things it ever does to a page. None change anything. */
+/* ---------------------------------------------------------------- photos */
+
+const VIEW_NAMES: Record<string, PhotoView> = {
+  "Front Side": "front",
+  "Driver Side": "driver",
+  "Back Side": "back",
+  "Passenger Side": "passenger",
+  "In Cab": "cab",
+  "Cargo Area": "cargo",
+};
+export type PhotoView = "front" | "driver" | "back" | "passenger" | "cab" | "cargo";
+export type WantedPhotos = { phase: "pre" | "post"; at: string; driverName: string };
+
+const PHOTO_TOGGLE = "[aria-expanded]";
+const isToggle = (element: Element) => /^(Show|Hide) Photos$/i.test(clean(element.textContent));
+
+/** The Show Photos line under one inspection, or null when it has none. */
+function photoToggle(root: ParentNode, wanted: WantedPhotos): HTMLElement | null {
+  const label = wanted.phase === "post" ? /^DVIC: ?Post-trip$/i : /^DVIC: ?Pre-trip$/i;
+  const row = [...root.querySelectorAll('[role="button"]')].find((one) => {
+    const cells = [...one.querySelectorAll("p")].map((cell) => clean(cell.textContent));
+    return (
+      cells.length >= 5 &&
+      label.test(cells[2]) &&
+      cells[3] === wanted.driverName &&
+      readStamp(cells[0], cells[1])?.toISOString() === wanted.at
+    );
+  });
+  // Up to whatever holds both the row and its photos, and never the next row's.
+  for (let box = row?.parentElement; box; box = box.parentElement) {
+    const toggles = [...box.querySelectorAll<HTMLElement>(PHOTO_TOGGLE)].filter(isToggle);
+    if (toggles.length > 0) return toggles.length === 1 ? toggles[0] : null;
+  }
+  return null;
+}
+
+/** Open an inspection's photos, and which of them are on the page so far. */
+export function photosOf(root: Document, wanted: WantedPhotos): PhotoView[] | null {
+  const toggle = photoToggle(root, wanted);
+  if (!toggle) return null;
+  if (toggle.getAttribute("aria-expanded") !== "true") {
+    toggle.click();
+    return [];
+  }
+  return Object.keys(photoImages(root, toggle)) as PhotoView[];
+}
+
+function photoImages(root: Document, toggle: HTMLElement) {
+  const box = root.getElementById(toggle.getAttribute("aria-controls") ?? "");
+  const found: Partial<Record<PhotoView, string>> = {};
+  for (const image of box?.querySelectorAll("img") ?? []) {
+    const view = VIEW_NAMES[clean(image.alt)];
+    if (view && image.src) found[view] ??= image.src;
+  }
+  return found;
+}
+
+const MAX_SIDE = 2048;
+
+/**
+ * One photo from the page, as a plain JPEG. Drawn afresh, so nothing hidden in
+ * the file, like where it was taken, comes along.
+ */
+export async function photoData(root: Document, wanted: WantedPhotos, view: PhotoView) {
+  const toggle = photoToggle(root, wanted);
+  const source = toggle && photoImages(root, toggle)[view];
+  if (!source) return null;
+  const response = await fetch(source, { credentials: "omit" });
+  if (!response.ok) return null;
+  const image = await createImageBitmap(await response.blob());
+  const scale = Math.min(1, MAX_SIDE / Math.max(image.width, image.height));
+  const width = Math.round(image.width * scale);
+  const height = Math.round(image.height * scale);
+  const canvas = new OffscreenCanvas(width, height);
+  canvas.getContext("2d")!.drawImage(image, 0, 0, width, height);
+  image.close();
+  const bytes = new Uint8Array(
+    await (await canvas.convertToBlob({ type: "image/jpeg", quality: 0.88 })).arrayBuffer(),
+  );
+  // Only text gets from the page to the worker.
+  let data = "";
+  for (let from = 0; from < bytes.length; from += 32_768) {
+    data += String.fromCharCode(...bytes.subarray(from, from + 32_768));
+  }
+  return { data: btoa(data), width, height };
+}
+
+/* ---- The only things it ever does to a page. None change anything. */
 
 /** Type in the fleet list's own search box. */
 export function searchFor(root: Document, text: string) {

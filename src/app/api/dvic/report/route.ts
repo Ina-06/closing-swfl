@@ -17,6 +17,8 @@ import {
  * { night, vanId, leaseId, cortexId?, inspections } or { …, error }. Nothing
  * in it is trusted: one bad inspection refuses the whole report, because half
  * a page read as a whole one is how "not done" gets said by mistake.
+ *
+ * The answer lists the inspections whose photos are wanted next.
  */
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -60,7 +62,7 @@ export async function POST(request: Request) {
   if (body.night !== night) return refuse("That night is over.", 409);
   const lease = { night, vanId: body.vanId, leaseId: body.leaseId };
 
-  let saved: boolean;
+  let saved: Awaited<ReturnType<typeof saveReport>>;
   if (body.error !== undefined) {
     if (!READ_ERRORS.includes(body.error as DvicReadError)) return refuse("Malformed request.", 400);
     saved = await saveReport(lease, { error: body.error as DvicReadError });
@@ -77,5 +79,14 @@ export async function POST(request: Request) {
       }
     }
   }
-  return saved ? reply({ ok: true }) : refuse("Nobody asked for that van.", 404);
+  if (!saved) return refuse("Nobody asked for that van.", 404);
+  return reply({
+    ok: true,
+    photos: saved.map(({ id, phase, at, driverName }) => ({
+      id,
+      phase,
+      at: new Date(at).toISOString(),
+      driverName,
+    })),
+  });
 }

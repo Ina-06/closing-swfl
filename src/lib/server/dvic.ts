@@ -5,6 +5,8 @@ import {
   CONNECTOR_ALIVE_MS,
   CONNECTOR_DEAD_MS,
   byTime,
+  PHOTO_TRIES,
+  photosWanted,
   onNight,
   onShift,
   readAlertPeople,
@@ -12,6 +14,8 @@ import {
   readInspections,
   type ConnectorState,
   type DvicInspection,
+  type DvicPhoto,
+  type DvicPhotoView,
 } from "@/lib/dvic";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { sendEmail } from "@/lib/server/email";
@@ -262,7 +266,11 @@ export async function leaseJob(night: string, laptopId: string): Promise<DvicJob
 /** Most inspections one van can have in a night. Far more than it ever will. */
 const MAX_INSPECTIONS = 40;
 
-export type ReportedInspection = Omit<DvicInspection, "id">;
+export type ReportedInspection = Omit<DvicInspection, "id" | "photos" | "photoTries">;
+
+/** The other way round from `readInspections`. */
+const toStore = (all: DvicInspection[]) =>
+  all.map((one) => ({ ...one, at: Timestamp.fromMillis(one.at) }));
 
 /**
  * What one laptop found. Safe to repeat, and safe out of order.
@@ -270,22 +278,26 @@ export type ReportedInspection = Omit<DvicInspection, "id">;
  * Inspections are only ever added. Only the laptop still holding the van's
  * lease can say how fresh the answer is, so a report that turns up late adds
  * what it saw and changes nothing else.
+ *
+ * Gives back the inspections whose photos are still wanted, or null when
+ * nobody asked for the van.
  */
 export async function saveReport(
   { night, vanId, leaseId }: { night: string; vanId: string; leaseId: string },
   result: { error: string } | { inspections: ReportedInspection[] },
-): Promise<boolean> {
+): Promise<DvicInspection[] | null> {
   return getAdminDb().runTransaction(async (transaction) => {
     const [want, stored] = await Promise.all([
       transaction.get(wantRef(night, vanId)),
       transaction.get(vanNightRef(night, vanId)),
     ]);
     const queue = want.data();
-    if (!queue) return false;
+    if (!queue) return null;
     const holds = queue.leaseId === leaseId;
     const now = Date.now();
     const patch: Record<string, unknown> = {};
     let done = false;
+    let photos: DvicInspection[] = [];
 
     if ("inspections" in result) {
       const known = new Map(
@@ -295,11 +307,19 @@ export async function saveReport(
         if (!onNight(one.at, night)) continue;
         const id = sha256(`${vanId}|${one.phase}|${one.at}|${one.driverName}`).slice(0, 24);
         const was = known.get(id);
-        known.set(id, { ...one, id, photoCount: one.photoCount ?? was?.photoCount ?? null });
+        known.set(id, {
+          ...one,
+          id,
+          photoCount: one.photoCount ?? was?.photoCount ?? null,
+          photos: was?.photos ?? {},
+          photoTries: was?.photoTries ?? 0,
+        });
       }
       const all = [...known.values()].sort(byTime).slice(-MAX_INSPECTIONS);
-      patch.inspections = all.map((one) => ({ ...one, at: Timestamp.fromMillis(one.at) }));
-      done = all.at(-1)?.phase === "post";
+      patch.inspections = toStore(all);
+      photos = photosWanted(all);
+      // Kept in the queue until its photos are in, in case the laptop is called away.
+      done = all.at(-1)?.phase === "post" && photos.length === 0;
       if (holds) {
         patch.readAt = queue.leaseAt;
         patch.readError = "";
@@ -327,9 +347,54 @@ export async function saveReport(
       });
     }
     if (Object.keys(patch).length > 0) transaction.set(stored.ref, patch, { merge: true });
+    return photos;
+  });
+}
+
+/** Change one stored inspection. False when it is not there. */
+async function changeInspection(
+  { night, vanId, inspectionId }: { night: string; vanId: string; inspectionId: string },
+  change: (one: DvicInspection) => DvicInspection,
+): Promise<boolean> {
+  return getAdminDb().runTransaction(async (transaction) => {
+    const [want, stored] = await Promise.all([
+      transaction.get(wantRef(night, vanId)),
+      transaction.get(vanNightRef(night, vanId)),
+    ]);
+    const all = readInspections(stored.get("inspections"));
+    const index = all.findIndex((one) => one.id === inspectionId);
+    if (index === -1) return false;
+    all[index] = change(all[index]);
+    transaction.update(stored.ref, { inspections: toStore(all) });
+    const askedSince = ms(want.get("wantedAt")) > ms(want.get("triedAt"));
+    if (want.exists && !askedSince && all.at(-1)?.phase === "post" && photosWanted(all).length === 0) {
+      transaction.update(want.ref, { pendingNight: "" });
+    }
     return true;
   });
 }
+
+type WhichInspection = { night: string; vanId: string; inspectionId: string };
+
+export async function hasInspection({ night, vanId, inspectionId }: WhichInspection) {
+  const stored = await vanNightRef(night, vanId).get();
+  return readInspections(stored.get("inspections")).some((one) => one.id === inspectionId);
+}
+
+/** A photo is in Storage: note it on its inspection. */
+export const addPhoto = (which: WhichInspection, view: DvicPhotoView, photo: DvicPhoto) =>
+  changeInspection(which, (one) => ({ ...one, photos: { ...one.photos, [view]: photo } }));
+
+/**
+ * The laptop has been through an inspection's photos and Cortex had this many.
+ * None at all is only believed after a few tries: they can arrive after it.
+ */
+export const photosSeen = (which: WhichInspection, count: number) =>
+  changeInspection(which, (one) => {
+    const photoTries = one.photoTries + 1;
+    const known = count > 0 || photoTries >= PHOTO_TRIES;
+    return { ...one, photoTries, photoCount: known ? count : one.photoCount };
+  });
 
 /** The last time any van was asked for, or 0. */
 export async function lastAsked(): Promise<number> {

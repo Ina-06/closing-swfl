@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { DvicPhotos } from "@/components/closer/DvicPhotos";
 import { stationTimeLabel } from "@/lib/constants";
 import { CHECK_AGAIN_MS, type DvicReason, type DvicView } from "@/lib/dvic";
 
@@ -31,15 +32,22 @@ const time = (at: number) => stationTimeLabel(new Date(at));
  */
 export function DvicStrip({
   view,
+  nightKey,
+  van,
   firstName,
   onAsk,
 }: {
   view: DvicView;
+  nightKey: string;
+  /** As written on the form, for the title of the photos. */
+  van: string;
   firstName: string;
   /** Ask for this van. True for the button, false for the first time by itself. */
   onAsk: (again: boolean) => void;
 }) {
   const [cooling, setCooling] = useState(false);
+  const [photosOpen, setPhotosOpen] = useState(false);
+  const closePhotos = useCallback(() => setPhotosOpen(false), []);
 
   // Once the van is his. Asking twice is harmless: it is remembered.
   useEffect(() => {
@@ -55,6 +63,10 @@ export function DvicStrip({
   const canAsk =
     view.state === "notDone" || (view.state === "notChecked" && view.reason !== "noVan");
 
+  const hasPhotos =
+    view.state === "done" &&
+    [view.post, view.pre].some((one) => one && Object.keys(one.photos).length > 0);
+
   return (
     <section
       aria-label="Post DVIC"
@@ -64,7 +76,7 @@ export function DvicStrip({
       <div aria-live="polite" className="flex min-w-0 flex-1 items-center gap-2">
         <div className="min-w-0 flex-1">
           <p className="text-[15px] font-bold leading-tight tracking-tight text-ink">Post DVIC</p>
-          <p className="mt-0.5 text-[13px] leading-tight text-ink-muted">
+          <p className={`mt-0.5 text-[13px] leading-tight text-ink-muted ${hasPhotos ? "truncate" : ""}`}>
             {detailOf(view, firstName)}
           </p>
         </div>
@@ -94,6 +106,39 @@ export function DvicStrip({
             <path d="M20 12a8 8 0 1 1-2.4-5.7M20 3.5v4.2h-4.2" />
           </svg>
         </button>
+      ) : null}
+      {hasPhotos ? (
+        <button
+          type="button"
+          aria-label="See the DVIC photos"
+          onClick={() => setPhotosOpen(true)}
+          className="animate-fade grid size-10 shrink-0 place-items-center rounded-full bg-sunken text-ink transition hover:brightness-95 active:scale-95"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            className="size-[19px]"
+            aria-hidden="true"
+          >
+            <rect x="3.5" y="4.5" width="17" height="15" rx="3.5" />
+            <circle cx="9" cy="9.8" r="1.5" />
+            <path d="M4 16.5l4.4-3.7a1.6 1.6 0 0 1 2.1.1l2 1.9 2.6-2.4a1.6 1.6 0 0 1 2.2 0l3.2 3" />
+          </svg>
+        </button>
+      ) : null}
+      {photosOpen && view.state === "done" ? (
+        <DvicPhotos
+          nightKey={nightKey}
+          vanId={view.vanId}
+          van={van}
+          pre={view.pre}
+          post={view.post}
+          onClose={closePhotos}
+        />
       ) : null}
     </section>
   );

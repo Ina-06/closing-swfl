@@ -2,7 +2,7 @@ rules_version = '2';
 
 // Closing — SWFL, Storage
 //
-// Storage holds three things, all written and read only on the server, with
+// Storage holds four things, all written and read only on the server, with
 // the service account, which these rules do not apply to:
 //
 //   sheets/{night}/      The closing sheet PDF filed for every night when it
@@ -29,6 +29,14 @@ rules_version = '2';
 //                        through /api/reg/doc, which wants the driver PIN
 //                        cookie and a ten-minute token — never a URL to the
 //                        file itself.
+//
+//   dvic/{night}/{vanId}/{inspectionId}/{view}.*
+//                        The photos of a van's pre and post DVIC, copied from
+//                        Cortex by the dispatch laptop through
+//                        /api/dvic/photo. Seen only through ten-minute signed
+//                        URLs from /api/dvic/photos, after a role check.
+//                        Deleted after 90 days by the bucket's own lifecycle
+//                        rule: docs/storage-lifecycle.json.
 //
 // So no client reads or writes anything here directly, ever, and this file
 // says so.

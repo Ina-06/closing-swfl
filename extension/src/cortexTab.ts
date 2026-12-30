@@ -1,4 +1,13 @@
-import { CORTEX, LIST_URL, vanUrl, type CortexInspection, type ListRow, type Snapshot } from "./cortexPage";
+import {
+  CORTEX,
+  LIST_URL,
+  vanUrl,
+  type CortexInspection,
+  type ListRow,
+  type PhotoView,
+  type Snapshot,
+  type WantedPhotos,
+} from "./cortexPage";
 import { isVan, pickVan, searchText } from "./pickVan";
 import type { Reader } from "./reader";
 import type { Job } from "./site";
@@ -246,6 +255,40 @@ async function openVan(tabId: number, cortexId: string, until: number): Promise<
       fresh(page) && page.kind === "van" && page.cortexId === cortexId && page.inspections !== null,
     until,
   );
+}
+
+const PHOTOS_MS = 12_000;
+
+/** Which photos an inspection has, on the van's page that is open now. Null if it has none. */
+export async function listPhotos(cortexId: string, wanted: WantedPhotos): Promise<PhotoView[] | null> {
+  const tabId = await ourTab();
+  const page = await look(tabId);
+  if (page?.kind !== "van" || page.cortexId !== cortexId) throw new ReadFailed("network");
+  let before = "";
+  for (const until = Date.now() + PHOTOS_MS; Date.now() < until; await sleep(LOOK_EVERY_MS)) {
+    const [found] = await chrome.scripting.executeScript({
+      target: { tabId },
+      func: (one: WantedPhotos) => (globalThis as InPage).swflReader?.photos(one) ?? null,
+      args: [wanted],
+    });
+    const views = (found?.result ?? null) as PhotoView[] | null;
+    if (views === null) return null;
+    if (views.length > 0 && views.join() === before) return views;
+    before = views.join();
+  }
+  return [];
+}
+
+export async function copyPhoto(wanted: WantedPhotos, view: PhotoView) {
+  const [copied] = await chrome.scripting.executeScript({
+    target: { tabId: await ourTab() },
+    func: (one: WantedPhotos, which: PhotoView) => (globalThis as InPage).swflReader?.photo(one, which) ?? null,
+    args: [wanted, view],
+  });
+  const photo = copied?.result as { data: string; width: number; height: number } | null | undefined;
+  if (!photo) return null;
+  const bytes = Uint8Array.from(atob(photo.data), (letter) => letter.charCodeAt(0));
+  return { photo: new Blob([bytes], { type: "image/jpeg" }), width: photo.width, height: photo.height };
 }
 
 /** Older ones are nobody's business tonight. */

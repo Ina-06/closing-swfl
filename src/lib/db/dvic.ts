@@ -76,6 +76,7 @@ function useConnector(on: boolean) {
 }
 
 export type DvicCheck = {
+  nightKey: string;
   /** What to say about this driver's van, or null for nothing at all. */
   viewOf: (entry: Entry) => DvicView | null;
   /** Ask for the van, once for each form; `again` asks whatever was asked before. */
@@ -152,7 +153,7 @@ export function useDvic(
     [ready, open, lookupVan, asks, vans, nightKey],
   );
 
-  return useMemo(() => ({ viewOf, ask }), [viewOf, ask]);
+  return useMemo(() => ({ nightKey, viewOf, ask }), [nightKey, viewOf, ask]);
 }
 
 /** Dispatch's one line about the laptop, or null while there is nothing to say. */
