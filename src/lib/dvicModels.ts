@@ -51,10 +51,10 @@ export const dvicModel = (id: unknown): DvicModel | null =>
 export const costOf = (model: DvicModel, tokensIn: number, tokensOut: number) =>
   (tokensIn * model.input + tokensOut * model.output) / 1_000_000;
 
-/** Twelve photos and the questions, and a usual amount of thinking. */
-const VAN_IN = 12_000;
-const VAN_OUT = 2_500;
+/** Measured on 30 December 2026: twelve photos and the questions, and the thinking. */
+const VAN_IN = 11_300;
+const VAN_OUT = 1_100;
 
-/** "5¢", a guess until real vans have been through it. */
+/** "4¢", near enough: a van with more on it takes more thinking. */
 export const centsPerVan = (model: DvicModel) =>
   `${Math.max(1, Math.round(costOf(model, VAN_IN, VAN_OUT) * 100))}¢`;

@@ -23,6 +23,7 @@ const INSIDE: readonly DvicPhotoView[] = ["cab", "cargo"];
 const SYSTEM = `You compare photos of one delivery van. Each side was photographed twice on the same day: PRE before the route and POST after it. A person will check every finding by hand, so be exact and do not guess.
 
 Report only damage that you can see in the POST photo and that was NOT there in the PRE photo.
+- Go over each side part by part, one part at a time in both photos: every light, the bumper, doors, panels, mirrors, windows, handles, plate, wheels and tires. One finding on a side does not mean you are done with it.
 - Look at the same spot in both photos before you report it. If it is in the PRE photo too, even faintly, do not report it.
 - Rain, dirt, mud, dust, glare, reflections, shadows, a different angle and different light are not damage.
 - If that part of the van cannot be seen in the PRE photo, do not report it as damage.
