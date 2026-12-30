@@ -215,6 +215,8 @@ export type DvicJob = {
   vin: string;
   /** The van's page in Cortex, once found. */
   cortexId: string;
+  /** When a closer asked for it. The same clock as `asked` in a peek. */
+  askedAt: number;
 };
 
 /**
@@ -247,7 +249,7 @@ export async function leaseJob(night: string, laptopId: string): Promise<DvicJob
       leaseAt: Timestamp.fromMillis(now),
       leaseUntil: Timestamp.fromMillis(now + LEASE_MS),
     });
-    return { vanId: next.data.vanId as string, leaseId };
+    return { vanId: next.data.vanId as string, leaseId, askedAt: ms(next.data.wantedAt) };
   });
   if (!leased) return null;
 
@@ -395,11 +397,12 @@ export const addPhoto = (which: WhichInspection, view: DvicPhotoView, photo: Dvi
 /**
  * The laptop has been through an inspection's photos and Cortex had this many.
  * None at all is only believed after a few tries: they can arrive after it.
+ * A pre-trip is hours old, so there Cortex saying "none" itself is enough.
  */
-export const photosSeen = (which: WhichInspection, count: number) =>
+export const photosSeen = (which: WhichInspection, count: number, saidNone = false) =>
   changeInspection(which, (one) => {
     const photoTries = one.photoTries + 1;
-    const known = count > 0 || photoTries >= PHOTO_TRIES;
+    const known = count > 0 || photoTries >= PHOTO_TRIES || (saidNone && one.phase === "pre");
     return { ...one, photoTries, photoCount: known ? count : one.photoCount };
   });
 

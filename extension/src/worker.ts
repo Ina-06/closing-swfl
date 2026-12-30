@@ -70,11 +70,12 @@ async function asked(): Promise<boolean> {
 async function peek(token: string): Promise<boolean> {
   // No answer is for the next round to deal with.
   const said = await call<{ asked: number }>("work", { peek: true }, token).catch(() => null);
-  if (said && said.asked !== (await readStatus()).asked) {
-    await saveStatus({ asked: said.asked });
-    again = true;
-  }
-  return again;
+  if (!said || said.asked === (await readStatus()).asked) return false;
+  await saveStatus({ asked: said.asked });
+  // Not the same as `again` being set: the half-minute alarm sets that too, and
+  // it is no reason to leave a van's photos half copied.
+  again = true;
+  return true;
 }
 
 function keepAwake(yes: boolean) {
@@ -155,7 +156,9 @@ const AT_ONCE = 3;
 async function sendPhotos(job: Job, cortexId: string, wanted: PhotosFor, token: string): Promise<boolean> {
   const { id: inspectionId, ...which } = wanted;
   const { night, vanId } = job;
-  const views = (await listPhotos(cortexId, which)) ?? [];
+  const listed = await listPhotos(cortexId, which);
+  const none = listed === "none";
+  const views = listed === null || listed === "none" ? [] : listed;
   for (let from = 0; from < views.length; from += AT_ONCE) {
     if (await peek(token)) return false;
     await Promise.all(
@@ -170,7 +173,7 @@ async function sendPhotos(job: Job, cortexId: string, wanted: PhotosFor, token: 
       }),
     );
   }
-  await call("photo", { night, vanId, inspectionId, count: views.length }, token);
+  await call("photo", { night, vanId, inspectionId, count: views.length, none }, token);
   return true;
 }
 
@@ -202,6 +205,8 @@ async function round() {
         break;
       }
       if (job) {
+        // Its own save is not another van waiting, or its photos would be put off for nothing.
+        if (job.askedAt > (await readStatus()).asked) await saveStatus({ asked: job.askedAt });
         await report(job, link.token);
         await sleep(BETWEEN_PAGES_MS);
         continue;

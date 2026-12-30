@@ -148,7 +148,7 @@ export function DvicSettings() {
             />
           </div>
           <p className="mt-2 text-[14px] leading-relaxed text-ink-muted">
-            Google Gemini compares the pre and post photos and points out possible new damage. The
+            Google Gemini compares the pre and post photos and points out possible new damage. With no pre-trip photos, it points out any damage it sees. The
             closer decides what is real. The photos are sent to Google, and each van costs money.
           </p>
           {aiOn && TROUBLE[trouble] ? (

@@ -1,8 +1,8 @@
 import { AiError, type AiAnswer, type AiProvider } from "@/lib/server/dvicAi/types";
 
 const URL_BASE = "https://generativelanguage.googleapis.com/v1beta/models";
-/** Well inside the job's lease, so a slow answer is never paid for twice. */
-const TIMEOUT_MS = 150_000;
+/** Two questions a van, well inside the job's lease, so a slow answer is never paid for twice. */
+const TIMEOUT_MS = 80_000;
 /** Thinking comes out of this too. */
 const MAX_OUTPUT = 16_000;
 
@@ -43,14 +43,14 @@ export const gemini: AiProvider = {
                   ? { text: part.text }
                   : {
                       inlineData: { mimeType: part.type, data: Buffer.from(part.image).toString("base64") },
-                      mediaResolution: { level: part.fine ? "MEDIA_RESOLUTION_HIGH" : "MEDIA_RESOLUTION_MEDIUM" },
+                      mediaResolution: { level: "MEDIA_RESOLUTION_MEDIUM" },
                     },
               ),
             },
           ],
           generationConfig: {
             maxOutputTokens: MAX_OUTPUT,
-            thinkingConfig: { thinkingLevel: "MEDIUM" },
+            thinkingConfig: { thinkingLevel: "LOW" },
             responseFormat: { text: { mimeType: "APPLICATION_JSON", schema } },
           },
         }),

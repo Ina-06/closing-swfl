@@ -50,7 +50,7 @@ export function DvicDamage({
   const [sheetOpen, setSheetOpen] = useState(false);
   const close = useCallback(() => setSheetOpen(false), []);
   const more =
-    damage.state === "checked" && damage.sure.length + damage.unsure.length + damage.skipped.length > 0;
+    damage.state === "checked" && damage.sure.length + damage.unsure.length + damage.already.length + damage.skipped.length > 0;
 
   const row = (
     <>
@@ -103,24 +103,23 @@ const list = (findings: readonly Finding[]) => [...new Set(findings.map(({ area 
 
 function detailOf(damage: DamageView): string {
   if (damage.state === "waiting") return "Starts after the Post DVIC.";
-  if (damage.state === "running") return "Comparing pre and post photos.";
+  if (damage.state === "running") return "Looking at the photos.";
   if (damage.state === "notChecked") {
-    return damage.why === "noPhotos"
-      ? "No photos to compare."
-      : damage.why === "noPre"
-        ? "No pre-trip photos to compare."
-        : "Photos not checked for damage.";
+    return damage.why === "noPhotos" ? "No photos to check." : "Photos not checked for damage.";
   }
   const left = undecided(damage);
   if (left.length > 0) return list(left);
   if (damage.sure.length > 0) {
     const real = damage.sure.filter((one) => one.decision === "real").length;
-    return real > 0 ? `${real} added to Van issues.` : "You said it is not damage.";
+    return real > 0 ? `${real} added to Van issues.` : "Nothing added to Van issues.";
   }
   if (damage.skipped.length > 0) {
-    return `Not compared: ${damage.skipped.map(({ view }) => VIEW_LABEL[view].toLowerCase()).join(", ")}`;
+    return `Not checked: ${damage.skipped.map(({ view }) => VIEW_LABEL[view].toLowerCase()).join(", ")}`;
   }
   if (damage.unsure.length > 0) return `${damage.unsure.length} less certain`;
+  // Said, so "no new damage" is not taken for a comparison there never was.
+  if (damage.already.length > 0) return `${damage.already.length} there before.`;
+  if (damage.alone.length > 0) return "No pre-trip photos.";
   return "Still do your walk round.";
 }
 
@@ -169,6 +168,7 @@ function DamageSheet({
       finding={finding}
       links={links}
       dvic={dvic}
+      why={!finding.old ? "" : finding.same ? "Looks the same before the route" : damage.alone.includes(finding.view) ? "No pre-trip photo" : "Not clear before the route"}
       open={open}
       onLook={() => setFull(finding.view)}
       onDecide={async (decision) => {
@@ -185,10 +185,12 @@ function DamageSheet({
     />
   );
 
-  const found = damage.sure.length + damage.unsure.length > 0;
+  const all = [...damage.sure, ...damage.unsure];
+  const found = all.length > 0;
+  const anyNew = all.some((one) => !one.old);
   return (
     <BottomSheet
-      title={found ? "Possible new damage" : "Damage check"}
+      title={!found ? "Damage check" : anyNew ? "Possible new damage" : "Possible damage"}
       hint={found ? "Look at the van, then say if it is real." : undefined}
       onClose={full ? stay : onClose}
     >
@@ -199,9 +201,18 @@ function DamageSheet({
             <div className="space-y-6">{damage.unsure.map(card)}</div>
           </Fold>
         ) : null}
+        {damage.already.length > 0 ? (
+          <Fold card={false} startsOpen={!found} label={`There before the route · ${damage.already.length}`}>
+            <ul className="space-y-2 text-[15px] leading-snug text-ink">
+              {damage.already.map(({ view, text }) => (
+                <li key={view + text}>{text}</li>
+              ))}
+            </ul>
+          </Fold>
+        ) : null}
         {damage.skipped.length > 0 ? (
           <p className="text-[14px] leading-relaxed text-ink-muted">
-            Could not compare: {skippedWords(damage.skipped)}. Look at {damage.skipped.length === 1 ? "it" : "them"} yourself.
+            Could not check: {skippedWords(damage.skipped)}. Look at {damage.skipped.length === 1 ? "it" : "them"} yourself.
           </p>
         ) : null}
       </div>
@@ -216,6 +227,7 @@ function FindingCard({
   finding,
   links,
   dvic: { pre, post },
+  why,
   open,
   onLook,
   onDecide,
@@ -223,6 +235,8 @@ function FindingCard({
   finding: Finding;
   links: PhotoLinks | null;
   dvic: Done;
+  /** Why it may have been there already, or "". */
+  why: string;
   open: boolean;
   onLook: () => void;
   onDecide: (decision: Decision) => Promise<void>;
@@ -247,6 +261,9 @@ function FindingCard({
   return (
     <article aria-label={finding.text} data-finding={finding.id}>
       <h3 className="text-[16px] font-bold leading-snug tracking-tight text-ink">{finding.text}</h3>
+      {why ? (
+        <p className="mt-0.5 text-[14px] leading-snug text-ink-muted">{why}, so it may be old.</p>
+      ) : null}
       <button
         type="button"
         onClick={onLook}
@@ -256,31 +273,38 @@ function FindingCard({
         {[
           { label: "Pre", inspection: pre, box: null },
           { label: "Post", inspection: post, box: finding.box },
-        ].map(({ label, inspection, box }) => (
-          <span key={label} className="block">
-            <span className="mb-1 block text-center text-[13px] font-semibold text-ink-muted">{label}</span>
-            <span
-              className="relative block overflow-hidden rounded-xl bg-ink text-ink-inverse"
-              style={{ aspectRatio: shape }}
-            >
-              <span className="absolute inset-0 block origin-top-left" style={closeUp(finding.box)}>
-                <DvicPhoto
-                  key={inspection?.id}
-                  has={inspection?.photos[finding.view] !== undefined}
-                  url={inspection ? links?.[inspection.id]?.[finding.view] : undefined}
-                  alt={`${VIEW_LABEL[finding.view]}, ${label.toLowerCase()} DVIC`}
-                />
-                {box ? <Mark box={box} zoom={zoomFor(box)} /> : null}
+        ].map(({ label, inspection, box }) => {
+          const has = inspection?.photos[finding.view] !== undefined;
+          return (
+            <span key={label} className="block">
+              <span className="mb-1 block text-center text-[13px] font-semibold text-ink-muted">{label}</span>
+              <span
+                className={`relative block overflow-hidden rounded-xl ${has ? "bg-ink text-ink-inverse" : "bg-sunken"}`}
+                style={{ aspectRatio: shape }}
+              >
+                {has ? (
+                  <span className="absolute inset-0 block origin-top-left" style={closeUp(finding.box)}>
+                    <DvicPhoto
+                      key={inspection?.id}
+                      has
+                      url={inspection ? links?.[inspection.id]?.[finding.view] : undefined}
+                      alt={`${VIEW_LABEL[finding.view]}, ${label.toLowerCase()} DVIC`}
+                    />
+                    {box ? <Mark box={box} zoom={zoomFor(box)} /> : null}
+                  </span>
+                ) : (
+                  <span className="absolute inset-0 grid place-items-center text-[14px] text-ink-muted">No photo</span>
+                )}
               </span>
             </span>
-          </span>
-        ))}
+          );
+        })}
       </button>
 
       {!open ? null : decision && !changing ? (
         <div className="mt-3 flex min-h-12 items-center justify-between gap-3">
           <p aria-live="polite" className="text-[15px] font-semibold text-ink">
-            {decision === "real" ? "Real damage. Added to Van issues." : "Not damage."}
+            {decision === "real" ? "Real damage. Added to Van issues." : why ? "Nothing new." : "Not damage."}
           </p>
           <Button size="lg" onClick={() => setChanging(true)}>
             Change
@@ -289,7 +313,7 @@ function FindingCard({
       ) : (
         <div className="mt-3 grid grid-cols-2 gap-2">
           <Button size="lg" onClick={() => answer("no")}>
-            Not damage
+            {why ? "Nothing new" : "Not damage"}
           </Button>
           <Button size="lg" variant="primary" onClick={() => answer("real")}>
             Real damage

@@ -1,10 +1,13 @@
 import { PHOTO_VIEWS, type DvicPhotoView, type DvicView } from "@/lib/dvic";
 
 /**
- * What comparing a van's pre and post DVIC photos found, and what to say.
+ * What looking at a van's DVIC photos found, and what to say.
+ *
+ * A side with a pre-trip photo is compared with it. Many pre-trips have none,
+ * so a side without one is looked at by itself, and what is on it may be old.
  *
  * Pure, like lib/dvic. Two rules: never "no new damage" when a side could not
- * be compared, and nothing here is a fact until the closer says so.
+ * be judged, and nothing here is a fact until the closer says so.
  */
 
 export const DAMAGE_KINDS = [
@@ -59,8 +62,14 @@ export type Finding = {
   text: string;
   confidence: Confidence;
   box: DamageBox | null;
+  /** It may have been there before the route. */
+  old: boolean;
+  /** The pre-trip photo seems to show it too. */
+  same: boolean;
   decision: Decision | null;
 };
+/** Damage the pre-trip photos show as well. */
+export type Already = { view: DvicPhotoView; area: string; text: string };
 export type Skipped = { view: DvicPhotoView; reason: SkipReason };
 
 export type DvicAi = {
@@ -69,6 +78,9 @@ export type DvicAi = {
   at: number;
   findings: Finding[];
   skipped: Skipped[];
+  already: Already[];
+  /** Sides with no pre-trip photo, looked at by themselves. */
+  alone: DvicPhotoView[];
 };
 
 const text = (value: unknown) => (typeof value === "string" ? value : "");
@@ -88,6 +100,7 @@ export function readAi(value: unknown): Record<string, DvicAi> {
   for (const [id, one] of Object.entries((value as Record<string, Record<string, unknown>>) ?? {})) {
     if (!oneOf(["running", "waiting", "done", "failed"] as const, one?.state)) continue;
     const findings: unknown[] = Array.isArray(one.findings) ? one.findings : [];
+    const already: unknown[] = Array.isArray(one.already) ? one.already : [];
     const skipped: unknown[] = Array.isArray(one.skipped) ? one.skipped : [];
     const at = (one.at as { toMillis?: () => number } | undefined)?.toMillis?.() ?? 0;
     all[id] = {
@@ -105,6 +118,8 @@ export function readAi(value: unknown): Record<string, DvicAi> {
             text: text(found.text),
             confidence: oneOf(CONFIDENCES, found.confidence) ? found.confidence : "low",
             box: readBox(found.box),
+            old: found.old === true,
+            same: found.same === true,
             decision: oneOf(["real", "no"] as const, found.decision) ? found.decision : null,
           },
         ];
@@ -114,6 +129,12 @@ export function readAi(value: unknown): Record<string, DvicAi> {
         if (!side || !oneOf(PHOTO_VIEWS, side.view)) return [];
         return [{ view: side.view, reason: oneOf(SKIP_REASONS, side.reason) ? side.reason : "other" }];
       }),
+      already: already.flatMap((item): Already[] => {
+        const seen = item as Record<string, unknown> | null;
+        if (!seen || !oneOf(PHOTO_VIEWS, seen.view) || !text(seen.text)) return [];
+        return [{ view: seen.view, area: text(seen.area), text: text(seen.text) }];
+      }),
+      alone: PHOTO_VIEWS.filter((view) => Array.isArray(one.alone) && one.alone.includes(view)),
     };
   }
   return all;
@@ -123,7 +144,7 @@ export type DamageView =
   /** Nothing to compare until he has done his Post DVIC. */
   | { state: "waiting" }
   | { state: "running" }
-  | { state: "notChecked"; why: "noPhotos" | "noPre" | "" }
+  | { state: "notChecked"; why: "noPhotos" | "" }
   | {
       state: "checked";
       inspectionId: string;
@@ -131,6 +152,8 @@ export type DamageView =
       sure: Finding[];
       unsure: Finding[];
       skipped: Skipped[];
+      already: Already[];
+      alone: DvicPhotoView[];
     };
 
 /** How long it can say it is looking before it stops promising an answer. */
@@ -156,20 +179,23 @@ export function damageView({
   now: number;
 }): DamageView | null {
   if (dvic.state !== "done") return on && open ? { state: "waiting" } : null;
-  const { post, pre } = dvic;
+  const { post } = dvic;
   const own = ai[post.id];
   if (own?.state === "done") {
+    // What is new for certain comes before what may have been there for weeks.
+    const findings = [...own.findings].sort((a, b) => Number(a.old) - Number(b.old));
     return {
       state: "checked",
       inspectionId: post.id,
-      sure: own.findings.filter((one) => one.confidence !== "low"),
-      unsure: own.findings.filter((one) => one.confidence === "low"),
+      sure: findings.filter((one) => one.confidence !== "low"),
+      unsure: findings.filter((one) => one.confidence === "low"),
       skipped: own.skipped,
+      already: own.already,
+      alone: own.alone,
     };
   }
   if (!on && !own) return null;
   if (post.photoCount === 0) return { state: "notChecked", why: "noPhotos" };
-  if (!pre || pre.photoCount === 0) return { state: "notChecked", why: "noPre" };
   const since = own ? own.at : (readAt ?? 0);
   return on && open && own?.state !== "failed" && now - since < LOOKING_MS
     ? { state: "running" }

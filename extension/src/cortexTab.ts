@@ -259,20 +259,32 @@ async function openVan(tabId: number, cortexId: string, until: number): Promise<
 
 const PHOTOS_MS = 12_000;
 
-/** Which photos an inspection has, on the van's page that is open now. Null if it has none. */
-export async function listPhotos(cortexId: string, wanted: WantedPhotos): Promise<PhotoView[] | null> {
+/** Said this many looks in a row, so words shown while it loads are not taken for the answer. */
+const NONE_LOOKS = 4;
+
+/** Which photos an inspection has, on the van's page that is open now. "none" when Cortex says so. */
+export async function listPhotos(
+  cortexId: string,
+  wanted: WantedPhotos,
+): Promise<PhotoView[] | "none" | null> {
   const tabId = await ourTab();
   const page = await look(tabId);
   if (page?.kind !== "van" || page.cortexId !== cortexId) throw new ReadFailed("network");
   let before = "";
+  let nones = 0;
   for (const until = Date.now() + PHOTOS_MS; Date.now() < until; await sleep(LOOK_EVERY_MS)) {
     const [found] = await chrome.scripting.executeScript({
       target: { tabId },
       func: (one: WantedPhotos) => (globalThis as InPage).swflReader?.photos(one) ?? null,
       args: [wanted],
     });
-    const views = (found?.result ?? null) as PhotoView[] | null;
+    const views = (found?.result ?? null) as PhotoView[] | "none" | null;
     if (views === null) return null;
+    if (views === "none") {
+      if (++nones >= NONE_LOOKS) return "none";
+      continue;
+    }
+    nones = 0;
     if (views.length > 0 && views.join() === before) return views;
     before = views.join();
   }

@@ -215,15 +215,20 @@ function photoToggle(root: ParentNode, wanted: WantedPhotos): HTMLElement | null
   return null;
 }
 
-/** Open an inspection's photos, and which of them are on the page so far. */
-export function photosOf(root: Document, wanted: WantedPhotos): PhotoView[] | null {
+/** What Cortex shows where the photos would be. */
+const NO_PHOTOS = /^No inspection photos available\.?$/i;
+
+/** Open an inspection's photos, and which of them are on the page so far, or that it has none. */
+export function photosOf(root: Document, wanted: WantedPhotos): PhotoView[] | "none" | null {
   const toggle = photoToggle(root, wanted);
   if (!toggle) return null;
   if (toggle.getAttribute("aria-expanded") !== "true") {
     toggle.click();
     return [];
   }
-  return Object.keys(photoImages(root, toggle)) as PhotoView[];
+  const views = Object.keys(photoImages(root, toggle)) as PhotoView[];
+  const box = root.getElementById(toggle.getAttribute("aria-controls") ?? "");
+  return views.length === 0 && NO_PHOTOS.test(clean(box?.textContent)) ? "none" : views;
 }
 
 function photoImages(root: Document, toggle: HTMLElement) {

@@ -9,6 +9,7 @@
  *       <folder>/index.html. SENDS THE PHOTOS TO GOOGLE, and costs money.
  *
  * A van is a folder: <folder>/<any name>/pre/front.jpg … post/cargo.jpg.
+ * The pre folder may be empty or missing sides, as it often is for real.
  * An optional known.txt lists what is already wrong with it, a line each.
  * The photos are real, so the folder must be one that git ignores. dvic-vans is.
  */
@@ -80,8 +81,9 @@ async function collect() {
     list.sort((a, b) => Date.parse(a.at.timestampValue) - Date.parse(b.at.timestampValue));
     const post = list.findLastIndex((one) => one.phase.stringValue === "post");
     const pre = list.slice(0, Math.max(0, post)).findLast((one) => one.phase.stringValue === "pre");
-    if (!pre) continue;
+    if (post === -1) continue;
     for (const [phase, one] of [["pre", pre], ["post", list[post]]]) {
+      if (!one) continue;
       mkdirSync(join(folder, key, phase), { recursive: true });
       for (const { name, file } of files.filter(({ inspection }) => inspection === one.id.stringValue)) {
         const photo = await fetch(`${base}/${encodeURIComponent(name)}?alt=media`, { headers });
@@ -94,9 +96,9 @@ async function collect() {
 }
 
 async function compare() {
-  const { DVIC_MODELS, costOf } = app("lib/dvicModels.ts");
+  const { DVIC_MODELS, centsPerVan } = app("lib/dvicModels.ts");
   const { VIEW_LABEL, skippedWords } = app("lib/dvicDamage.ts");
-  const { questionFor, readAnswer } = app("lib/server/dvicAi/prompt.ts");
+  const { inspect } = app("lib/server/dvicAi/inspect.ts");
   const { gemini } = app("lib/server/dvicAi/gemini.ts");
 
   const photo = (van, phase, view) => {
@@ -112,16 +114,16 @@ async function compare() {
     .map(({ name }) => ({
       name,
       pairs: PHOTO_VIEWS.map((view) => ({ view, pre: photo(name, "pre", view), post: photo(name, "post", view) })).filter(
-        (one) => one.pre && one.post,
+        (one) => one.post,
       ),
       known: existsSync(join(folder, name, "known.txt"))
         ? readFileSync(join(folder, name, "known.txt"), "utf8").split(/\r?\n/).filter(Boolean)
         : [],
     }))
     .filter((van) => van.pairs.length > 0);
-  if (vans.length === 0) stop("No vans in there with both pre and post photos.");
+  if (vans.length === 0) stop("No vans in there with post photos.");
 
-  const guess = DVIC_MODELS.reduce((sum, model) => sum + costOf(model, 12_000, 2_500), 0) * vans.length;
+  const guess = DVIC_MODELS.reduce((sum, model) => sum + parseInt(centsPerVan(model), 10) / 100, 0) * vans.length;
   console.log(`${vans.length} vans, ${DVIC_MODELS.length} models: about $${guess.toFixed(2)}.`);
   if (!yes) stop("Nothing was sent. Add --yes to send these photos to Google and pay for it.");
   if (!process.env.GEMINI_API_KEY && existsSync(join(root, ".env.local"))) process.loadEnvFile(join(root, ".env.local"));
@@ -131,16 +133,9 @@ async function compare() {
     van.results = await Promise.all(
       DVIC_MODELS.map(async (model) => {
         const began = Date.now();
-        const done = (more) => ({ model: model.id, seconds: (Date.now() - began) / 1000, cost: 0, ...more });
-        try {
-          const answer = await gemini.ask(model.id, questionFor(van.pairs, van.known));
-          const read = readAnswer(answer.text, van.pairs.map(({ view }) => view));
-          const cost = costOf(model, answer.tokensIn, answer.tokensOut);
-          return done(read ? { ...read, cost } : { error: "The answer did not read right.", cost });
-        } catch (error) {
-          const spent = error.spent ?? { tokensIn: 0, tokensOut: 0 };
-          return done({ error: error.message, cost: costOf(model, spent.tokensIn, spent.tokensOut) });
-        }
+        const { result, error, cost } = await inspect(gemini, model, van.pairs, van.known);
+        const seconds = (Date.now() - began) / 1000;
+        return { model: model.id, seconds, cost, ...(result ?? { error: error.message }) };
       }),
     );
     console.log(van.name, van.results.map((one) => one.error ?? `${one.findings.length} found`).join(" | "));
@@ -175,7 +170,7 @@ function page(vans, models, labels, skippedWords) {
       (one) => `<div><h3>${safe(label(one.model))}</h3><p>${one.seconds.toFixed(1)} s, ${(one.cost * 100).toFixed(1)}¢</p>${
         one.error
           ? `<p>Failed: ${safe(one.error)}</p>`
-          : `<ul>${one.findings.map((f) => `<li><b>${safe(f.text)}</b><br>${labels[f.view]}, ${f.confidence}</li>`).join("") || "<li>Nothing new</li>"}</ul>${
+          : `<ul>${one.findings.map((f) => `<li><b>${safe(f.text)}</b><br>${labels[f.view]}, ${f.confidence}</li>`).join("") || "<li>Nothing new</li>"}</ul>${one.already.length ? `<p>There before: ${safe(one.already.map((f) => f.text).join("; "))}</p>` : ""}${
               one.skipped.length ? `<p>Not compared: ${safe(skippedWords(one.skipped))}</p>` : ""
             }`
       }</div>`,
@@ -183,7 +178,7 @@ function page(vans, models, labels, skippedWords) {
     .join("")}</div>
 <div class="photos">${van.pairs
     .map(
-      ({ view, pre, post }) => `<figure><figcaption>${labels[view]}</figcaption><span><img loading="lazy" src="${pre.src}" alt="Pre"></span><span><img loading="lazy" src="${post.src}" alt="Post">${van.results
+      ({ view, pre, post }) => `<figure><figcaption>${labels[view]}</figcaption><span>${pre ? `<img loading="lazy" src="${pre.src}" alt="Pre">` : "No pre photo"}</span><span><img loading="lazy" src="${post.src}" alt="Post">${van.results
         .flatMap((one) => one.findings ?? [])
         .filter((f) => f.view === view)
         .map((f) => mark(f.box))

@@ -11,9 +11,10 @@ import { sniffQrType } from "@/lib/vanQr";
  * night, vanId, inspectionId, view, width, height, photo.
  *
  * Or, once through them all, JSON: { night, vanId, inspectionId, count }, for
- * how many Cortex had. Sending either twice changes nothing.
+ * how many Cortex had, with `none: true` when Cortex itself says it has none.
+ * Sending either twice changes nothing.
  *
- * The one that completes a trip's photos has them compared, after the answer.
+ * The one that completes a trip's photos has them checked, after the answer.
  */
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -47,7 +48,7 @@ export async function POST(request: Request) {
     if (!Number.isInteger(count) || count < 0 || count > PHOTO_VIEWS.length) {
       return refuse("Malformed request.", 400);
     }
-    return answer(await photosSeen(which, count));
+    return answer(await photosSeen(which, count, count === 0 && body.none === true));
   }
 
   const view = body.view as DvicPhotoView;

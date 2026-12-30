@@ -51,10 +51,13 @@ export const dvicModel = (id: unknown): DvicModel | null =>
 export const costOf = (model: DvicModel, tokensIn: number, tokensOut: number) =>
   (tokensIn * model.input + tokensOut * model.output) / 1_000_000;
 
-/** Measured on 30 December 2026: twelve photos and the questions, and the thinking. */
-const VAN_IN = 11_300;
-const VAN_OUT = 1_100;
+/** Finds the mirrors, lights and wheels on the photos, whichever model is picked. Flash-Lite mixes up left and right. */
+export const DVIC_FINDER = DVIC_MODELS[1];
+
+/** Measured on 30 December 2026 on real vans, the thinking included: finding the parts, then checking them. */
+const FIND = { in: 5_000, out: 1_900 };
+const CHECK = { in: 22_500, out: 1_000 };
 
 /** "4¢", near enough: a van with more on it takes more thinking. */
 export const centsPerVan = (model: DvicModel) =>
-  `${Math.max(1, Math.round(costOf(model, VAN_IN, VAN_OUT) * 100))}¢`;
+  `${Math.max(1, Math.round((costOf(DVIC_FINDER, FIND.in, FIND.out) + costOf(model, CHECK.in, CHECK.out)) * 100))}¢`;

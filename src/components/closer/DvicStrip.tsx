@@ -229,7 +229,7 @@ export function DvicMissed({ at, short = false }: { at: number; short?: boolean 
 export function DamageLeft() {
   return (
     <span className="shrink-0 rounded-full border border-warn-line bg-warn-soft px-2 py-0.5 text-[11px] font-bold text-warn">
-      Possible new damage
+      Possible damage
     </span>
   );
 }

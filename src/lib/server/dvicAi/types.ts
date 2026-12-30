@@ -1,8 +1,7 @@
 /** One thing shown to a model, in order: words, or a photo. */
 export type AiPart =
   | { text: string }
-  /** `fine` for the outside of the van, where a scratch is a few pixels. */
-  | { image: Uint8Array; type: string; fine: boolean };
+  | { image: Uint8Array; type: string };
 
 export type AiQuestion = {
   system: string;

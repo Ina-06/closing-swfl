@@ -7,6 +7,7 @@ export type Job = {
   van: string;
   vin: string;
   cortexId: string;
+  askedAt: number;
 };
 export type Work = { enabled: boolean; open: boolean; stillOut: number; job: Job | null };
 

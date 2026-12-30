@@ -9,17 +9,19 @@ import {
   type DvicPhotoView,
 } from "@/lib/dvic";
 import type { Decision, Finding } from "@/lib/dvicDamage";
-import { DEFAULT_DVIC_MODEL, costOf, dvicModel, type DvicModel } from "@/lib/dvicModels";
+import { DEFAULT_DVIC_MODEL, dvicModel, type DvicModel } from "@/lib/dvicModels";
 import { getAdminBucket, getAdminDb } from "@/lib/firebase/admin";
 import { splitCode } from "@/lib/repairs";
 import { gemini } from "@/lib/server/dvicAi/gemini";
-import { questionFor, readAnswer, type Comparison, type PhotoPair } from "@/lib/server/dvicAi/prompt";
+import { inspect, type Inspected } from "@/lib/server/dvicAi/inspect";
+import type { PhotoPair } from "@/lib/server/dvicAi/prompt";
 import { AiError, type AiProvider } from "@/lib/server/dvicAi/types";
 import { vanNightRef, wantRef } from "@/lib/server/dvic";
 import { findVan, vanNumber } from "@/lib/vans";
 
 /**
- * Comparing a trip's pre and post photos, once they are all in.
+ * Looking for damage in a trip's photos, once they are all in. A side the
+ * pre-trip has too is compared with it; one it does not have is looked at alone.
  *
  * One job per post-trip, held by a lease in a transaction. The upload that
  * completes the photos starts it; if that dies half way, the laptop's next
@@ -33,7 +35,7 @@ const TRIES = 3;
 /** Longer than a model is given to answer. */
 const LEASE_MS = 200_000;
 const AGAIN_MS = 20_000;
-/** Calls in one night, whatever happens. About twice a full night's vans. */
+/** Vans in one night, tries counted, whatever happens. About twice a full night's vans. */
 export const NIGHT_CALLS = 100;
 /** Gemini takes 20 MB in all, and photos grow by a third on the way. */
 const MAX_BYTES = 14 * 1024 * 1024;
@@ -42,15 +44,16 @@ const MAX_BYTES = 14 * 1024 * 1024;
 const tallyRef = () => getAdminDb().doc("dvicMeta/ai");
 const ms = (value: unknown) => (value instanceof Timestamp ? value.toMillis() : 0);
 
-type Trip = { post: DvicInspection; pre: DvicInspection; views: DvicPhotoView[] };
+type Trip = { post: DvicInspection; pre: DvicInspection | null; views: DvicPhotoView[]; alone: DvicPhotoView[] };
 
-/** The van's last trip, if both its photos are in and there is a pair to compare. */
+/** The van's last trip, if its photos are in and the post-trip has any. */
 export function tripReady(all: readonly DvicInspection[]): Trip | null {
   const post = all.at(-1);
   if (post?.phase !== "post" || photosWanted(all).length > 0) return null;
   const pre = preOf(all, post);
-  const views = PHOTO_VIEWS.filter((view) => post.photos[view] && pre?.photos[view]);
-  return pre && views.length > 0 ? { post, pre, views } : null;
+  const views = PHOTO_VIEWS.filter((view) => post.photos[view]);
+  const alone = views.filter((view) => !pre?.photos[view]);
+  return views.length > 0 ? { post, pre, views, alone } : null;
 }
 
 async function claim(night: string, vanId: string) {
@@ -87,7 +90,7 @@ async function claim(night: string, vanId: string) {
     const model = dvicModel(settings.get("model") ?? DEFAULT_DVIC_MODEL) ?? dvicModel(DEFAULT_DVIC_MODEL)!;
     const leaseId = randomBytes(9).toString("base64url");
     const nextAt = Timestamp.fromMillis(now + LEASE_MS);
-    save({ state: "running", at, nextAt, leaseId, tries: tries + 1, model: model.id, preId: trip.pre.id });
+    save({ state: "running", at, nextAt, leaseId, tries: tries + 1, model: model.id, preId: trip.pre?.id ?? "" });
     if (want.exists) transaction.update(want.ref, { aiNight: night, aiNextAt: nextAt });
     transaction.set(
       tallyRef(),
@@ -145,14 +148,17 @@ async function photoPairs(night: string, vanId: string, { pre, post, views }: Tr
   try {
     pairs = await Promise.all(
       views.map(async (view) => {
-        const [before, after] = await Promise.all([open(pre.photos[view]?.path), open(post.photos[view]?.path)]);
+        const [before, after] = await Promise.all([
+          pre?.photos[view] ? open(pre.photos[view].path) : null,
+          open(post.photos[view]?.path),
+        ]);
         return { view, pre: before, post: after };
       }),
     );
   } catch (error) {
     throw new AiError("photos", error instanceof Error ? error.message : "The photos did not open.");
   }
-  const size = pairs.reduce((sum, one) => sum + one.pre.bytes.length + one.post.bytes.length, 0);
+  const size = pairs.reduce((sum, one) => sum + (one.pre?.bytes.length ?? 0) + one.post.bytes.length, 0);
   if (size > MAX_BYTES) throw new AiError("photos", `The photos are ${size} bytes together.`);
   return pairs;
 }
@@ -161,27 +167,21 @@ async function photoPairs(night: string, vanId: string, { pre, post, views }: Tr
 export async function checkPhotos(night: string, vanId: string): Promise<void> {
   const job = await claim(night, vanId);
   if (!job) return;
-  const { post, pre, views, model, leaseId, tries } = job;
+  const { post, pre, views, alone, model, leaseId, tries } = job;
 
-  let result: Comparison | null = null;
-  let error: AiError | null = null;
-  let spent = { tokensIn: 0, tokensOut: 0 };
+  let looked: Inspected = { result: null, error: null, tokensIn: 0, tokensOut: 0, cost: 0 };
   const began = Date.now();
   try {
     const [pairs, known] = await Promise.all([
       photoPairs(night, vanId, job),
-      knownIssues(vanId, [post.driverName, pre.driverName]),
+      knownIssues(vanId, [post.driverName, pre?.driverName ?? ""]),
     ]);
-    const answer = await PROVIDERS[model.provider].ask(model.id, questionFor(pairs, known));
-    spent = { tokensIn: answer.tokensIn, tokensOut: answer.tokensOut };
-    result = readAnswer(answer.text, views);
-    if (!result) error = new AiError("badAnswer", "The answer did not read right.");
+    looked = await inspect(PROVIDERS[model.provider], model, pairs, known);
   } catch (problem) {
-    error = problem instanceof AiError ? problem : new AiError("busy", String(problem));
-    if (problem instanceof AiError && problem.spent.tokensIn) spent = problem.spent;
+    looked.error = problem instanceof AiError ? problem : new AiError("busy", String(problem));
   }
+  const { result, error, tokensIn, tokensOut, cost } = looked;
   if (error) console.error(`DVIC photos of ${vanId}, try ${tries}: ${error.code}, ${error.message}`);
-  const cost = costOf(model, spent.tokensIn, spent.tokensOut);
 
   await getAdminDb().runTransaction(async (transaction) => {
     const [stored, want] = await Promise.all([
@@ -207,8 +207,8 @@ export async function checkPhotos(night: string, vanId: string): Promise<void> {
       at: now,
       leaseId: "",
       ms: Date.now() - began,
-      tokensIn: (Number(was.tokensIn) || 0) + spent.tokensIn,
-      tokensOut: (Number(was.tokensOut) || 0) + spent.tokensOut,
+      tokensIn: (Number(was.tokensIn) || 0) + tokensIn,
+      tokensOut: (Number(was.tokensOut) || 0) + tokensOut,
       cost: (Number(was.cost) || 0) + cost,
     };
     const missing = PHOTO_VIEWS.filter((view) => !views.includes(view)).map((view) => ({ view, reason: "noPhoto" }));
@@ -223,6 +223,8 @@ export async function checkPhotos(night: string, vanId: string): Promise<void> {
                 error: "",
                 findings: result.findings.map((one, index) => ({ ...one, id: `f${index + 1}`, decision: null })),
                 skipped: [...result.skipped, ...missing],
+                already: result.already,
+                alone,
               }
             : { ...common, state: more ? "waiting" : "failed", error: error!.code, nextAt },
         },
