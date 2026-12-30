@@ -92,6 +92,10 @@ export async function closeTab() {
   if (tab && !tab.active) await saveStatus({ tabId: 0 });
 }
 
+/** "No inspections" has to stay on the page this long: the list is drawn a moment after it comes. */
+const NONE_MS = 2_000;
+const saysNone = (page: Snapshot) => page.kind === "van" && page.inspections?.length === 0;
+
 /**
  * Wait for the page to show what is wanted, twice running so that it is not
  * caught half drawn. Being signed out or turned away ends the wait at once.
@@ -102,6 +106,7 @@ async function waitFor<T extends Snapshot>(
   until: number,
 ): Promise<T> {
   let before = "";
+  let since = 0;
   let last: Snapshot | null = null;
   let awaySince = 0;
   let unreadable = 0;
@@ -126,7 +131,8 @@ async function waitFor<T extends Snapshot>(
     if (page.kind === "blocked") throw new ReadFailed("blocked");
     last = page;
     const now = JSON.stringify(page);
-    if (wanted(page) && now === before) return page;
+    if (now !== before) since = Date.now();
+    else if (wanted(page) && (!saysNone(page) || Date.now() - since >= NONE_MS)) return page;
     before = now;
   }
   // It opened and still made no sense, or it never opened at all.

@@ -141,8 +141,30 @@ const pageButtons = (root: ParentNode) =>
     return match ? [{ button, page: Number(match[2]), current: /^Current/i.test(match[1]) }] : [];
   });
 
+/**
+ * Whether Amazon has answered the page's own question for a van's inspections.
+ *
+ * Until it has, Cortex says "There are no inspection reports", the same words
+ * it uses when there really are none. This only looks at the browser's list of
+ * what the page has loaded; it asks Amazon for nothing.
+ */
+export function listArrived(vin: string): boolean {
+  return (performance.getEntriesByType("resource") as PerformanceResourceTiming[]).some(
+    (one) =>
+      one.responseEnd > 0 &&
+      one.responseStatus >= 200 &&
+      one.responseStatus < 300 &&
+      new URL(one.name).pathname.endsWith(`/api/inspections/${vin}`),
+  );
+}
+
 /** What is on the screen right now. */
-export function snapshot(root: Document, path: string, loadedAt: number): Snapshot {
+export function snapshot(
+  root: Document,
+  path: string,
+  loadedAt: number,
+  arrived: (vin: string) => boolean = listArrived,
+): Snapshot {
   if (root.querySelector(SIGN_IN)) return { loadedAt, kind: "signIn" };
 
   if (root.querySelector(SEARCH_BOX)) {
@@ -162,13 +184,15 @@ export function snapshot(root: Document, path: string, loadedAt: number): Snapsh
   const vin = words(root).find((text) => /^[A-HJ-NPR-Z0-9]{17}$/.test(text));
   // Every van has its VIN at the top. An error page has a heading too.
   if (cortexId && name && vin) {
+    const inspections = readInspections(root);
     return {
       loadedAt,
       kind: "van",
       cortexId,
       name,
       vin,
-      inspections: readInspections(root),
+      // None is only an answer once the list has come.
+      inspections: inspections?.length === 0 && !arrived(vin) ? null : inspections,
     };
   }
 
