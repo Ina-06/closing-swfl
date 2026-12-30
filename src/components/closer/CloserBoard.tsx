@@ -959,6 +959,7 @@ export function CloserBoard({
                     <DoneCard
                       entry={entry}
                       dvicMissed={dvicMissed(entry)}
+                      damageLeft={dvicCheck.damageLeft(entry)}
                       wave={waveFor(session, entry.driverId)}
                       timeEdit={openEditText(edits, entry.driverId)}
                       onOpen={() => setOpenId(entry.id)}

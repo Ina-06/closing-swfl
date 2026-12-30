@@ -27,6 +27,7 @@ import { sendEmail } from "@/lib/server/email";
  *   dvicNights/{night}/vans/{vanId}   what is known about a van tonight
  *   dvicMeta/connector                whether a laptop is working for us
  *   dvicMeta/asked                    when a closer last asked for any van
+ *   dvicMeta/ai                       tonight's photo comparing: calls, cost, trouble
  *   dvicWants/{night}_{vanId}         the queue, closed to clients
  *   dvicConnections/{id}              connected laptops, closed to clients
  *   dvicPairing/{hash}                pairing codes waiting, closed to clients
@@ -351,11 +352,11 @@ export async function saveReport(
   });
 }
 
-/** Change one stored inspection. False when it is not there. */
+/** Change one stored inspection. Null when it is not there, else whether the van's photos are all in. */
 async function changeInspection(
   { night, vanId, inspectionId }: { night: string; vanId: string; inspectionId: string },
   change: (one: DvicInspection) => DvicInspection,
-): Promise<boolean> {
+): Promise<{ allIn: boolean } | null> {
   return getAdminDb().runTransaction(async (transaction) => {
     const [want, stored] = await Promise.all([
       transaction.get(wantRef(night, vanId)),
@@ -363,14 +364,20 @@ async function changeInspection(
     ]);
     const all = readInspections(stored.get("inspections"));
     const index = all.findIndex((one) => one.id === inspectionId);
-    if (index === -1) return false;
+    if (index === -1) return null;
     all[index] = change(all[index]);
     transaction.update(stored.ref, { inspections: toStore(all) });
     const askedSince = ms(want.get("wantedAt")) > ms(want.get("triedAt"));
-    if (want.exists && !askedSince && all.at(-1)?.phase === "post" && photosWanted(all).length === 0) {
-      transaction.update(want.ref, { pendingNight: "" });
+    const allIn = all.at(-1)?.phase === "post" && photosWanted(all).length === 0;
+    if (want.exists && allIn) {
+      // On the list to be compared, should the one starting it now not finish.
+      transaction.update(want.ref, {
+        aiNight: night,
+        aiNextAt: Timestamp.now(),
+        ...(askedSince ? {} : { pendingNight: "" }),
+      });
     }
-    return true;
+    return { allIn };
   });
 }
 

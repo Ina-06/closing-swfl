@@ -23,6 +23,7 @@ import { Fold } from "@/components/ui/Fold";
 import { ScorecardBubble } from "@/components/ui/Scorecard";
 import { None, Performance, Rescues, Tinted } from "@/components/closer/DispatchFacts";
 import { flagsOn } from "@/components/closer/DriverCard";
+import { DvicDamage } from "@/components/closer/DvicDamage";
 import { DvicStrip } from "@/components/closer/DvicStrip";
 import { PendingRepairs } from "@/components/closer/PendingRepairs";
 import { RowRecord, ScorecardRecord } from "@/components/closer/RowRecord";
@@ -56,7 +57,7 @@ import { TimeEditList } from "@/components/closer/TimeEditList";
 import { boxPatch, boxValue, type FormBox, type FormLayout } from "@/lib/formBoxes";
 import { boxSpan } from "@/components/ui/boxSpan";
 import type { WeekCard } from "@/lib/scorecards";
-import { withNotes, type VanFlags } from "@/lib/vanIssues";
+import { addSentence, dropSentence, withNotes, type VanFlags } from "@/lib/vanIssues";
 import { vanDigits } from "@/lib/vans";
 import { setTimeEditSubmitted } from "@/lib/db/timeEdits";
 import type { Entry, TimeEdit, VanRecord } from "@/lib/types";
@@ -1091,7 +1092,22 @@ function VanPanel({
     onSave({ vanOk: value });
   }
 
+  /**
+   * What the photos showed, once he has said it is real: into the box after
+   * anything he has typed, saved or not, and the van crossed with it. Taking
+   * it back takes the words out and leaves the cross to him.
+   */
+  function answerDamage(text: string, decision: "real" | "no") {
+    const real = decision === "real";
+    const next = (real ? addSentence : dropSentence)(issues.value, text);
+    if (!real && next === issues.value.trim()) return;
+    issues.replace(next);
+    if (real) setCrossedNow(true);
+    onSave({ vanIssues: next, ...(real ? { vanOk: false } : {}) });
+  }
+
   const dvic = postDvic.viewOf(entry);
+  const damage = postDvic.damageOf(entry);
   const askDvic = useCallback(
     (again: boolean) => postDvic.ask(entry, again),
     [postDvic, entry],
@@ -1297,6 +1313,17 @@ function VanPanel({
             van={entry.van}
             firstName={entry.fullName.trim().split(/\s+/)[0]}
             onAsk={askDvic}
+          />
+        ) : null}
+        {confirmed && !typing && dvic && damage ? (
+          <DvicDamage
+            key={`damage ${entry.van}`}
+            damage={damage}
+            dvic={dvic}
+            nightKey={postDvic.nightKey}
+            van={entry.van}
+            open={postDvic.open}
+            onAnswer={answerDamage}
           />
         ) : null}
         <CheckBar

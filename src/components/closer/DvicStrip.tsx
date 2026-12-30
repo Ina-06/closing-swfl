@@ -166,25 +166,34 @@ function detailOf(view: DvicView, firstName: string): string {
 
 /** The answer. Colour only once there is one. */
 function Status({ view }: { view: DvicView }) {
-  if (view.state === "checking") {
-    return (
-      <span className="flex shrink-0 items-center gap-2 pr-1 text-[13px] font-semibold text-ink-muted">
-        <span
-          aria-hidden="true"
-          className="size-4 animate-spin rounded-full border-2 border-line-strong border-t-ink-muted motion-reduce:animate-none"
-        />
-        Checking
-      </span>
-    );
-  }
+  if (view.state === "checking") return <DvicSpinner />;
   if (view.state === "notChecked") {
     return <span className="shrink-0 text-[13px] font-semibold text-ink-muted">Not checked</span>;
   }
-  const done = view.state === "done";
+  return view.state === "done" ? (
+    <DvicPill tone="done">Done · {time(view.post.at)}</DvicPill>
+  ) : (
+    <DvicPill tone="warn">Not done</DvicPill>
+  );
+}
+
+export function DvicSpinner() {
+  return (
+    <span className="flex shrink-0 items-center gap-2 pr-1 text-[13px] font-semibold text-ink-muted">
+      <span
+        aria-hidden="true"
+        className="size-4 animate-spin rounded-full border-2 border-line-strong border-t-ink-muted motion-reduce:animate-none"
+      />
+      Checking
+    </span>
+  );
+}
+
+export function DvicPill({ tone, children }: { tone: "done" | "warn"; children: React.ReactNode }) {
   return (
     <span
       className={`animate-fade flex min-h-8 shrink-0 items-center gap-1.5 rounded-full pl-2 pr-3 text-[13px] font-bold ${
-        done ? "bg-arrived-soft text-arrived" : "bg-warn-soft text-warn"
+        tone === "done" ? "bg-arrived-soft text-arrived" : "bg-warn-soft text-warn"
       }`}
     >
       <svg
@@ -197,9 +206,9 @@ function Status({ view }: { view: DvicView }) {
         className="size-4"
         aria-hidden="true"
       >
-        {done ? <path d="M5.5 12.5l4.3 4.3L18.5 8" /> : <path d="M12 5.5v8M12 18.4v.1" />}
+        {tone === "done" ? <path d="M5.5 12.5l4.3 4.3L18.5 8" /> : <path d="M12 5.5v8M12 18.4v.1" />}
       </svg>
-      <span className="tnum">{done ? `Done · ${time(view.post.at)}` : "Not done"}</span>
+      <span className="tnum">{children}</span>
     </span>
   );
 }
@@ -212,6 +221,15 @@ export function DvicMissed({ at, short = false }: { at: number; short?: boolean 
       className="shrink-0 rounded-full border border-warn-line bg-warn-soft px-2 py-0.5 text-[11px] font-bold text-warn"
     >
       {short ? "No Post DVIC" : "Post DVIC not done"}
+    </span>
+  );
+}
+
+/** On the finished driver's card: the photos turned something up after he left. */
+export function DamageLeft() {
+  return (
+    <span className="shrink-0 rounded-full border border-warn-line bg-warn-soft px-2 py-0.5 text-[11px] font-bold text-warn">
+      Possible new damage
     </span>
   );
 }

@@ -87,6 +87,28 @@ export function withNotes(current: string, flags: VanFlags): string {
 }
 
 /**
+ * A sentence put after whatever is in the box, once. Tapped twice, or typed by
+ * him already, it is not written again.
+ */
+export function addSentence(current: string, sentence: string): string {
+  const was = current.trim();
+  if (was.toLowerCase().includes(sentence.toLowerCase())) return was;
+  return was ? `${was.replace(/[.\s]+$/, "")}. ${sentence}` : sentence;
+}
+
+/** The same sentence back out. One he has reworded is his, and stays. */
+export function dropSentence(current: string, sentence: string): string {
+  const at = current.toLowerCase().indexOf(sentence.toLowerCase());
+  if (at === -1) return current.trim();
+  const before = current.slice(0, at).trim();
+  const after = current.slice(at + sentence.length);
+  // Only a whole one: he may have carried on from it.
+  if (!/^\s*([.,;]|$)/.test(after) || (before && !/[.,;]$/.test(before))) return current.trim();
+  const rest = after.replace(/^[.,;\s]+/, "");
+  return rest ? `${before} ${rest}`.trim() : before.replace(/[.,;\s]+$/, "");
+}
+
+/**
  * Take our own sentences off the front, and nothing else.
  *
  * Only from the front, and only when the phrase ends where a phrase should —

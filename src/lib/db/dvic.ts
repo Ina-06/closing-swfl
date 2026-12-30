@@ -16,6 +16,8 @@ import {
   type DvicView,
   type LocalAsk,
 } from "@/lib/dvic";
+import { damageView, readAi, undecided, type DamageView, type DvicAi } from "@/lib/dvicDamage";
+import { DEFAULT_DVIC_MODEL, dvicModel } from "@/lib/dvicModels";
 import { getDb } from "@/lib/firebase/client";
 import type { Entry, VanRecord } from "@/lib/types";
 
@@ -39,26 +41,32 @@ function useNow(): number {
   );
 }
 
-/** Whether the check is on. Off until Settings says otherwise, and when it cannot be read. */
+/** Whether the check and the comparing are on. Off until Settings says otherwise, and when it cannot be read. */
 export function useDvicOn() {
   const [on, setOn] = useState<boolean | null>(null);
+  const [aiOn, setAiOn] = useState(false);
+  const [model, setModel] = useState(DEFAULT_DVIC_MODEL);
   const [error, setError] = useState<string | null>(null);
   useEffect(
     () =>
       listen(
         doc(getDb(), "settings", "dvic"),
         (snapshot) => {
-          setOn(snapshot.data()?.enabled === true);
+          const data = snapshot.data();
+          setOn(data?.enabled === true);
+          setAiOn(data?.enabled === true && data.aiEnabled === true);
+          setModel(dvicModel(data?.model)?.id ?? DEFAULT_DVIC_MODEL);
           setError(null);
         },
         (refused) => {
           setOn(false);
+          setAiOn(false);
           setError(refused.message);
         },
       ),
     [],
   );
-  return { on: on === true, loading: on === null, error };
+  return { on: on === true, aiOn, model, loading: on === null, error };
 }
 
 /** Whether a laptop is reading Cortex. Undefined until known. */
@@ -79,6 +87,12 @@ export type DvicCheck = {
   nightKey: string;
   /** What to say about this driver's van, or null for nothing at all. */
   viewOf: (entry: Entry) => DvicView | null;
+  /** What comparing its photos found, or null for nothing at all. */
+  damageOf: (entry: Entry) => DamageView | null;
+  /** Clocked out, with something found that nobody has answered. */
+  damageLeft: (entry: Entry) => boolean;
+  /** Tonight, and not ended. */
+  open: boolean;
   /** Ask for the van, once for each form; `again` asks whatever was asked before. */
   ask: (entry: Entry, again?: boolean) => void;
 };
@@ -95,10 +109,10 @@ export function useDvic(
   sessionOpen: boolean,
   lookupVan: (written: string) => VanRecord | null,
 ): DvicCheck {
-  const { on } = useDvicOn();
+  const { on, aiOn } = useDvicOn();
   const connector = useConnector(on);
   const now = useNow();
-  const [vans, setVans] = useState<ReadonlyMap<string, DvicVan> | null>(null);
+  const [vans, setVans] = useState<ReadonlyMap<string, DvicVan & { ai: Record<string, DvicAi> }> | null>(null);
   const [asks, setAsks] = useState<Record<string, LocalAsk>>({});
 
   useEffect(() => {
@@ -106,7 +120,7 @@ export function useDvic(
     return listen(
       collection(getDb(), "dvicNights", nightKey, "vans"),
       (snapshot) =>
-        setVans(new Map(snapshot.docs.map((one) => [one.id, readDvicVan(one.data(), one.id)]))),
+        setVans(new Map(snapshot.docs.map((one) => [one.id, { ...readDvicVan(one.data(), one.id), ai: readAi(one.data().ai) }]))),
       () => setVans(new Map()),
     );
   }, [on, nightKey]);
@@ -133,6 +147,20 @@ export function useDvic(
     [ready, lookupVan, vans, connector, asks, now, open],
   );
 
+  const damageOf = useCallback(
+    (entry: Entry): DamageView | null => {
+      const dvic = viewOf(entry);
+      if (!dvic || (dvic.state === "notChecked" && dvic.reason === "noVan")) return null;
+      const van = dvic.state === "done" ? vans?.get(dvic.vanId) : undefined;
+      return damageView({ dvic, ai: van?.ai ?? {}, readAt: van?.readAt ?? null, on: aiOn, open, now });
+    },
+    [viewOf, vans, aiOn, open, now],
+  );
+  const damageLeft = useCallback(
+    (entry: Entry) => entry.status === "clockedOut" && undecided(damageOf(entry)).length > 0,
+    [damageOf],
+  );
+
   const ask = useCallback(
     (entry: Entry, again = false) => {
       const van = lookupVan(entry.van);
@@ -153,7 +181,10 @@ export function useDvic(
     [ready, open, lookupVan, asks, vans, nightKey],
   );
 
-  return useMemo(() => ({ nightKey, viewOf, ask }), [nightKey, viewOf, ask]);
+  return useMemo(
+    () => ({ nightKey, viewOf, damageOf, damageLeft, open, ask }),
+    [nightKey, viewOf, damageOf, damageLeft, open, ask],
+  );
 }
 
 /** Dispatch's one line about the laptop, or null while there is nothing to say. */
@@ -166,12 +197,33 @@ export function useDvicLaptop(): { connector: DvicConnector | null; now: number 
 
 /* -------------------------------------------------------------- settings */
 
-export async function saveDvicOn(enabled: boolean, updatedBy: string) {
-  await setDoc(doc(getDb(), "settings", "dvic"), {
-    enabled,
-    updatedAt: serverTimestamp(),
-    updatedBy,
-  });
+export async function saveDvic(
+  change: { enabled?: boolean; aiEnabled?: boolean; model?: string },
+  updatedBy: string,
+) {
+  await setDoc(
+    doc(getDb(), "settings", "dvic"),
+    { ...change, updatedAt: serverTimestamp(), updatedBy },
+    { merge: true },
+  );
+}
+
+/** Why the last photos were not compared, or "" when they were. */
+export function useAiTrouble() {
+  const [trouble, setTrouble] = useState("");
+  useEffect(
+    () =>
+      listen(
+        doc(getDb(), "dvicMeta", "ai"),
+        (snapshot) => {
+          const code: unknown = snapshot.data()?.error;
+          setTrouble(typeof code === "string" ? code : "");
+        },
+        () => setTrouble(""),
+      ),
+    [],
+  );
+  return trouble;
 }
 
 /** Who is emailed on which days. The settings screen's alone. */

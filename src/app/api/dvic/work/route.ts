@@ -12,6 +12,10 @@ import {
   requireLaptop,
   tonightNow,
 } from "@/lib/server/dvic";
+import { checkPhotos, checksDue } from "@/lib/server/dvicAi";
+
+/** For a comparing it picks up after answering. */
+export const maxDuration = 300;
 
 /**
  * The laptop's heartbeat, and the next van to read.
@@ -46,6 +50,15 @@ export async function POST(request: Request) {
       alertOutage(station, night).catch((error) => console.error("DVIC alert failed:", error)),
     );
   }
+
+  after(async () => {
+    try {
+      const vans = await checksDue(night);
+      await Promise.all(vans.map((vanId) => checkPhotos(night, vanId)));
+    } catch (error) {
+      console.error("DVIC photos not compared:", error);
+    }
+  });
 
   const session = getAdminDb().doc(`sessions/${night}`);
   const [expected, home, job] = await Promise.all([

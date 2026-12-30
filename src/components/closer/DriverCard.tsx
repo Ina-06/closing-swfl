@@ -1,6 +1,6 @@
 "use client";
 
-import { DvicMissed } from "@/components/closer/DvicStrip";
+import { DamageLeft, DvicMissed } from "@/components/closer/DvicStrip";
 import { FLAGS, FlagTag } from "@/components/ui/FlagToggle";
 import { WaveBubble } from "@/components/ui/WaveBubble";
 import { stationTimeLabel } from "@/lib/constants";
@@ -336,6 +336,7 @@ export function DoneCard({
   wave = null,
   timeEdit,
   dvicMissed = null,
+  damageLeft = false,
   onOpen,
 }: {
   entry: Entry;
@@ -343,6 +344,8 @@ export function DoneCard({
   timeEdit: string;
   /** When his Post DVIC was last found not done, or null. */
   dvicMissed?: number | null;
+  /** The photos show something new that nobody has answered. */
+  damageLeft?: boolean;
   onOpen: () => void;
 }) {
   // Stamped when the closer clocked him out, or relayed to the dispatcher over the
@@ -418,6 +421,11 @@ export function DoneCard({
       {dvicMissed !== null ? (
         <span className="mt-1.5 flex pl-[76px]">
           <DvicMissed at={dvicMissed} />
+        </span>
+      ) : null}
+      {damageLeft ? (
+        <span className="mt-1.5 flex pl-[76px]">
+          <DamageLeft />
         </span>
       ) : null}
 

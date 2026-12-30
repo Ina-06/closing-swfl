@@ -48,3 +48,6 @@ next-env.d.ts
 
 # pdf.js helper files, copied from node_modules before dev and build
 /public/pdfjs/
+
+# real van photos, for scripts/dvic-compare.mjs
+/dvic-vans/

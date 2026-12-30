@@ -5,7 +5,8 @@ import { Button } from "@/components/ui/Button";
 import { ErrorNote, Label, SoftWarning, TextInput } from "@/components/ui/Field";
 import { Segmented } from "@/components/ui/Segmented";
 import { useAuth } from "@/lib/auth/AuthProvider";
-import { saveAlertPeople, saveDvicOn, useAlertPeople, useDvicOn } from "@/lib/db/dvic";
+import { saveAlertPeople, saveDvic, useAiTrouble, useAlertPeople, useDvicOn } from "@/lib/db/dvic";
+import { DVIC_MODELS, centsPerVan } from "@/lib/dvicModels";
 import { MAX_ALERT_PEOPLE, isEmail, type AlertPerson } from "@/lib/dvic";
 
 /** Monday first, the way a shift list is written. 0 is Sunday. */
@@ -22,6 +23,15 @@ const DAYS = [
 const FAILED =
   "That did not save. If it keeps happening, the newest Firestore rules may not be published yet.";
 
+/** Why photos are not being compared, for whoever can do something about it. */
+const TROUBLE: Record<string, string> = {
+  noKey: "The Gemini key is missing. Add GEMINI_API_KEY in Vercel, then deploy again.",
+  noCredits: "Gemini has run out of credits. Add some in Google AI Studio, under Billing.",
+  refused: "Gemini refused the last photos. Check the key and the billing in Google AI Studio.",
+  noModel: "Google no longer offers this model. Pick another one.",
+  limit: "Tonight's limit on photo checks was reached. It starts again tomorrow night.",
+};
+
 const daysOf = (days: readonly number[]) =>
   days.length === 7
     ? "Every day"
@@ -30,8 +40,9 @@ const daysOf = (days: readonly number[]) =>
 /** The Post DVIC check: on or off, and who hears about it when the laptop stops. */
 export function DvicSettings() {
   const auth = useAuth();
-  const { on, loading: onLoading, error: onError } = useDvicOn();
+  const { on, aiOn, model, loading: onLoading, error: onError } = useDvicOn();
   const { people, loading, error: readError } = useAlertPeople();
+  const trouble = useAiTrouble();
   const [draft, setDraft] = useState<AlertPerson[] | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -105,7 +116,7 @@ export function DvicSettings() {
               ariaLabel="Post DVIC check"
               tone="brand"
               value={on ? "on" : "off"}
-              onChange={(next) => void write((uid) => saveDvicOn(next === "on", uid))}
+              onChange={(next) => void write((uid) => saveDvic({ enabled: next === "on" }, uid))}
               options={[
                 { key: "off", label: "Off" },
                 { key: "on", label: "On" },
@@ -118,6 +129,65 @@ export function DvicSettings() {
           needs a dispatch laptop connected, which is done in Dispatch under Codes.
         </p>
       </section>
+
+      {on ? (
+        <section aria-labelledby="damage-title" className="rounded-2xl border border-line bg-surface p-4">
+          <div className="flex items-center justify-between gap-3">
+            <h2 id="damage-title" className="text-[19px] font-bold tracking-tight">
+              Damage check
+            </h2>
+            <Segmented
+              ariaLabel="Damage check"
+              tone="brand"
+              value={aiOn ? "on" : "off"}
+              onChange={(next) => void write((uid) => saveDvic({ aiEnabled: next === "on" }, uid))}
+              options={[
+                { key: "off", label: "Off" },
+                { key: "on", label: "On" },
+              ]}
+            />
+          </div>
+          <p className="mt-2 text-[14px] leading-relaxed text-ink-muted">
+            Google Gemini compares the pre and post photos and points out possible new damage. The
+            closer decides what is real. The photos are sent to Google, and each van costs money.
+          </p>
+          {aiOn && TROUBLE[trouble] ? (
+            <div className="mt-3">
+              <SoftWarning>{TROUBLE[trouble]}</SoftWarning>
+            </div>
+          ) : null}
+          {aiOn ? (
+            <div role="radiogroup" aria-label="Which model" className="mt-4 divide-y divide-line border-t border-line">
+              {DVIC_MODELS.map((one) => (
+                <button
+                  key={one.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={one.id === model}
+                  onClick={() => void write((uid) => saveDvic({ model: one.id }, uid))}
+                  className="flex min-h-14 w-full items-center gap-3 py-3 text-left"
+                >
+                  <span
+                    aria-hidden="true"
+                    className={`grid size-6 shrink-0 place-items-center rounded-full border-2 ${
+                      one.id === model ? "border-brand" : "border-line-strong"
+                    }`}
+                  >
+                    {one.id === model ? <span className="size-3 rounded-full bg-brand" /> : null}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[15px] font-semibold text-ink">{one.label}</span>
+                    <span className="mt-0.5 block text-[13px] leading-snug text-ink-muted">{one.note}</span>
+                  </span>
+                  <span className="tnum shrink-0 text-[13px] font-semibold text-ink-muted">
+                    About {centsPerVan(one)} a van
+                  </span>
+                </button>
+              ))}
+            </div>
+          ) : null}
+        </section>
+      ) : null}
 
       <section aria-labelledby="dvic-alerts">
         <div className="flex min-h-11 items-center justify-between gap-3">

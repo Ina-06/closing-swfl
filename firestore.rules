@@ -424,8 +424,11 @@ service cloud.firestore {
                             && request.resource.data.boxes.size() <= 24;
       allow create, update: if isSettings()
                             && docId == 'dvic'
-                            && request.resource.data.keys().hasOnly(['enabled', 'updatedAt', 'updatedBy'])
-                            && request.resource.data.enabled is bool;
+                            && request.resource.data.keys().hasOnly(['enabled', 'aiEnabled', 'model', 'updatedAt', 'updatedBy'])
+                            && request.resource.data.get('enabled', false) is bool
+                            && request.resource.data.get('aiEnabled', false) is bool
+                            && request.resource.data.get('model', '') is string
+                            && request.resource.data.get('model', '').size() <= 60;
       allow delete: if false;
     }
 
@@ -443,14 +446,15 @@ service cloud.firestore {
     }
 
     // Tonight's DVICs, one document a van, and whether a laptop is reading
-    // Cortex. Written only by the server, in /api/dvic. An opening code and HR
-    // have no use for either.
+    // Cortex and the photos are being compared, which Settings shows too.
+    // Written only by the server, in /api/dvic. An opening code and HR have no
+    // use for either.
     match /dvicNights/{night}/vans/{vanId} {
       allow read: if isCloser() || isDispatcher();
       allow write: if false;
     }
     match /dvicMeta/{docId} {
-      allow read: if isCloser() || isDispatcher();
+      allow read: if isCloser() || isDispatcher() || isSettings();
       allow write: if false;
     }
 

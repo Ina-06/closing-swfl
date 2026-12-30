@@ -1,7 +1,9 @@
+import { after } from "next/server";
 import { PHOTO_VIEWS, type DvicPhotoView } from "@/lib/dvic";
 import { stationNightKey } from "@/lib/constants";
 import { getAdminBucket } from "@/lib/firebase/admin";
 import { addPhoto, hasInspection, isId, photosSeen, refuse, reply, requireLaptop } from "@/lib/server/dvic";
+import { checkPhotos } from "@/lib/server/dvicAi";
 import { sniffQrType } from "@/lib/vanQr";
 
 /**
@@ -10,9 +12,13 @@ import { sniffQrType } from "@/lib/vanQr";
  *
  * Or, once through them all, JSON: { night, vanId, inspectionId, count }, for
  * how many Cortex had. Sending either twice changes nothing.
+ *
+ * The one that completes a trip's photos has them compared, after the answer.
  */
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+/** For the comparing. The laptop has its answer long before. */
+export const maxDuration = 300;
 
 const MAX_BYTES = 4 * 1024 * 1024;
 const EXTENSION = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" } as const;
@@ -41,7 +47,7 @@ export async function POST(request: Request) {
     if (!Number.isInteger(count) || count < 0 || count > PHOTO_VIEWS.length) {
       return refuse("Malformed request.", 400);
     }
-    return (await photosSeen(which, count)) ? reply({ ok: true }) : refuse("No such inspection.", 404);
+    return answer(await photosSeen(which, count));
   }
 
   const view = body.view as DvicPhotoView;
@@ -67,6 +73,15 @@ export async function POST(request: Request) {
     console.error(`Could not save ${path}:`, error);
     return refuse("The photo could not be saved.", 502);
   }
-  await addPhoto(which, view, { path, width: size(body.width), height: size(body.height) });
-  return reply({ ok: true });
+  return answer(await addPhoto(which, view, { path, width: size(body.width), height: size(body.height) }));
+
+  function answer(saved: { allIn: boolean } | null) {
+    if (!saved) return refuse("No such inspection.", 404);
+    if (saved.allIn) {
+      after(() =>
+        checkPhotos(night, which.vanId).catch((error) => console.error("DVIC photos not compared:", error)),
+      );
+    }
+    return reply({ ok: true });
+  }
 }

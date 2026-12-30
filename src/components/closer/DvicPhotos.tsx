@@ -7,49 +7,14 @@ import { useCompareZoom } from "@/components/closer/useCompareZoom";
 import { postAuthed } from "@/lib/api";
 import { stationTimeLabel } from "@/lib/constants";
 import { PHOTO_VIEWS, type DvicInspection, type DvicPhotoView } from "@/lib/dvic";
+import { VIEW_LABEL } from "@/lib/dvicDamage";
 import { lockScroll } from "@/lib/scrollLock";
 
-const VIEW_LABEL: Record<DvicPhotoView, string> = {
-  front: "Front",
-  driver: "Driver side",
-  back: "Back",
-  passenger: "Passenger side",
-  cab: "Cab",
-  cargo: "Cargo",
-};
-
-/**
- * A van's pre and post DVIC photos, the same view of each beside the other,
- * full screen on black like the registration viewer.
- *
- * Both move and zoom as one, so the same corner of the bumper is on both
- * sides: that is the whole point of having them together.
- */
-export function DvicPhotos({
-  nightKey,
-  vanId,
-  van,
-  pre,
-  post,
-  onClose,
-}: {
-  nightKey: string;
-  vanId: string;
-  van: string;
-  pre: DvicInspection | null;
-  post: DvicInspection;
-  onClose: () => void;
-}) {
+/** Links to a van's photos. Asked for again when `count` moves: another has come in. */
+export function usePhotoLinks(nightKey: string, vanId: string, count: number) {
   const [links, setLinks] = useState<PhotoLinks | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
-  const views = PHOTO_VIEWS.filter((one) => post.photos[one] || pre?.photos[one]);
-  const [view, setView] = useState<DvicPhotoView>(views[0] ?? "front");
-  const closeButton = useRef<HTMLButtonElement>(null);
-  const { bind, style, zoomed, reset } = useCompareZoom();
-
-  // Again when another photo has come in, for its link.
-  const count = Object.keys(post.photos).length + Object.keys(pre?.photos ?? {}).length;
   useEffect(() => {
     let live = true;
     postAuthed("/api/dvic/photos", { night: nightKey, vanId })
@@ -66,6 +31,42 @@ export function DvicPhotos({
       live = false;
     };
   }, [nightKey, vanId, count, attempt]);
+  const retry = useCallback(() => setAttempt((was) => was + 1), []);
+  return { links, error, retry };
+}
+
+/**
+ * A van's pre and post DVIC photos, the same view of each beside the other,
+ * full screen on black like the registration viewer.
+ *
+ * Both move and zoom as one, so the same corner of the bumper is on both
+ * sides: that is the whole point of having them together.
+ */
+export function DvicPhotos({
+  nightKey,
+  vanId,
+  van,
+  pre,
+  post,
+  start,
+  onClose,
+}: {
+  nightKey: string;
+  vanId: string;
+  van: string;
+  pre: DvicInspection | null;
+  post: DvicInspection;
+  /** The view it opens on. The first there is, without it. */
+  start?: DvicPhotoView;
+  onClose: () => void;
+}) {
+  const views = PHOTO_VIEWS.filter((one) => post.photos[one] || pre?.photos[one]);
+  const [view, setView] = useState<DvicPhotoView>(start ?? views[0] ?? "front");
+  const closeButton = useRef<HTMLButtonElement>(null);
+  const { bind, style, zoomed, reset } = useCompareZoom();
+
+  const count = Object.keys(post.photos).length + Object.keys(pre?.photos ?? {}).length;
+  const { links, error, retry } = usePhotoLinks(nightKey, vanId, count);
 
   const show = useCallback(
     (next: DvicPhotoView) => {
@@ -144,7 +145,7 @@ export function DvicPhotos({
             <p className="text-[16px] font-semibold leading-snug">{error}</p>
             <button
               type="button"
-              onClick={() => setAttempt((was) => was + 1)}
+              onClick={retry}
               className="mt-5 min-h-12 rounded-full bg-white px-6 text-[15px] font-bold text-black active:scale-95"
             >
               Try again
@@ -162,7 +163,7 @@ export function DvicPhotos({
                 ) : null}
               </figcaption>
               <div data-pane className="relative min-h-0 flex-1 overflow-hidden rounded-lg bg-white/5">
-                <Photo
+                <DvicPhoto
                   key={`${inspection?.id}:${view}`}
                   has={inspection?.photos[view] !== undefined}
                   url={inspection ? links?.[inspection.id]?.[view] : undefined}
@@ -201,7 +202,7 @@ export function DvicPhotos({
   );
 }
 
-function Photo({
+export function DvicPhoto({
   has,
   url,
   alt,
@@ -210,7 +211,7 @@ function Photo({
   has: boolean;
   url: string | undefined;
   alt: string;
-  style: React.CSSProperties;
+  style?: React.CSSProperties;
 }) {
   const [state, setState] = useState<"loading" | "ready" | "failed">("loading");
   const note = !has ? "No photo" : state === "failed" ? "This photo is not there any more" : null;
