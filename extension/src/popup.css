@@ -1,0 +1,47 @@
+/* The app's own colours and shapes, from src/app/globals.css. */
+:root {
+  --canvas: #f4f6f9;
+  --surface: #ffffff;
+  --ink: #0e1419;
+  --ink-muted: #59636f;
+  --ink-faint: #8a94a1;
+  --line: #e1e6ec;
+  --line-strong: #c8d0da;
+  --brand: #2d54e0;
+  --brand-hover: #2445bd;
+  --arrived: #0b8a5c;
+  --warn: #a35a06;
+  --overdue: #d61f4b;
+  --overdue-soft: #ffeef2;
+}
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+body {
+  width: 320px;
+  background: var(--canvas);
+  color: var(--ink);
+  font: 14px/1.45 "Plus Jakarta Sans", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+}
+header { display: flex; align-items: center; gap: 10px; padding: 14px 16px; font-weight: 700; }
+header img { border-radius: 8px; }
+header small { margin-left: auto; max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-muted); font-size: 12px; font-weight: 500; }
+main { margin: 0 12px 12px; padding: 18px 16px 16px; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); }
+h1 { font-size: 19px; line-height: 1.25; letter-spacing: -0.02em; }
+#line { margin-top: 6px; color: var(--ink-muted); }
+form, dl, #open { margin-top: 16px; }
+label { display: block; margin-bottom: 6px; color: var(--ink-muted); font-size: 13px; font-weight: 600; }
+input { width: 100%; height: 52px; border: 1px solid var(--line-strong); border-radius: 14px; background: var(--surface); color: var(--ink); font: 700 22px/1 ui-monospace, Consolas, monospace; letter-spacing: 0.08em; text-align: center; }
+input::placeholder { color: var(--ink-faint); font-weight: 400; }
+button { width: 100%; height: 46px; margin-top: 12px; border: 0; border-radius: 14px; background: var(--brand); color: #fff; font: inherit; font-size: 15px; font-weight: 700; cursor: pointer; transition: background 150ms, transform 150ms; }
+button:hover { background: var(--brand-hover); }
+button:active { transform: scale(0.98); }
+button:disabled { opacity: 0.5; cursor: default; }
+:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+#error { margin-top: 8px; padding: 8px 12px; border-radius: 10px; background: var(--overdue-soft); color: var(--overdue); font-size: 13px; }
+dl { border-top: 1px solid var(--line); }
+dl div { display: flex; justify-content: space-between; padding: 10px 0; }
+dl div + div { border-top: 1px solid var(--line); padding-bottom: 0; }
+dt { color: var(--ink-muted); }
+dd { font-weight: 600; font-variant-numeric: tabular-nums; }
+dd.ok { color: var(--arrived); }
+dd.wrong { color: var(--warn); }

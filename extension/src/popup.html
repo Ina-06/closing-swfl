@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>SWFL Post DVIC</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <header>
+      <img src="icons/48.png" alt="" width="28" height="28" />
+      <span>Post DVIC</span>
+      <small id="label"></small>
+    </header>
+    <main aria-live="polite">
+      <h1 id="title"></h1>
+      <p id="line"></p>
+      <form id="pair" hidden>
+        <label for="code">Code</label>
+        <input id="code" inputmode="numeric" autocomplete="off" maxlength="9" placeholder="0000 0000" />
+        <p id="error" role="alert" hidden></p>
+        <button id="connect">Connect this laptop</button>
+      </form>
+      <dl id="facts" hidden>
+        <div><dt>Cortex</dt><dd id="cortex"></dd></div>
+        <div><dt>Last check-in</dt><dd id="seen"></dd></div>
+      </dl>
+      <button id="open" hidden>Open Cortex</button>
+    </main>
+    <script src="popup.js"></script>
+  </body>
+</html>

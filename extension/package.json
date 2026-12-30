@@ -1,0 +1,14 @@
+{
+  "name": "swfl-dvic-extension",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc && node build.mjs",
+    "check": "tsc"
+  },
+  "devDependencies": {
+    "@types/chrome": "^0.3.10",
+    "esbuild": "^0.28.2",
+    "typescript": "^5"
+  }
+}
