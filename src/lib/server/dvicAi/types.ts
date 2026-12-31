@@ -1,14 +1,22 @@
 /** One thing shown to a model, in order: words, or a photo. */
 export type AiPart =
   | { text: string }
-  | { image: Uint8Array; type: string };
+  /** `small` when there is little in it: sent at half the detail, for half the price. */
+  | { image: Uint8Array; type: string; small?: boolean };
 
 export type AiQuestion = {
   system: string;
   parts: AiPart[];
   /** JSON Schema the answer has to fit. Checked again here whatever it says. */
   schema: unknown;
+  /** How much it may think first. Not every model takes MINIMAL. */
+  thinking?: "MINIMAL" | "LOW";
+  /** How long to wait for it. */
+  timeoutMs: number;
 };
+
+/** A question before anybody has said how long it may take. */
+export type AiAsk = Omit<AiQuestion, "timeoutMs">;
 
 export type AiAnswer = { text: string; tokensIn: number; tokensOut: number };
 

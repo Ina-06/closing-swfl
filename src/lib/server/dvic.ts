@@ -14,8 +14,7 @@ import {
   readInspections,
   type ConnectorState,
   type DvicInspection,
-  type DvicPhoto,
-  type DvicPhotoView,
+  type DvicPhotos,
 } from "@/lib/dvic";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { sendEmail } from "@/lib/server/email";
@@ -390,21 +389,28 @@ export async function hasInspection({ night, vanId, inspectionId }: WhichInspect
   return readInspections(stored.get("inspections")).some((one) => one.id === inspectionId);
 }
 
-/** A photo is in Storage: note it on its inspection. */
-export const addPhoto = (which: WhichInspection, view: DvicPhotoView, photo: DvicPhoto) =>
-  changeInspection(which, (one) => ({ ...one, photos: { ...one.photos, [view]: photo } }));
+/** Photos are in Storage: note them on their inspection. */
+const withPhotos = (one: DvicInspection, photos: DvicPhotos): DvicInspection => ({
+  ...one,
+  photos: { ...one.photos, ...photos },
+});
+export const addPhotos = (which: WhichInspection, photos: DvicPhotos, count?: number) =>
+  changeInspection(which, (one) =>
+    count === undefined ? withPhotos(one, photos) : seen(withPhotos(one, photos), count, false),
+  );
 
 /**
  * The laptop has been through an inspection's photos and Cortex had this many.
  * None at all is only believed after a few tries: they can arrive after it.
  * A pre-trip is hours old, so there Cortex saying "none" itself is enough.
  */
+function seen(one: DvicInspection, count: number, saidNone: boolean): DvicInspection {
+  const photoTries = one.photoTries + 1;
+  const known = count > 0 || photoTries >= PHOTO_TRIES || (saidNone && one.phase === "pre");
+  return { ...one, photoTries, photoCount: known ? count : one.photoCount };
+}
 export const photosSeen = (which: WhichInspection, count: number, saidNone = false) =>
-  changeInspection(which, (one) => {
-    const photoTries = one.photoTries + 1;
-    const known = count > 0 || photoTries >= PHOTO_TRIES || (saidNone && one.phase === "pre");
-    return { ...one, photoTries, photoCount: known ? count : one.photoCount };
-  });
+  changeInspection(which, (one) => seen(one, count, saidNone));
 
 /** The last time any van was asked for, or 0. */
 export async function lastAsked(): Promise<number> {

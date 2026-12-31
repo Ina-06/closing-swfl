@@ -34,7 +34,7 @@ export async function call<T>(route: string, body: unknown, token = ""): Promise
       body: form ? body : JSON.stringify(body),
       credentials: "omit",
       redirect: "error",
-      signal: AbortSignal.timeout(20_000),
+      signal: AbortSignal.timeout(form ? 60_000 : 20_000),
     });
   } catch {
     throw new Refused(0, "No connection. Check the internet and try again.");

@@ -31,11 +31,16 @@ import { findVan, vanNumber } from "@/lib/vans";
 
 const PROVIDERS: Record<DvicModel["provider"], AiProvider> = { gemini };
 
-/** Once, and once more if that failed for any reason. Nothing else asks again: it costs money. */
+/**
+ * A question to Gemini that fails, for any reason, is asked once more at once:
+ * see inspect.ts. This is the job, taken up a second time only if the server
+ * was cut off or the photos did not open, and then nothing in it is repeated.
+ * Nothing else asks again: it costs money.
+ */
 const TRIES = 2;
-/** Longer than a model is given to answer. */
+/** Longer than every question asked twice. */
 const LEASE_MS = 200_000;
-const AGAIN_MS = 20_000;
+const AGAIN_MS = 5_000;
 /** Vans in one night, tries counted, whatever happens. About twice a full night's vans. */
 export const NIGHT_CALLS = 100;
 /** Gemini takes 20 MB in all, and photos grow by a third on the way. */
@@ -170,18 +175,18 @@ export async function checkPhotos(night: string, vanId: string): Promise<void> {
   if (!job) return;
   const { post, pre, views, alone, model, leaseId, tries } = job;
 
-  let looked: Inspected = { result: null, error: null, tokensIn: 0, tokensOut: 0, cost: 0 };
+  let looked: Inspected = { result: null, error: null, tokensIn: 0, tokensOut: 0, cost: 0, findMs: 0 };
   const began = Date.now();
   try {
     const [pairs, known] = await Promise.all([
       photoPairs(night, vanId, job),
       knownIssues(vanId, [post.driverName, pre?.driverName ?? ""]),
     ]);
-    looked = await inspect(PROVIDERS[model.provider], model, pairs, known);
+    looked = await inspect(PROVIDERS[model.provider], model, pairs, known, tries === 1);
   } catch (problem) {
     looked.error = problem instanceof AiError ? problem : new AiError("busy", String(problem));
   }
-  const { result, error, tokensIn, tokensOut, cost } = looked;
+  const { result, error, tokensIn, tokensOut, cost, findMs } = looked;
   if (error) console.error(`DVIC photos of ${vanId}, try ${tries}: ${error.code}, ${error.message}`);
 
   await getAdminDb().runTransaction(async (transaction) => {
@@ -202,12 +207,13 @@ export async function checkPhotos(night: string, vanId: string): Promise<void> {
     const was = stored.get("ai")?.[post.id];
     if (was?.leaseId !== leaseId) return;
 
-    const more = !result && tries < TRIES;
+    const more = !result && error!.code === "photos" && cost === 0 && tries < TRIES;
     const nextAt = Timestamp.fromMillis(now.toMillis() + AGAIN_MS * tries);
     const common = {
       at: now,
       leaseId: "",
       ms: Date.now() - began,
+      findMs,
       tokensIn: (Number(was.tokensIn) || 0) + tokensIn,
       tokensOut: (Number(was.tokensOut) || 0) + tokensOut,
       cost: (Number(was.cost) || 0) + cost,

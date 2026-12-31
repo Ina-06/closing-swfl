@@ -6,8 +6,11 @@ import { PHOTO_VIEWS, type DvicPhotoView, type DvicView } from "@/lib/dvic";
  * A side with a pre-trip photo is compared with it. Many pre-trips have none,
  * so a side without one is looked at by itself, and what is on it may be old.
  *
- * Pure, like lib/dvic. Two rules: never "no new damage" when a side could not
- * be judged, and nothing here is a fact until the closer says so.
+ * Pure, like lib/dvic. Two rules: never "no new damage" when a side of the van
+ * could not be judged, and nothing here is a fact until the closer says so.
+ *
+ * The inside is different. Only its seats matter much, and it is often dark:
+ * not seeing it is said, and does not make a van "partly checked".
  */
 
 export const DAMAGE_KINDS = [
@@ -34,6 +37,7 @@ export const SKIP_WORDS = {
   blocked: "something in the way",
   notShown: "not in both photos",
   noPhoto: "no photo",
+  failed: "no answer from Gemini",
   other: "not clear enough",
 } as const;
 export type SkipReason = keyof typeof SKIP_WORDS;
@@ -47,6 +51,9 @@ export const VIEW_LABEL: Record<DvicPhotoView, string> = {
   cab: "Cab",
   cargo: "Cargo",
 };
+
+export const INSIDE: readonly DvicPhotoView[] = ["cab", "cargo"];
+export const isInside = (view: DvicPhotoView) => INSIDE.includes(view);
 
 /** Top, left, bottom, right on the post photo, in thousandths of it. */
 export type DamageBox = [number, number, number, number];
@@ -205,6 +212,34 @@ export function damageView({
 /** What he has not answered yet, leaving out what it was not sure of. */
 export const undecided = (view: DamageView | null): Finding[] =>
   view?.state === "checked" ? view.sure.filter((one) => one.decision === null) : [];
+
+type Checked = Extract<DamageView, { state: "checked" }>;
+
+/** The sides of the van it could not judge. The inside is not one of them. */
+export const sidesMissed = ({ skipped }: Pick<Checked, "skipped">) => skipped.filter(({ view }) => !isInside(view));
+
+export type SideResult = { label: string; words: string; tone: "fine" | "found" | "missed" };
+
+/** Every side and what was seen on it, so the ones that are fine are said too. */
+export function sideResults(damage: Checked): SideResult[] {
+  const found = [...damage.sure, ...damage.unsure].filter((one) => one.decision !== "no");
+  const why = (view: DvicPhotoView) => damage.skipped.find((one) => one.view === view)?.reason;
+  const outside = PHOTO_VIEWS.filter((view) => !isInside(view)).map((view): SideResult => {
+    const label = VIEW_LABEL[view];
+    if (found.some((one) => one.view === view)) return { label, words: "Possible damage", tone: "found" };
+    const reason = why(view);
+    if (reason) return { label, words: `Not checked, ${SKIP_WORDS[reason]}`, tone: "missed" };
+    return { label, words: damage.alone.includes(view) ? "No damage seen" : "No new damage", tone: "fine" };
+  });
+  const inside = (label: string, view: DvicPhotoView): SideResult => {
+    if (found.some((one) => one.view === view)) return { label, words: "Possible damage", tone: "found" };
+    const reason = why(view);
+    return reason
+      ? { label, words: `Not seen, ${SKIP_WORDS[reason]}`, tone: "missed" }
+      : { label, words: "Looks fine", tone: "fine" };
+  };
+  return [...outside, inside("Seats", "cab"), inside("Cargo area", "cargo")];
+}
 
 /** "driver side (too dark), cab (no photo)" */
 export const skippedWords = (skipped: readonly Skipped[]) =>

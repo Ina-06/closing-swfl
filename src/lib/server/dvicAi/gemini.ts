@@ -1,8 +1,6 @@
 import { AiError, type AiAnswer, type AiProvider } from "@/lib/server/dvicAi/types";
 
 const URL_BASE = "https://generativelanguage.googleapis.com/v1beta/models";
-/** Two questions a van, well inside the job's lease, so a slow answer is never paid for twice. */
-const TIMEOUT_MS = 80_000;
 /** Thinking comes out of this too. */
 const MAX_OUTPUT = 16_000;
 
@@ -21,7 +19,7 @@ function failure(status: number) {
 
 /** Google's Gemini. The key is the server's alone, and on the paid tier. */
 export const gemini: AiProvider = {
-  async ask(modelId, { system, parts, schema }): Promise<AiAnswer> {
+  async ask(modelId, { system, parts, schema, timeoutMs, thinking = "LOW" }): Promise<AiAnswer> {
     const key = process.env.GEMINI_API_KEY;
     if (!key) throw new AiError("noKey", "GEMINI_API_KEY is not set.");
 
@@ -43,18 +41,18 @@ export const gemini: AiProvider = {
                   ? { text: part.text }
                   : {
                       inlineData: { mimeType: part.type, data: Buffer.from(part.image).toString("base64") },
-                      mediaResolution: { level: "MEDIA_RESOLUTION_MEDIUM" },
+                      mediaResolution: { level: part.small ? "MEDIA_RESOLUTION_LOW" : "MEDIA_RESOLUTION_MEDIUM" },
                     },
               ),
             },
           ],
           generationConfig: {
             maxOutputTokens: MAX_OUTPUT,
-            thinkingConfig: { thinkingLevel: "LOW" },
+            thinkingConfig: { thinkingLevel: thinking },
             responseFormat: { text: { mimeType: "APPLICATION_JSON", schema } },
           },
         }),
-        signal: AbortSignal.timeout(TIMEOUT_MS),
+        signal: AbortSignal.timeout(timeoutMs),
       });
       status = response.status;
       said = await response.json();

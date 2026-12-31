@@ -12,12 +12,14 @@ import { postAuthed } from "@/lib/api";
 import type { DvicView, DvicPhotoView } from "@/lib/dvic";
 import {
   VIEW_LABEL,
-  skippedWords,
+  sideResults,
+  sidesMissed,
   undecided,
   type DamageBox,
   type DamageView,
   type Decision,
   type Finding,
+  type SideResult,
 } from "@/lib/dvicDamage";
 
 type Done = Extract<DvicView, { state: "done" }>;
@@ -27,8 +29,8 @@ type Checked = Extract<DamageView, { state: "checked" }>;
  * Whether the photos show anything new, under the Post DVIC and built like it.
  *
  * There from the moment the van is his, the same height throughout, so an
- * answer landing moves nothing. It never says "no new damage" when a side
- * could not be compared, and amber is as loud as it gets: he decides.
+ * answer landing moves nothing. It never says "no new damage" when a side of
+ * the van could not be judged, and amber is as loud as it gets: he decides.
  */
 export function DvicDamage({
   damage,
@@ -49,8 +51,8 @@ export function DvicDamage({
 }) {
   const [sheetOpen, setSheetOpen] = useState(false);
   const close = useCallback(() => setSheetOpen(false), []);
-  const more =
-    damage.state === "checked" && damage.sure.length + damage.unsure.length + damage.already.length + damage.skipped.length > 0;
+  // Always something to open once it is checked: what was seen on each side.
+  const more = damage.state === "checked";
 
   const row = (
     <>
@@ -113,8 +115,9 @@ function detailOf(damage: DamageView): string {
     const real = damage.sure.filter((one) => one.decision === "real").length;
     return real > 0 ? `${real} added to Van issues.` : "Nothing added to Van issues.";
   }
-  if (damage.skipped.length > 0) {
-    return `Not checked: ${damage.skipped.map(({ view }) => VIEW_LABEL[view].toLowerCase()).join(", ")}`;
+  const missed = sidesMissed(damage);
+  if (missed.length > 0) {
+    return `Not checked: ${missed.map(({ view }) => VIEW_LABEL[view].toLowerCase()).join(", ")}`;
   }
   if (damage.unsure.length > 0) return `${damage.unsure.length} less certain`;
   // Said, so "no new damage" is not taken for a comparison there never was.
@@ -132,7 +135,7 @@ function Status({ damage }: { damage: DamageView }) {
   if (damage.state === "notChecked") return quiet("Not checked");
   if (undecided(damage).length > 0) return <DvicPill tone="warn">Possible damage</DvicPill>;
   if (damage.sure.length > 0) return quiet("Answered");
-  if (damage.skipped.length > 0) return quiet("Partly checked");
+  if (sidesMissed(damage).length > 0) return quiet("Partly checked");
   if (damage.unsure.length > 0) return quiet("Nothing clear");
   return <DvicPill tone="done">No new damage seen</DvicPill>;
 }
@@ -188,9 +191,10 @@ function DamageSheet({
   const all = [...damage.sure, ...damage.unsure];
   const found = all.length > 0;
   const anyNew = all.some((one) => !one.old);
+  const clear = !found && sidesMissed(damage).length === 0;
   return (
     <BottomSheet
-      title={!found ? "Damage check" : anyNew ? "Possible new damage" : "Possible damage"}
+      title={clear ? "No new damage seen" : !found ? "Damage check" : anyNew ? "Possible new damage" : "Possible damage"}
       hint={found ? "Look at the van, then say if it is real." : undefined}
       onClose={full ? stay : onClose}
     >
@@ -210,16 +214,32 @@ function DamageSheet({
             </ul>
           </Fold>
         ) : null}
-        {damage.skipped.length > 0 ? (
-          <p className="text-[14px] leading-relaxed text-ink-muted">
-            Could not check: {skippedWords(damage.skipped)}. Look at {damage.skipped.length === 1 ? "it" : "them"} yourself.
-          </p>
-        ) : null}
+        <Sides sides={sideResults(damage)} />
       </div>
       {full ? (
         <DvicPhotos nightKey={nightKey} vanId={vanId} van={van} pre={pre} post={post} start={full} onClose={shut} />
       ) : null}
     </BottomSheet>
+  );
+}
+
+const SIDE_TONE: Record<SideResult["tone"], string> = {
+  fine: "text-arrived",
+  found: "text-warn",
+  missed: "text-ink-muted",
+};
+
+/** Each side and how it looked, so a side that is fine is said and not left out. */
+function Sides({ sides }: { sides: SideResult[] }) {
+  return (
+    <ul aria-label="Each side" className="divide-y divide-line rounded-2xl border border-line bg-surface px-4">
+      {sides.map(({ label, words, tone }) => (
+        <li key={label} className="flex min-h-11 items-center justify-between gap-4 py-2 text-[15px] leading-snug">
+          <span className="shrink-0 font-semibold text-ink">{label}</span>
+          <span className={`text-right font-semibold ${SIDE_TONE[tone]}`}>{words}</span>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -293,7 +313,7 @@ function FindingCard({
                     {box ? <Mark box={box} zoom={zoomFor(box)} /> : null}
                   </span>
                 ) : (
-                  <span className="absolute inset-0 grid place-items-center text-[14px] text-ink-muted">No photo</span>
+                  <span className="absolute inset-0 grid place-items-center text-[14px] text-ink-muted">{open ? "No photo" : "See it in Cortex"}</span>
                 )}
               </span>
             </span>

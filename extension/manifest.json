@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "SWFL Post DVIC",
   "description": "Tells the SWFL closer whether each van's Post DVIC is done. Reads Cortex, never changes it.",
-  "version": "0.3.2",
+  "version": "0.4.0",
   "minimum_chrome_version": "120",
   "permissions": ["storage", "alarms", "power", "scripting"],
   "host_permissions": ["https://logistics.amazon.com/*", "__SITE__/*"],

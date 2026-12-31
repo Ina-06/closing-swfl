@@ -35,8 +35,8 @@ rules_version = '2';
 //                        Cortex by the dispatch laptop through
 //                        /api/dvic/photo. Seen only through ten-minute signed
 //                        URLs from /api/dvic/photos, after a role check.
-//                        Deleted after 90 days by the bucket's own lifecycle
-//                        rule: docs/storage-lifecycle.json.
+//                        Deleted after the 4 AM rollover by the hourly job,
+//                        /api/cron/autoclose. Cortex keeps the real ones.
 //
 // So no client reads or writes anything here directly, ever, and this file
 // says so.

@@ -3,6 +3,7 @@ import { cronAuthorised } from "@/lib/server/cronAuth";
 import { stationNightKey } from "@/lib/constants";
 import { archiveSheet, needsArchive } from "@/lib/server/archiveSheet";
 import { updateBoxStreaks } from "@/lib/server/boxStreaks";
+import { dropOldPhotos } from "@/lib/server/dvicHistory";
 import { autoCloseNight, SYSTEM } from "@/lib/server/autoClose";
 
 /**
@@ -28,7 +29,8 @@ import { autoCloseNight, SYSTEM } from "@/lib/server/autoClose";
  *      whose own filing never left the yard, and a night reopened and closed
  *      again.
  *
- * Then the trackable boxes, once a day: see updateBoxStreaks.
+ * Then the trackable boxes, once a day: see updateBoxStreaks. And the DVIC
+ * photos of nights that are over are deleted: see dropOldPhotos.
  *
  * One bad night never stops the others: each is tried on its own and its
  * failure goes into `errors`. `?dryRun=1` does every read and decision and
@@ -71,7 +73,7 @@ type Summary = {
   repairsPushed: number;
   archived: { night: string; path: string; rows: number }[];
   skipped: { night: string; reason: string }[];
-  errors: { night: string; step: "close" | "archive" | "boxes"; message: string }[];
+  errors: { night: string; step: "close" | "archive" | "boxes" | "photos"; message: string }[];
 };
 
 function messageOf(error: unknown): string {
@@ -193,6 +195,12 @@ export async function GET(request: Request) {
     if (!dryRun) await updateBoxStreaks(tonight);
   } catch (error) {
     summary.errors.push({ night: lastNight, step: "boxes", message: messageOf(error) });
+  }
+
+  try {
+    if (!dryRun) await dropOldPhotos(tonight);
+  } catch (error) {
+    summary.errors.push({ night: lastNight, step: "photos", message: messageOf(error) });
   }
 
   console.log("Autoclose:", JSON.stringify(summary));

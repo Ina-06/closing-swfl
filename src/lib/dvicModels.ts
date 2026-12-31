@@ -51,12 +51,24 @@ export const dvicModel = (id: unknown): DvicModel | null =>
 export const costOf = (model: DvicModel, tokensIn: number, tokensOut: number) =>
   (tokensIn * model.input + tokensOut * model.output) / 1_000_000;
 
-/** Finds the mirrors, lights and wheels on the photos, whichever model is picked. Flash-Lite mixes up left and right. */
-export const DVIC_FINDER = DVIC_MODELS[1];
+/**
+ * Finds the mirrors, lights and wheels on the photos, whichever model is picked
+ * above. As right as 3.8 Flash and three times as quick, because it can be told
+ * not to think (31 December 2026). Flash-Lite mixes up left and right.
+ */
+export const DVIC_FINDER: DvicModel = {
+  id: "gemini-3.6-flash",
+  label: "Gemini 3.6 Flash",
+  provider: "gemini",
+  // From 1 January 2027. Half that until then.
+  input: 1.5,
+  output: 7.5,
+  note: "",
+};
 
-/** Measured on 30 December 2026 on real vans, the thinking included: finding the parts, then checking them. */
-const FIND = { in: 5_000, out: 1_900 };
-const CHECK = { in: 22_500, out: 1_000 };
+/** Measured on 31 December 2026 on real vans, the thinking included: finding the parts, then checking them. */
+const FIND = { in: 5_600, out: 950 };
+const CHECK = { in: 19_000, out: 1_150 };
 
 /** "4¢", near enough: a van with more on it takes more thinking. */
 export const centsPerVan = (model: DvicModel) =>

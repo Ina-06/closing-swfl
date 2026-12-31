@@ -3,10 +3,12 @@
  *
  *   npm run build                 dist/        for swfl.app
  *   node build.mjs --local        dist-local/  for a site on this computer
+ *   npm run package               dist/, and a zip of it for the Chrome Web Store
  *
  * Load the folder in chrome://extensions with Developer mode on.
  */
 import { build } from "esbuild";
+import { execFileSync } from "node:child_process";
 import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 
@@ -35,3 +37,13 @@ await writeFile(
 for (const file of ["popup.html", "popup.css"]) await cp(`${here}src/${file}`, `${out}/${file}`);
 await cp(`${here}icons`, `${out}/icons`, { recursive: true });
 console.log(`Built ${out} for ${site}`);
+
+if (process.argv.includes("--zip") && !local) {
+  const { version } = JSON.parse(await readFile(`${out}/manifest.json`, "utf8"));
+  const zip = `${here}swfl-post-dvic-${version}.zip`;
+  await rm(zip, { force: true });
+  // Windows' own tar writes zips. Git's, found first in its shell, does not.
+  const tar = process.platform === "win32" ? `${process.env.SystemRoot}\\System32\\tar.exe` : "tar";
+  execFileSync(tar, ["-a", "-c", "-f", zip, "-C", out, "manifest.json", "worker.js", "reader.js", "popup.js", "popup.html", "popup.css", "icons"]);
+  console.log(`Packed ${zip}`);
+}

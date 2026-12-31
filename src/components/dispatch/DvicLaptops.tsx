@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Button } from "@/components/ui/Button";
+import { Button, buttonClass } from "@/components/ui/Button";
 import { ErrorNote, Label, TextInput } from "@/components/ui/Field";
 import type { LaptopRow } from "@/app/api/dvic/connect/route";
 import { requestAuthed } from "@/lib/api";
@@ -107,6 +107,9 @@ export function DvicLaptops() {
           You only connect it once. After that, leave it on, plugged in and signed in to Cortex
           until End Day.
         </p>
+        <a href="/help/dvic-laptop" target="_blank" rel="noreferrer" className={buttonClass("secondary", "md", "mt-3")}>
+          How to set one up
+        </a>
       </header>
 
       {pairing ? (

@@ -138,43 +138,55 @@ async function report(job: Job, token: string) {
     token,
   );
   // Done or not done is with the closer by now. The photos come after, and
-  // give way to the next van he saves: the server asks for the rest again.
-  if (failed || !photos?.length) return;
+  // give way to a van he has saved since: the server asks for them again.
+  if (failed || !photos?.length || (await peek(token))) return;
   try {
-    for (const wanted of photos) {
-      if (!(await sendPhotos(job, read.cortexId, wanted, token))) return;
-    }
+    // Both inspections at once. The damage check starts when the last is in.
+    await Promise.all(photos.map((wanted) => sendPhotos(job, read.cortexId, wanted, token)));
   } catch (error) {
     if (error instanceof Refused && error.status === 401) throw error;
     console.warn("Photos left for later:", error);
   }
 }
 
-const AT_ONCE = 3;
+/** What one request may carry. The site takes 4 MB, and Vercel 4.5. */
+const MOST_BYTES = 3_700_000;
 
-/** Copy one inspection's photos across. False when called away half way. */
-async function sendPhotos(job: Job, cortexId: string, wanted: PhotosFor, token: string): Promise<boolean> {
+/** Copy one inspection's photos across, in as few requests as they fit in. */
+async function sendPhotos(job: Job, cortexId: string, wanted: PhotosFor, token: string) {
   const { id: inspectionId, ...which } = wanted;
   const { night, vanId } = job;
   const listed = await listPhotos(cortexId, which);
   const none = listed === "none";
   const views = listed === null || listed === "none" ? [] : listed;
-  for (let from = 0; from < views.length; from += AT_ONCE) {
-    if (await peek(token)) return false;
-    await Promise.all(
-      views.slice(from, from + AT_ONCE).map(async (view) => {
-        const copy = await copyPhoto(which, view);
-        if (!copy) return;
-        const form = new FormData();
-        const fields = { night, vanId, inspectionId, view, width: `${copy.width}`, height: `${copy.height}` };
-        for (const [name, value] of Object.entries(fields)) form.set(name, value);
-        form.set("photo", copy.photo, `${view}.jpg`);
-        await call("photo", form, token);
-      }),
-    );
+  const copies = (await Promise.all(views.map(async (view) => ({ view, copy: await copyPhoto(which, view) }))))
+    .flatMap(({ view, copy }) => (copy ? [{ view, ...copy }] : []));
+  if (copies.length === 0) {
+    await call("photo", { night, vanId, inspectionId, count: views.length, none }, token);
+    return;
   }
-  await call("photo", { night, vanId, inspectionId, count: views.length, none }, token);
-  return true;
+
+  const loads: (typeof copies)[] = [[]];
+  let bytes = 0;
+  for (const one of copies) {
+    if (bytes > 0 && bytes + one.photo.size > MOST_BYTES) {
+      loads.push([]);
+      bytes = 0;
+    }
+    loads.at(-1)!.push(one);
+    bytes += one.photo.size;
+  }
+  for (const [index, load] of loads.entries()) {
+    const form = new FormData();
+    for (const [name, value] of Object.entries({ night, vanId, inspectionId })) form.set(name, value);
+    for (const { view, photo, width, height } of load) {
+      form.set(view, photo, `${view}.jpg`);
+      form.set(`${view}Size`, `${width}x${height}`);
+    }
+    // With the last of them: that is what says they are all in.
+    if (index === loads.length - 1) form.set("count", `${views.length}`);
+    await call("photo", form, token);
+  }
 }
 
 async function round() {

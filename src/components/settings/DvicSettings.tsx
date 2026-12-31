@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { DvicHistory } from "@/components/settings/DvicHistory";
 import { Button } from "@/components/ui/Button";
 import { ErrorNote, Label, SoftWarning, TextInput } from "@/components/ui/Field";
 import { Segmented } from "@/components/ui/Segmented";
@@ -104,6 +105,7 @@ export function DvicSettings() {
 
   return (
     <div className="space-y-6">
+      <DvicHistory />
       <section aria-labelledby="dvic-title" className="rounded-2xl border border-line bg-surface p-4">
         <div className="flex items-center justify-between gap-3">
           <h2 id="dvic-title" className="text-[19px] font-bold tracking-tight">
@@ -149,7 +151,8 @@ export function DvicSettings() {
           </div>
           <p className="mt-2 text-[14px] leading-relaxed text-ink-muted">
             Google Gemini compares the pre and post photos and points out possible new damage. With no pre-trip photos, it points out any damage it sees. The
-            closer decides what is real. The photos are sent to Google, and each van costs money.
+            closer decides what is real. The photos are sent to Google, and each van costs money. They are deleted here after
+            the night is over; Cortex keeps them.
           </p>
           {aiOn && TROUBLE[trouble] ? (
             <div className="mt-3">

@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "build": "tsc && node build.mjs",
+    "package": "tsc && node build.mjs --zip",
     "check": "tsc"
   },
   "devDependencies": {
