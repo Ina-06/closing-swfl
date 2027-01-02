@@ -74,7 +74,7 @@ export function LastVansSheet({
   }, [onClose]);
 
   const viewport = useViewport();
-  const keyboardUp = viewport.inset > 0;
+  const keyboardUp = viewport.up;
   // One height whatever is found, so the list does not jump while he types.
   const panelStyle =
     viewport.height === null

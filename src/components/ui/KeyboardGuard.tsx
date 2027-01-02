@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { KEYBOARD_MIN, readViewport, shrunkBy, takesTyping, watchViewport } from "@/lib/viewport";
+import { readViewport, shrunkBy, takesTyping, watchViewport } from "@/lib/viewport";
 
 /**
  * Keeps whatever is being typed in clear of the phone's keyboard, on every
@@ -73,8 +73,8 @@ export function KeyboardGuard() {
 
     const reveal = () => {
       const field = document.activeElement;
-      const { inset, height } = readViewport();
-      if (!takesTyping(field) || height === null || inset < KEYBOARD_MIN) return;
+      const { up, height } = readViewport();
+      if (!takesTyping(field) || height === null || !up) return;
 
       const visibleTop = window.visualViewport?.offsetTop ?? 0;
       const finds = field.matches(FINDS);
@@ -103,9 +103,9 @@ export function KeyboardGuard() {
     };
 
     const measure = () => {
-      const { inset, height } = readViewport();
+      const { up, inset, height } = readViewport();
       const field = document.activeElement;
-      if (height === null || inset < KEYBOARD_MIN || !takesTyping(field)) {
+      if (height === null || !up || !takesTyping(field)) {
         root.removeAttribute("data-keyboard");
         was = 0;
         return;

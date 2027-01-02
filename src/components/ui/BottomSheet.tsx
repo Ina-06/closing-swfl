@@ -49,7 +49,7 @@ export function BottomSheet({
       : {
           bottom: viewport.inset,
           maxHeight:
-            viewport.inset > 0 ? viewport.height - 8 : Math.round(viewport.height * 0.9),
+            viewport.up ? viewport.height - 8 : Math.round(viewport.height * 0.9),
         };
 
   if (!mounted) return null;

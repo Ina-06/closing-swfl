@@ -20,6 +20,8 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
+  // The phone itself shrinks the page to above its keyboard: Android, and iPhones from iOS 27.3.
+  interactiveWidget: "resizes-content",
   themeColor: "#ffffff",
 };
 

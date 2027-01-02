@@ -116,7 +116,7 @@ export function NoteSheet({
    * thumb left it and the matches appear underneath it, however many there are.
    */
   const viewport = useViewport();
-  const lifted = viewport.height !== null && viewport.inset > 0;
+  const lifted = viewport.height !== null && viewport.up;
   const choosingDriver = audience === "driver" && picked === null;
   const panelStyle =
     viewport.height === null

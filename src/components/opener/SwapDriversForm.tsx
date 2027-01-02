@@ -60,7 +60,7 @@ export function SwapDriversForm({
    * being typed in goes to the top of the sheet. Again as the sheet changes
    * size, because it is still moving when the keyboard arrives.
    */
-  const keyboardUp = viewport.inset > 0;
+  const keyboardUp = viewport.up;
   const shown = namesThatFit(viewport.height, keyboardUp);
   useEffect(() => {
     const sheet = form.current?.closest<HTMLElement>("[role=dialog]");

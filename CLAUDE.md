@@ -20,6 +20,7 @@ Before building any UI, open the closest existing screen and match it, on phone 
 This kept coming back with every new search bar, so it is handled in one place and tested every time.
 
 - `ui/KeyboardGuard` (mounted in both root layouts) and `lib/viewport.ts` do it for every screen: a search goes to the top with its results under it, any other field is brought wholly into view, a box of several lines grows to show them all, and sheets sit on top of the keyboard. Do not write a second version of this inside a screen.
+- The layouts set `interactiveWidget: "resizes-content"`, which makes Android and iPhones from iOS 27.3 shrink the page above the keyboard themselves. Older iPhones are measured, never guessed: a guess lifted the sheet twice and threw it off the screen.
 - **A search bar** is `type="search"`. A box that finds names any other way has `role="combobox"` or `data-finds=""`. What it finds comes straight under it.
 - **A bottom sheet** uses `ui/BottomSheet`, or at least the `animate-sheet` class: that is what lifts it. Something stuck to the bottom of the screen with a field in it has `above-keyboard`.
 - **Field text is 16px on a phone**, or the iPhone zooms in.

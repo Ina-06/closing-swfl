@@ -99,7 +99,7 @@ export function OpenerRowSheet({
       : {
           bottom: viewport.inset,
           maxHeight:
-            viewport.inset > 0
+            viewport.up
               ? viewport.height - 8
               : Math.round(viewport.height * 0.9),
         };

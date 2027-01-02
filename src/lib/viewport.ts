@@ -5,23 +5,22 @@ import { useSyncExternalStore } from "react";
 /**
  * What the phone can actually show, once the keyboard is up.
  *
- * A bottom sheet is `position: fixed`, and fixed means fixed to the page as it
- * was before the keyboard appeared. The keyboard is then drawn on top of it, so
- * anything in the lower half is simply gone. `height` is what is left above the
- * keyboard; `inset` is how far a bottom-anchored sheet has to be lifted.
+ * The layouts ask the phone to shrink the page to above its keyboard
+ * (`interactiveWidget`), and then there is nothing to do here. iPhones before
+ * iOS 27.3 do not know that one: the keyboard is drawn over the page, over the
+ * lower half of any bottom sheet, and sometimes the page is slid up as well.
  *
- * One reading for the whole app, taken here and nowhere else. ui/KeyboardGuard
- * uses it to keep every field on every screen in view.
+ * So nothing is assumed. The bottom of the screen as `position: fixed` sees it
+ * is measured, against the bottom of what can be seen; the gap between the two
+ * is how far a sheet must be lifted, and it is 0 wherever the phone has already
+ * done the work. Lifting on top of that once threw the sheet off the screen.
  *
- * Phones do not agree on how they say it. Most shrink `visualViewport`. Some
- * shrink the window with it, so the two still look equal: the window's height
- * from before the typing is remembered and measured against. And some, such as
- * the app opened from a link inside another app, say nothing at all: then a
- * keyboard of the usual size is assumed, because a sheet lifted a little too
- * far can be read and one under a keyboard cannot.
+ * One reading for the whole app. ui/KeyboardGuard keeps every field in view with it.
  */
 export type Viewport = {
-  /** Pixels of screen the keyboard has taken from the bottom. 0 when down. */
+  /** The keyboard is up. */
+  up: boolean;
+  /** How far something fixed to the bottom has to be lifted to clear it. */
   inset: number;
   /** Usable height above the keyboard, or null if the browser will not say. */
   height: number | null;
@@ -29,12 +28,8 @@ export type Viewport = {
 
 /** Longer than any phone takes to slide its keyboard away. */
 const KEYBOARD_GOING_MS = 700;
-/** Long enough for a phone that is going to say its keyboard is up to have said so. */
-const KEYBOARD_COMING_MS = 500;
 /** Anything less is a browser bar coming or going, not a keyboard. */
-export const KEYBOARD_MIN = 120;
-/** A field focused this soon after a touch was focused by it, which brings the keyboard up. */
-const TOUCH_MS = 1500;
+const KEYBOARD_MIN = 120;
 
 const NO_KEYBOARD =
   "[type=checkbox], [type=radio], [type=file], [type=range], [type=color], [type=date], [type=time], [type=button], [type=submit]";
@@ -59,7 +54,7 @@ export function shrunkBy(): number {
   return Math.max(1, window.innerWidth / Math.max(1, across));
 }
 
-const NOTHING: Viewport = { inset: 0, height: null };
+const NOTHING: Viewport = { up: false, inset: 0, height: null };
 let current: Viewport = NOTHING;
 const listeners = new Set<() => void>();
 let stop: (() => void) | null = null;
@@ -70,50 +65,42 @@ function start(): () => void {
 
   let goingUntil = 0;
   let recheck = 0;
-  let touchedAt = -Infinity;
-  let assumed = false;
-  /** This phone has never once said its keyboard was up. */
-  let silent = false;
   /** The window with no keyboard on it, and the width it was that tall at. */
   let rest = { width: window.innerWidth, height: window.innerHeight };
 
-  const set = (inset: number, height: number) => {
-    const next = { inset: Math.max(0, Math.round(inset)), height: Math.round(height) };
+  /** Nothing to see: only where the bottom is for anything `fixed` to it. */
+  const floor = document.createElement("div");
+  floor.style.cssText = "position:fixed;bottom:0;left:0;width:0;height:0;visibility:hidden";
+  document.body.append(floor);
+
+  const set = (next: Viewport) => {
     // These events come in bursts. Only wake the screens when something moved.
-    if (current.inset === next.inset && current.height === next.height) return;
+    if (
+      current.up === next.up &&
+      current.inset === next.inset &&
+      current.height === next.height
+    ) {
+      return;
+    }
     current = next;
     listeners.forEach((tell) => tell());
   };
 
   const read = () => {
     const typing = takesTyping(document.activeElement);
-    if (!typing || rest.width !== window.innerWidth) {
-      if (performance.now() >= goingUntil) {
-        rest = { width: window.innerWidth, height: window.innerHeight };
-      }
+    const going = performance.now() < goingUntil;
+    if ((!typing && !going) || rest.width !== window.innerWidth) {
+      rest = { width: window.innerWidth, height: window.innerHeight };
     }
-    const whole = typing ? Math.max(rest.height, window.innerHeight) : window.innerHeight;
-    // `offsetTop` is the part scrolled off the top. Zoomed in with two fingers,
-    // both are smaller without any keyboard, so they are scaled back up.
+    // Zoomed in with two fingers it is smaller without any keyboard.
     const seen = view.height * Math.max(1, view.scale);
-    const inset = view.scale > 1.05 ? whole - seen : whole - (seen + view.offsetTop);
+    const up = typing && rest.height - seen >= KEYBOARD_MIN;
     // Still the old measurement, from before the keyboard started down.
-    if (performance.now() < goingUntil && inset > 0) return;
-    if (inset >= KEYBOARD_MIN) {
-      silent = false;
-      assumed = false;
-    } else if (assumed && typing) {
-      const usual = Math.max(window.screen.height * 0.36 * shrunkBy(), whole * 0.4);
-      const guess = Math.min(usual, whole * 0.55);
-      set(guess, whole - guess);
-      return;
-    }
-    set(inset, seen);
+    if (going && rest.height - seen >= KEYBOARD_MIN) return;
+    const gap = floor.getBoundingClientRect().bottom - (view.offsetTop + seen);
+    set({ up, inset: up ? Math.max(0, Math.round(gap)) : 0, height: Math.round(seen) });
   };
 
-  const onTouch = () => {
-    touchedAt = performance.now();
-  };
   const onFocusOut = (event: FocusEvent) => {
     // On to the next field: the keyboard is staying.
     if (!takesTyping(event.target) || takesTyping(event.relatedTarget)) return;
@@ -121,44 +108,22 @@ function start(): () => void {
     // Leaving the field is the first sign of it, so everything starts down on
     // that, alongside the keyboard, and what iOS says is checked afterwards.
     goingUntil = performance.now() + KEYBOARD_GOING_MS;
-    assumed = false;
-    if (current.inset !== 0) set(0, Math.max(rest.height, window.innerHeight));
+    if (current.up) set({ up: false, inset: 0, height: rest.height });
     window.clearTimeout(recheck);
     recheck = window.setTimeout(read, KEYBOARD_GOING_MS + 20);
   };
-  /** A field was focused, or the one already focused was tapped: the keyboard is on its way. */
-  const coming = () => {
+  const onFocusIn = (event: FocusEvent) => {
+    if (!takesTyping(event.target)) return;
     goingUntil = 0;
     window.clearTimeout(recheck);
-    const phone = Math.min(window.screen.width, window.screen.height) < 600;
-    if (phone && performance.now() - touchedAt < TOUCH_MS) {
-      if (silent) assumed = true;
-      recheck = window.setTimeout(() => {
-        if (current.inset >= KEYBOARD_MIN || !takesTyping(document.activeElement)) return;
-        silent = true;
-        assumed = true;
-        read();
-      }, KEYBOARD_COMING_MS);
-    }
     read();
-  };
-  const onFocusIn = (event: FocusEvent) => {
-    if (takesTyping(event.target)) coming();
-  };
-  // Put away with ✓ and the caret put back by the screen, a tap on the field
-  // brings the keyboard up again without focusing anything.
-  const onClick = (event: MouseEvent) => {
-    if (current.inset >= KEYBOARD_MIN || !takesTyping(event.target)) return;
-    if (event.target === document.activeElement) coming();
   };
 
   read();
-  document.addEventListener("click", onClick);
-  document.addEventListener("touchstart", onTouch, { capture: true, passive: true });
-  document.addEventListener("touchend", onTouch, { capture: true, passive: true });
   document.addEventListener("focusout", onFocusOut);
   document.addEventListener("focusin", onFocusIn);
   window.addEventListener("resize", read);
+  window.addEventListener("scroll", read, { passive: true });
   view.addEventListener("resize", read);
   // The keyboard coming up scrolls the visible part as well as resizing it, and
   // on iOS the two do not arrive together.
@@ -166,14 +131,13 @@ function start(): () => void {
 
   return () => {
     window.clearTimeout(recheck);
-    document.removeEventListener("click", onClick);
-    document.removeEventListener("touchstart", onTouch, { capture: true });
-    document.removeEventListener("touchend", onTouch, { capture: true });
     document.removeEventListener("focusout", onFocusOut);
     document.removeEventListener("focusin", onFocusIn);
     window.removeEventListener("resize", read);
+    window.removeEventListener("scroll", read);
     view.removeEventListener("resize", read);
     view.removeEventListener("scroll", read);
+    floor.remove();
     current = NOTHING;
   };
 }
