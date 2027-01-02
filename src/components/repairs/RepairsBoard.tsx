@@ -40,7 +40,6 @@ import {
   useRepairs,
 } from "@/lib/db/repairs";
 import {
-  agoLabel,
   ARCHIVE_AFTER_DAYS,
   byFinished,
   byNewest,
@@ -52,6 +51,7 @@ import {
   MT_CODE,
   shelfFor,
   splitCode,
+  withAge,
   type Shelf,
 } from "@/lib/repairs";
 import { stationDateLabel } from "@/lib/constants";
@@ -792,7 +792,7 @@ export function RepairsBoard({ uid }: { uid: string }) {
           items={shared.tasks.map((task) => {
             const said = splitCode(task.title, workshops.codes).rest.replace(/\s*\n\s*/g, ", ");
             const age = now === null ? null : daysOpen(task, now);
-            return { id: task.id, text: age === null ? said : `${said} - ${agoLabel(age)}` };
+            return { id: task.id, text: withAge(said, age) };
           })}
           onClose={closeShare}
         />

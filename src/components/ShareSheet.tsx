@@ -32,7 +32,7 @@ export function ShareSheet({
   const [failed, setFailed] = useState(false);
 
   const picked = items.filter((item) => !left.has(item.id));
-  const text = [heading, "", ...picked.map((item) => item.text)].join("\n");
+  const text = [heading, "", ...picked.map((item) => `• ${item.text}`)].join("\n");
   const encoded = encodeURIComponent(text);
   const none = picked.length === 0;
 

@@ -121,9 +121,12 @@ export function reassigned(
   });
 }
 
-/** How old a job is, for the end of its line in a message: "3 days ago". */
-export function agoLabel(days: number): string {
-  return days === 0 ? "today" : `${days} ${days === 1 ? "day" : "days"} ago`;
+/** A job younger than this is not late yet, so a message does not say its age. */
+const SAY_AGE_FROM_DAYS = 3;
+
+/** A job's line in a message, with how old it is once it has waited: "Oil leak (3 days ago)". */
+export function withAge(said: string, days: number | null): string {
+  return days === null || days < SAY_AGE_FROM_DAYS ? said : `${said} (${days} days ago)`;
 }
 
 export type CodeGroup = { code: string; tasks: RepairTask[] };
