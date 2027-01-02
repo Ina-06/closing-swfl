@@ -387,6 +387,7 @@ export function NoteSheet({
               <div className="relative mt-3">
               <input
                 id="note-search"
+                data-finds=""
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
                 placeholder="Find a name"

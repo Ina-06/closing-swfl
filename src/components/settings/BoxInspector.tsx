@@ -57,7 +57,7 @@ export function BoxInspector({
       ref={panel}
       role="group"
       aria-label={`Change ${box.label || "the new box"}`}
-      className="sticky bottom-3 z-10 mt-3 max-h-[calc(100dvh-15rem)] overflow-y-auto overscroll-contain rounded-2xl border border-brand-line bg-surface p-4 shadow-[0_8px_24px_rgb(14_20_25/0.16)]"
+      className="above-keyboard sticky bottom-3 z-10 mt-3 max-h-[calc(100dvh-15rem)] overflow-y-auto overscroll-contain rounded-2xl border border-brand-line bg-surface p-4 shadow-[0_8px_24px_rgb(14_20_25/0.16)]"
     >
       <label htmlFor="box-label" className="text-[13px] font-semibold text-ink-muted">
         Name

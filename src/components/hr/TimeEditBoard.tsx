@@ -147,6 +147,7 @@ export function TimeEditBoard({
         </label>
         <input
           id="hr-search"
+          data-finds=""
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           placeholder="Find a name"

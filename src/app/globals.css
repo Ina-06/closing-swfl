@@ -354,3 +354,51 @@
     image-rendering: pixelated;
   }
 }
+
+/*
+  The phone's keyboard is up. ui/KeyboardGuard says so on <html>, with how much
+  of the screen it has taken and how much is left; every sheet and page follows
+  from here. Outside the layers, so it wins over a sheet's own classes.
+*/
+html[data-keyboard] .animate-sheet {
+  bottom: var(--keyboard);
+  max-height: calc(var(--keyboard-room) - 8px);
+  padding-bottom: var(--keyboard-bar);
+}
+/* A search sheet keeps one height, so its box does not move as the list shortens. */
+html[data-keyboard="finds"] .animate-sheet {
+  height: calc(var(--keyboard-room) - 8px);
+}
+@media (min-width: 40rem) {
+  html[data-keyboard] .animate-sheet[class*="sm:top-1/2"] {
+    top: calc(var(--keyboard-room) / 2);
+    bottom: auto;
+  }
+}
+/* The sheet's own scrolling part takes what is left, rather than running past it. */
+html[data-keyboard] .animate-sheet:not(.overflow-y-auto):not(.flex) {
+  overflow-y: auto;
+}
+/* While searching, the bar under the header gives its room to what is found. */
+html[data-keyboard="finds"] .top-below-header {
+  position: static;
+}
+html[data-keyboard] .above-keyboard {
+  bottom: calc(var(--keyboard) + var(--keyboard-bar) + 0.75rem);
+  max-height: calc(var(--keyboard-room) - var(--keyboard-bar) - 8rem);
+}
+html[data-keyboard-page] body {
+  padding-bottom: 100dvh;
+}
+/* Anything smaller makes an iPhone zoom in on the field and push the rest off the side. */
+@media (pointer: coarse) {
+  :is(input, textarea, select):is(
+      [class*="text-[11px]"],
+      [class*="text-[12px]"],
+      [class*="text-[13px]"],
+      [class*="text-[14px]"],
+      [class*="text-[15px]"]
+    ) {
+    font-size: 16px;
+  }
+}

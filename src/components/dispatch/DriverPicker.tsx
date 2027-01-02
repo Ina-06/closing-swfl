@@ -81,6 +81,7 @@ export function DriverPicker({
     <div className="relative">
       <input
         ref={inputRef}
+        data-finds=""
         value={value}
         onChange={(event) => {
           onChange(event.target.value);

@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { KeyboardGuard } from "@/components/ui/KeyboardGuard";
 import "../globals.css";
 
 /**
@@ -25,7 +26,10 @@ export const viewport: Viewport = {
 export default function RegRootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en">
-      <body className="min-h-dvh bg-white font-system text-reg-black antialiased">{children}</body>
+      <body className="min-h-dvh bg-white font-system text-reg-black antialiased">
+        <KeyboardGuard />
+        {children}
+      </body>
     </html>
   );
 }

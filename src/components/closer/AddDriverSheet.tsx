@@ -259,6 +259,7 @@ export function AddDriverSheet({
           </label>
           <input
             id="driver-search"
+            data-finds=""
             ref={search}
             value={query}
             onChange={(event) => setQuery(event.target.value)}
