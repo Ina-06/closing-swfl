@@ -364,6 +364,47 @@ html[data-keyboard] .animate-sheet {
   bottom: var(--keyboard);
   max-height: calc(var(--keyboard-room) - 8px);
   padding-bottom: var(--keyboard-bar);
+  /* Its new height at once, then only the lift: easing both threw a tall one over the top and back. */
+  transition-property: bottom;
+}
+/*
+  A sheet for writing in one box. Everything keeps its place and only the text
+  scrolls: the box is as tall as what it says, and gives way when there is less
+  room, so Save is always on show. While typing, what is only there to be read
+  steps aside (.not-while-typing).
+*/
+.fits-keyboard > div {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+}
+.fits-keyboard > div > * {
+  flex-shrink: 0;
+}
+.fits-keyboard > div > textarea {
+  min-height: 5.75rem;
+  flex-shrink: 1;
+  field-sizing: content;
+}
+html[data-keyboard] .fits-keyboard > div {
+  padding-bottom: 0.5rem;
+}
+html[data-keyboard] .fits-keyboard .not-while-typing {
+  display: none;
+}
+html[data-keyboard] .fits-keyboard > div > span:first-child {
+  margin-bottom: 0.5rem;
+}
+/* Still read out as the name of the box. */
+html[data-keyboard] .fits-keyboard > div > label {
+  position: absolute;
+  clip-path: inset(50%);
+}
+html[data-keyboard] .fits-keyboard > div > textarea ~ div {
+  margin-top: 0.75rem;
+}
+html[data-keyboard] .fits-keyboard > div > textarea ~ div button {
+  min-height: 3rem;
 }
 /* A search sheet keeps one height, so its box does not move as the list shortens. */
 html[data-keyboard="finds"] .animate-sheet {

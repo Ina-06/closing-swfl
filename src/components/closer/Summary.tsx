@@ -330,9 +330,9 @@ function IssuesSheet({
         role="dialog"
         aria-modal="true"
         aria-label={`Van issues for ${entry.fullName}`}
-        className="animate-sheet absolute inset-x-0 bottom-0 rounded-t-2xl border-t border-line bg-surface pb-safe"
+        className="animate-sheet fits-keyboard absolute inset-x-0 bottom-0 flex max-h-[90dvh] flex-col overflow-y-auto rounded-t-2xl border-t border-line bg-surface pb-safe"
       >
-        <div className="mx-auto max-w-lg px-4 pb-6 pt-2.5">
+        <div className="mx-auto w-full max-w-lg px-4 pb-6 pt-2.5">
           <span
             aria-hidden="true"
             className="mx-auto mb-4 block h-1 w-10 rounded-full bg-line-strong"

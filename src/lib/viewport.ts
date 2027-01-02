@@ -28,6 +28,13 @@ export type Viewport = {
 
 /** Longer than any phone takes to slide its keyboard away. */
 const KEYBOARD_GOING_MS = 700;
+/**
+ * iOS goes on sliding the page after it has said the keyboard is up, and does
+ * not always say where it stopped. So it is measured every frame for this long,
+ * and believed once it has held still: one move of the sheet, to the right place.
+ */
+const SLIDING_MS = 1200;
+const STILL_MS = 80;
 /** Anything less is a browser bar coming or going, not a keyboard. */
 const KEYBOARD_MIN = 120;
 
@@ -86,7 +93,7 @@ function start(): () => void {
     listeners.forEach((tell) => tell());
   };
 
-  const read = () => {
+  const measured = (): Viewport | null => {
     const typing = takesTyping(document.activeElement);
     const going = performance.now() < goingUntil;
     if ((!typing && !going) || rest.width !== window.innerWidth) {
@@ -96,9 +103,39 @@ function start(): () => void {
     const seen = view.height * Math.max(1, view.scale);
     const up = typing && rest.height - seen >= KEYBOARD_MIN;
     // Still the old measurement, from before the keyboard started down.
-    if (going && rest.height - seen >= KEYBOARD_MIN) return;
+    if (going && rest.height - seen >= KEYBOARD_MIN) return null;
     const gap = floor.getBoundingClientRect().bottom - (view.offsetTop + seen);
-    set({ up, inset: up ? Math.max(0, Math.round(gap)) : 0, height: Math.round(seen) });
+    return { up, inset: up ? Math.max(0, Math.round(gap)) : 0, height: Math.round(seen) };
+  };
+
+  let frame = 0;
+  let followUntil = 0;
+  let stillSince = 0;
+  let last = "";
+  const follow = () => {
+    frame = 0;
+    const now = performance.now();
+    const next = measured();
+    const key = JSON.stringify(next);
+    if (key !== last) {
+      last = key;
+      stillSince = now;
+    }
+    // The phone made the room itself (the flag), so nothing slides: no waiting.
+    const madeRoom = rest.height - window.innerHeight >= KEYBOARD_MIN;
+    if (next && (madeRoom || now - stillSince >= STILL_MS)) set(next);
+    if (now < followUntil && takesTyping(document.activeElement)) {
+      frame = requestAnimationFrame(follow);
+    }
+  };
+  const read = () => {
+    if (takesTyping(document.activeElement)) {
+      followUntil = performance.now() + SLIDING_MS;
+      frame ||= requestAnimationFrame(follow);
+      return;
+    }
+    const next = measured();
+    if (next) set(next);
   };
 
   const onFocusOut = (event: FocusEvent) => {
@@ -131,6 +168,7 @@ function start(): () => void {
 
   return () => {
     window.clearTimeout(recheck);
+    cancelAnimationFrame(frame);
     document.removeEventListener("focusout", onFocusOut);
     document.removeEventListener("focusin", onFocusIn);
     window.removeEventListener("resize", read);

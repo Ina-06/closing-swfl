@@ -116,7 +116,7 @@ export function TaskSheet({
         aria-modal="true"
         aria-label={task ? `Edit: ${task.title}` : "Add a repair"}
         style={panelStyle}
-        className="animate-sheet absolute inset-x-0 bottom-0 flex max-h-[90dvh] flex-col overflow-y-auto rounded-t-2xl border-t border-line bg-surface pb-safe"
+        className="animate-sheet fits-keyboard absolute inset-x-0 bottom-0 flex max-h-[90dvh] flex-col overflow-y-auto rounded-t-2xl border-t border-line bg-surface pb-safe"
       >
         <div className="mx-auto w-full max-w-lg px-4 pb-6 pt-2.5">
           <span
@@ -133,7 +133,7 @@ export function TaskSheet({
                   to change what it says. A job posted by End Day is a line off
                   a closing sheet, and knowing which night it came off is what
                   tells you whether correcting it is safe. */}
-              <p className="mt-1 text-[13px] leading-snug text-ink-muted">
+              <p className="not-while-typing mt-1 text-[13px] leading-snug text-ink-muted">
                 {task?.source === "endDay" && task.nightKey
                   ? `From the close on ${stationDateLabel(
                       new Date(`${task.nightKey}T12:00:00Z`),
@@ -179,7 +179,7 @@ export function TaskSheet({
             autoComplete="off"
             className={FIELD}
           />
-          <p className="mt-1.5 text-[12px] leading-relaxed text-ink-faint">
+          <p className="not-while-typing mt-1.5 text-[12px] leading-relaxed text-ink-faint">
             Van number first, then what is wrong with it — 63 - Pass side out.
           </p>
 
@@ -214,7 +214,7 @@ export function TaskSheet({
               says it should never have been asked for, and that is a different
               claim — worth making, and worth being sure about. */}
           {onDelete ? (
-            <div className="mt-5 border-t border-line pt-4">
+            <div className="not-while-typing mt-5 border-t border-line pt-4">
               {confirming ? (
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <p className="text-[13px] font-medium text-ink-muted">

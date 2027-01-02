@@ -54,12 +54,22 @@ function stuckHeader(field: HTMLElement): number {
   return bottom;
 }
 
-/** As tall as what is in it, up to the room there is. It only ever grows. */
+/**
+ * As tall as what is in it, up to the room there is. Past that the text scrolls
+ * inside the box, without taking the sheet along once it reaches an end.
+ */
 function showEveryLine(field: HTMLElement, room: number) {
   if (!(field instanceof HTMLTextAreaElement)) return;
-  if (field.scrollHeight <= field.clientHeight + 1) return;
   const edges = field.offsetHeight - field.clientHeight;
-  field.style.height = `${Math.max(field.offsetHeight, Math.min(field.scrollHeight + edges, room))}px`;
+  const all = field.scrollHeight + edges;
+  // One the browser sizes by itself (.fits-keyboard) needs no height from here.
+  const sizesItself = getComputedStyle(field).getPropertyValue("field-sizing") === "content";
+  if (!sizesItself && field.scrollHeight > field.clientHeight + 1 && field.offsetHeight < room) {
+    field.style.height = `${Math.min(all, room)}px`;
+  } else if (!sizesItself && field.style.height && field.offsetHeight > room) {
+    field.style.height = `${room}px`;
+  }
+  field.style.overscrollBehavior = field.scrollHeight > field.clientHeight + 1 ? "contain" : "";
 }
 
 export function KeyboardGuard() {
